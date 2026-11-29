@@ -90,7 +90,8 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
         let appBuild = InfoPlistReader.main.bundleVersion
         MXLog.info("\(appName) \(appVersion) (\(appBuild))")
         
-        guard let currentVersion = Version(appVersion) else {
+        // Leveragers: Element's version, not ours, so that Element's update steps run once, as in Element.
+        guard let currentVersion = Version(InfoPlistReader.main.elementVersion) else {
             fatalError("The app's version number **must** use semver for migration purposes.")
         }
         
