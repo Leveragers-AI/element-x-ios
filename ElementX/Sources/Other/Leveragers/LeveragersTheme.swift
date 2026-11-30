@@ -14,6 +14,8 @@ enum LeveragersTheme {
     static let hasFloatingComposer = true
     /// Whether the timeline scrolls under the translucent navigation bar and composer (iOS 26).
     static let hasTranslucentRoomBars = true
+    /// Whether the sign-in screen shows the brand lockup above an email field rather than Element's start screen.
+    static let hasBrandedSignIn = true
     
     /// Overrides the Compound colours with the Leveragers palette in light appearance.
     static func apply() {

@@ -2,6 +2,8 @@
 
 /* Sign-in: email screen, read through LeveragersL10n. */
 "screen_sign_in_email_label" = "E-mail";
+"screen_sign_in_email_placeholder" = "Adresse e-mail";
+"screen_sign_in_message" = "Connectez-vous avec votre adresse e-mail.";
 "screen_sign_in_continue" = "Continuer";
 "screen_sign_in_error_invalid_email" = "Saisissez une adresse e-mail valide.";
 "screen_sign_in_error_front_door_unavailable" = "Connexion impossible pour le moment. Vérifiez votre connexion et réessayez.";
