@@ -213,6 +213,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     
     // MARK: - Public
     
+    // swiftlint:disable:next function_body_length
     override func process(viewAction: HomeScreenViewAction) {
         switch viewAction {
         case .selectRoom(let roomIdentifier):
@@ -252,6 +253,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             state.bindings.isPresentingMultiAccountAnnouncement = false
         case .updateVisibleItemRange(let range):
             roomSummaryProvider?.updateVisibleRange(range)
+        case .toggleSection(let kind):
+            toggleSection(kind)
         case .startChat:
             actionsSubject.send(.presentStartChatScreen)
         case .selectSpaceFilter(let spaceFilter):
@@ -461,9 +464,31 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             let sections = HomeScreenRoomSection.sections(from: rooms, in: spaceFilter, webSections: webRoomListSections)
             state.roomSections = sections
             state.rooms = sections.flatMap(\.rooms)
+            // A search shows every result.
+            let collapsedKeys = state.bindings.isSearchFieldFocused ? [] : userSettings.account.collapsedRoomListSections
+            state.collapsedSections = Set(sections.map(\.kind).filter { collapsedKeys.contains(collapseKey(for: $0)) })
         } else {
             state.rooms = rooms
         }
+    }
+    
+    /// Leveragers: collapses or expands a section, remembered on this device for the space shown.
+    private func toggleSection(_ kind: HomeScreenRoomSection.Kind) {
+        let key = collapseKey(for: kind)
+        var collapsedKeys = userSettings.account.collapsedRoomListSections
+        if collapsedKeys.remove(key) == nil {
+            collapsedKeys.insert(key)
+        }
+        userSettings.account.collapsedRoomListSections = collapsedKeys
+        
+        if state.collapsedSections.remove(kind) == nil {
+            state.collapsedSections.insert(kind)
+        }
+    }
+    
+    private func collapseKey(for kind: HomeScreenRoomSection.Kind) -> String {
+        let spaceID = spaceFilterSubject.value?.room.id ?? "home"
+        return "\(spaceID)|\(HomeScreenRoomSection(kind: kind, rooms: []).tag)"
     }
     
     private func updateSpaceFilters(with filters: [SpaceServiceFilter]) {

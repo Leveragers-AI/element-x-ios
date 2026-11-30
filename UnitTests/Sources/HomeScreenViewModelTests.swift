@@ -31,6 +31,21 @@ final class HomeScreenViewModelTests {
         userSettings.account.webRoomListSectionsData = try? JSONEncoder().encode(WebRoomListSections.empty)
     }
     
+    @Test("A section collapses and expands, remembered on this device for the space shown")
+    func toggleSection() async throws {
+        setupViewModel()
+        let deferred = deferFulfillment(context.$viewState) { $0.roomSections.contains { $0.kind == .rooms } }
+        try await deferred.fulfill()
+        
+        context.send(viewAction: .toggleSection(.rooms))
+        #expect(context.viewState.collapsedSections == [.rooms])
+        #expect(userSettings.account.collapsedRoomListSections == ["home|im.vector.fake.recent"])
+        
+        context.send(viewAction: .toggleSection(.rooms))
+        #expect(context.viewState.collapsedSections.isEmpty)
+        #expect(userSettings.account.collapsedRoomListSections.isEmpty)
+    }
+    
     @Test
     func selectRoom() async {
         setupViewModel()
