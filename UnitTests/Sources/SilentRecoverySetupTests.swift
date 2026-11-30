@@ -29,6 +29,21 @@ struct SilentRecoverySetupTests {
         #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
     }
     
+    @Test("A new account reports \"not verified\" for a moment before \"verified\": recovery is still set up")
+    func newAccountTransientUnverifiedThenVerifiedSetsUp() async throws {
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        // The identity is known (device_signing/upload) before this device is signed with it (signatures/upload).
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .unknown))
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(300))
+        
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+        #expect(!setup.isPending.value)
+    }
+    
     @Test("An account that had an identity starts \"not verified\" and is left alone, even once the device is confirmed")
     func existingIdentityIsLeftAlone() async throws {
         let setup = makeSetup()
