@@ -212,13 +212,13 @@ struct AppUpdateServiceTests {
         #expect(service.prompt(now: now) == .nothing)
     }
     
-    @Test("The file is fetched at most once an hour, even across launches")
-    func fetchedOnceAnHour() async {
+    @Test("The file is fetched at most once a minute, even across launches")
+    func fetchedOnceAMinute() async {
         await makeService(ownBuild: 7).refreshIfDue(now: now)
-        await makeService(ownBuild: 7).refreshIfDue(now: now.addingTimeInterval(hour - 1))
+        await makeService(ownBuild: 7).refreshIfDue(now: now.addingTimeInterval(59))
         #expect(frontDoor.requests.count == 1)
         
-        await makeService(ownBuild: 7).refreshIfDue(now: now.addingTimeInterval(hour))
+        await makeService(ownBuild: 7).refreshIfDue(now: now.addingTimeInterval(60))
         #expect(frontDoor.requests.count == 2)
     }
     

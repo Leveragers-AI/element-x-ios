@@ -13,7 +13,7 @@ import Foundation
 /// stays (so a blocked app stays blocked offline) and a fresh install that never read a file shows nothing.
 final class AppUpdateService {
     /// The file is fetched at launch and when the app comes back to the foreground, at most this often.
-    static let fetchInterval: TimeInterval = 60 * 60
+    static let fetchInterval: TimeInterval = 60
     static let fetchTimeout: TimeInterval = 8
     
     private let fileURL: URL
@@ -48,7 +48,7 @@ final class AppUpdateService {
         self.fetch = fetch
     }
     
-    /// Fetches the update file unless it was fetched less than an hour ago, and keeps it only when it is valid.
+    /// Fetches the update file unless it was fetched less than a minute ago, and keeps it only when it is valid.
     func refreshIfDue(now: Date = .now) async {
         if let lastFetchDate = store.object(forKey: Key.lastFetchDate) as? Date,
            now >= lastFetchDate,

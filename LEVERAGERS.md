@@ -54,7 +54,7 @@ d'entrée (le stockage Cloudflare de `login.leveragers.com`, plan 19 du pool), d
 `{"v":1,"ios":{"min_build":N,"recommended_build":N,"update_url":"https://…"},"android":{…}}`. L'app compare son
 numéro de build (`CFBundleVersion`) aux valeurs `ios`.
 
-- Lecture au lancement et au retour au premier plan, au plus une fois par heure (délai de 8 s). Le fichier n'est
+- Lecture au lancement et au retour au premier plan, au plus une fois par minute (délai de 8 s). Le fichier n'est
   retenu que s'il est en version 1, avec des builds entiers positifs ou nuls et un lien https ; la dernière copie
   valable est gardée sur le téléphone. Fichier absent ou illisible, réseau coupé, numéro de build illisible : rien
   ne change. Une app bloquée le reste hors ligne ; une installation neuve hors ligne ne montre rien.
