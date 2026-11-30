@@ -200,7 +200,7 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// The domain that account provisioning links will be hosted on - used for handling the links.
     private(set) var accountProvisioningHost = "agents.leveragers.com"
     /// Leveragers: the front door, a public storage bucket that names the chat server of an email address before sign-in
-    /// (`d/<domain>.json`, `t/<Microsoft tenant ID>.json`).
+    /// (`d/<domain>.json`, `t/<Microsoft tenant ID>.json`) and holds the app update thresholds (`app/agents.json`).
     private(set) var leveragersFrontDoorURL: URL = "https://login.leveragers.com"
     /// The App Store URL for Element Pro, shown to the user when a homeserver requires that app.
     /// **Note:** This property isn't overridable as it in unexpected for forks to come across the error (or to even have a "Pro" app).
