@@ -14,23 +14,45 @@ struct NoticeRoomTimelineView: View, TextBasedRoomTimelineViewProtocol {
     
     var body: some View {
         TimelineStyler(timelineItem: timelineItem) {
-            // Spacing: 6 = label spacing - formatted text padding
-            
-            Label {
-                if let attributedString = timelineItem.content.formattedBody {
-                    FormattedBodyText(attributedString: attributedString,
-                                      trailingReservedSize: timelineItem.trailingReservedSize)
-                } else {
-                    FormattedBodyText(text: timelineItem.content.body,
-                                      trailingReservedSize: timelineItem.trailingReservedSize)
+            if !AppSettings.hasWebNoticeStyle {
+                // Spacing: 6 = label spacing - formatted text padding
+                
+                Label {
+                    bodyText
+                } icon: {
+                    CompoundIcon(\.info, size: .small, relativeTo: .compound.bodyLG)
+                        .foregroundColor(.compound.iconSecondary)
                 }
-            } icon: {
-                CompoundIcon(\.info, size: .small, relativeTo: .compound.bodyLG)
-                    .foregroundColor(.compound.iconSecondary)
+                .labelStyle(.custom(spacing: 6.0, alignment: .top))
+                .padding(.leading, 4) // Trailing padding is provided by FormattedBodyText
+            } else {
+                bodyText
             }
-            .labelStyle(.custom(spacing: 6.0, alignment: .top))
-            .padding(.leading, 4) // Trailing padding is provided by FormattedBodyText
         }
+    }
+    
+    @ViewBuilder
+    private var bodyText: some View {
+        if AppSettings.hasWebNoticeStyle, !timelineItem.content.isFormatted {
+            FormattedBodyText(attributedString: shortNoticeText,
+                              trailingReservedSize: timelineItem.trailingReservedSize)
+        } else if let attributedString = timelineItem.content.formattedBody {
+            FormattedBodyText(attributedString: attributedString,
+                              trailingReservedSize: timelineItem.trailingReservedSize)
+        } else {
+            FormattedBodyText(text: timelineItem.content.body,
+                              trailingReservedSize: timelineItem.trailingReservedSize)
+        }
+    }
+    
+    /// Leveragers: a short notice in smaller grey text, as on Element Web.
+    private var shortNoticeText: AttributedString {
+        var text = timelineItem.content.formattedBody ?? AttributedString(timelineItem.content.body)
+        var container = AttributeContainer()
+        container.uiKit.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        container.uiKit.foregroundColor = LeveragersTheme.noticeText
+        text.mergeAttributes(container, mergePolicy: .keepCurrent)
+        return text
     }
 }
 
