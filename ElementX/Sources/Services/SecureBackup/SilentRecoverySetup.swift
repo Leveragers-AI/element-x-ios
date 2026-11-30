@@ -10,61 +10,82 @@ import Foundation
 
 /// Leveragers: recovery is set up without asking anything, in place of Element's "Set up recovery" banner, when this
 /// app has just created the account's encryption identity:
-/// - at the first sign-in of an account that had none: the SDK creates the identity itself, so the first known
-///   verification state of this sign-in is "verified" while recovery is off;
+/// - at the first sign-in of an account that had none: the SDK creates the identity itself and signs this device with
+///   it, so the device becomes "verified" with recovery off and no other device signed by the identity;
 /// - after "Reset identity".
 ///
-/// `SecureBackupController.generateRecoveryKey` then sends a sealed copy of the new key (RecoveryKeyEscrow.swift). An
-/// account that had an identity before this sign-in starts "not verified" and is left as in Element X, even once the
-/// device is confirmed. Nothing happens without a recipient in `AppSettings.leveragersRecoveryKeyRecipient`.
+/// `SecureBackupController.generateRecoveryKey` then sends a sealed copy of the new key (RecoveryKeyEscrow.swift).
+/// A new device of an account that already had an identity only becomes "verified" through another device (which the
+/// check on other devices sees), through the recovery key (recovery is then on) or through "Reset identity" (set up by
+/// the reset hook): it is left as in Element X. Nothing happens without a recipient in
+/// `AppSettings.leveragersRecoveryKeyRecipient`.
 final class SilentRecoverySetup {
     private let securityStates: CurrentValuePublisher<SessionSecurityState, Never>
     private let secureBackupController: SecureBackupControllerProtocol
+    /// Whether other devices of the account are signed by its identity (the SDK queries the keys itself).
+    private let hasDevicesToVerifyAgainst: @MainActor () async -> Result<Bool, ClientProxyError>
     private let isEnabled: Bool
-    /// How long, at most, Element's banner waits for the first known verification state of a new sign-in (a broken
-    /// encryption setup may never give one).
+    /// How long, at most, Element's banner waits for a new sign-in to become "verified" (a broken encryption setup may
+    /// never do so). The watch goes on after it.
     private let decisionTimeout: Duration
     
-    /// True from a new sign-in until it is known whether it created the identity, and while recovery is being set up:
+    /// True while a new sign-in is undecided (at most ``decisionTimeout``) and while recovery is being set up:
     /// Element's "Set up recovery" banner waits for it.
     private let isPendingSubject = CurrentValueSubject<Bool, Never>(false)
     var isPending: CurrentValuePublisher<Bool, Never> {
         isPendingSubject.asCurrentValuePublisher()
     }
     
+    private enum SignInWatch {
+        case off
+        /// Waiting for "verified" with a known recovery state.
+        case waiting
+        /// "Verified" with recovery off: asking the SDK about the account's other devices.
+        case checkingOtherDevices
+    }
+    
+    private var hasWatchedSignIn = false
+    private var signInWatch = SignInWatch.off
     private var signInCancellable: AnyCancellable?
     private var decisionTimeoutTask: Task<Void, Never>?
-    private var firstKnownVerificationState: SessionVerificationState?
+    private var holdsBannerForSignIn = false
+    private var runningSetups = 0
     
     init(securityStates: CurrentValuePublisher<SessionSecurityState, Never>,
          secureBackupController: SecureBackupControllerProtocol,
+         hasDevicesToVerifyAgainst: @escaping @MainActor () async -> Result<Bool, ClientProxyError>,
          isEnabled: Bool,
          decisionTimeout: Duration = .seconds(120)) {
         self.securityStates = securityStates
         self.secureBackupController = secureBackupController
+        self.hasDevicesToVerifyAgainst = hasDevicesToVerifyAgainst
         self.isEnabled = isEnabled
         self.decisionTimeout = decisionTimeout
     }
     
-    /// Watches the start of a session: on a new sign-in whose first known verification state is "verified" (the SDK
-    /// has just created the identity), sets up recovery if it is off.
+    /// Watches a new sign-in until this device is "verified" with a known recovery state, then sets up recovery if it
+    /// is off and no other device is signed by the account's identity (this sign-in created it).
     func startAfterSignIn(isNewLogin: Bool) {
-        guard isEnabled, isNewLogin, signInCancellable == nil else { return }
+        guard isEnabled, isNewLogin, !hasWatchedSignIn else { return }
         
-        isPendingSubject.send(true)
+        hasWatchedSignIn = true
+        signInWatch = .waiting
+        holdsBannerForSignIn = true
+        updatePending()
+        
         signInCancellable = securityStates
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
                 self?.signInSecurityStateChanged(state)
             }
         
-        // Past the timeout the banner follows Element's logic again, the watch goes on.
         decisionTimeoutTask = Task { [weak self, decisionTimeout] in
             try? await Task.sleep(for: decisionTimeout)
-            guard let self, !Task.isCancelled, signInCancellable != nil else { return }
+            guard let self, !Task.isCancelled, signInWatch != .off else { return }
             
             MXLog.warning("Leveragers: this sign-in is still undecided, the recovery banner is no longer held back.")
-            isPendingSubject.send(false)
+            holdsBannerForSignIn = false
+            updatePending()
         }
     }
     
@@ -91,32 +112,56 @@ final class SilentRecoverySetup {
     // MARK: - Private
     
     private func signInSecurityStateChanged(_ state: SessionSecurityState) {
-        if firstKnownVerificationState == nil, state.verificationState != .unknown {
-            firstKnownVerificationState = state.verificationState
+        // "Not verified" can be transient too: on a new account the SDK knows the identity a moment before this
+        // device is signed with it. So only "verified" decides.
+        guard signInWatch == .waiting, state.verificationState == .verified, state.recoveryState != .unknown else { return }
+        
+        guard state.recoveryState == .disabled else {
+            MXLog.info("Leveragers: no silent recovery setup for this sign-in, recovery is \(state.recoveryState).")
+            endSignInWatch()
+            updatePending()
+            return
         }
         
-        guard let firstKnownVerificationState else { return } // Not known yet.
+        signInWatch = .checkingOtherDevices
         
-        let createdIdentity = firstKnownVerificationState == .verified
-        if createdIdentity, state.recoveryState == .unknown {
-            return // Not known yet.
-        }
-        
-        signInCancellable = nil
-        decisionTimeoutTask?.cancel()
-        
-        if createdIdentity, state.recoveryState == .disabled {
-            MXLog.info("Leveragers: this sign-in created the account's identity, setting up recovery silently.")
-            setUpRecovery()
-        } else {
-            // The account had an identity before this sign-in, or recovery is already set up: as in Element X.
-            MXLog.info("Leveragers: no silent recovery setup for this sign-in (\(firstKnownVerificationState), \(state.recoveryState)).")
-            isPendingSubject.send(false)
+        Task {
+            let otherDevices = await hasDevicesToVerifyAgainst()
+            // An identity reset may have set recovery up meanwhile.
+            guard signInWatch == .checkingOtherDevices else { return }
+            
+            switch otherDevices {
+            case .success(false):
+                MXLog.info("Leveragers: this sign-in created the account's identity, setting up recovery silently.")
+                setUpRecovery()
+            case .success(true):
+                MXLog.info("Leveragers: no silent recovery setup for this sign-in, other devices are signed by the account's identity.")
+                endSignInWatch()
+                updatePending()
+            case .failure(let error):
+                MXLog.error("Leveragers: no silent recovery setup for this sign-in, the other devices couldn't be checked: \(error)")
+                endSignInWatch()
+                updatePending()
+            }
         }
     }
     
+    private func endSignInWatch() {
+        signInWatch = .off
+        signInCancellable = nil
+        decisionTimeoutTask?.cancel()
+        holdsBannerForSignIn = false
+    }
+    
+    private func updatePending() {
+        isPendingSubject.send(holdsBannerForSignIn || runningSetups > 0)
+    }
+    
+    /// Also ends the sign-in watch: a single setup for a reset during the watch.
     private func setUpRecovery() {
-        isPendingSubject.send(true)
+        runningSetups += 1
+        endSignInWatch()
+        updatePending()
         
         Task {
             switch await secureBackupController.generateRecoveryKey(withPassphrase: nil) {
@@ -126,7 +171,8 @@ final class SilentRecoverySetup {
                 MXLog.error("Leveragers: failed setting up recovery silently with error: \(error)")
             }
             
-            isPendingSubject.send(false)
+            runningSetups -= 1
+            updatePending()
         }
     }
 }
@@ -158,8 +204,11 @@ extension SilentRecoverySetup {
             return setup
         }
         
+        // The client proxy, not the session: the session keeps the setup.
+        let clientProxy = userSession.clientProxy
         let setup = SilentRecoverySetup(securityStates: userSession.sessionSecurityStatePublisher,
-                                        secureBackupController: userSession.clientProxy.secureBackupController,
+                                        secureBackupController: clientProxy.secureBackupController,
+                                        hasDevicesToVerifyAgainst: { await clientProxy.hasDevicesToVerifyAgainst() },
                                         isEnabled: !AppSettings.leveragersRecoveryKeyRecipient.isEmpty)
         objc_setAssociatedObject(session, &associationKey, setup, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return setup
