@@ -147,10 +147,15 @@ struct HomeScreenRoomCell: View {
                 }
                 
                 if room.badges.isDotShown {
-                    // Leveragers: a single quiet dot, the bold name already says there's something new.
-                    Circle()
-                        .frame(width: 9, height: 9)
-                        .accessibilityLabel(L10n.a11yNotificationsNewMessages)
+                    if room.isHighlighted, room.badges.notificationCount > 0 {
+                        NotificationCountBadge(count: Int(room.badges.notificationCount))
+                            .accessibilityLabel(L10n.a11yNotificationsNewMessages)
+                    } else {
+                        // Leveragers: a quieter dot, for rooms marked as unread or muted activity.
+                        Circle()
+                            .frame(width: 9, height: 9)
+                            .accessibilityLabel(L10n.a11yNotificationsNewMessages)
+                    }
                 }
             }
             .foregroundColor(room.isHighlighted ? .compound.iconAccentPrimary : .compound.iconQuaternary)
