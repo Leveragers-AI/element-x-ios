@@ -35,6 +35,8 @@ nonisolated extension NSAttributedString.Key {
     static let MatrixAllUsersMention: NSAttributedString.Key = .init(rawValue: AllUsersMentionAttribute.name)
     static let CodeBlock: NSAttributedString.Key = .init(rawValue: CodeBlockAttribute.name)
     static let InlineCode: NSAttributedString.Key = .init(rawValue: InlineCodeAttribute.name)
+    static let CodeBlockLanguage: NSAttributedString.Key = .init(rawValue: CodeBlockLanguageAttribute.name)
+    static let HorizontalRule: NSAttributedString.Key = .init(rawValue: HorizontalRuleAttribute.name)
 }
 
 nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
@@ -165,7 +167,11 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 let size: CGFloat = fontPointSize + CGFloat(6 - level) * 2
                 content = attributedString(element: childElement, documentBody: documentBody, preserveFormatting: preserveFormatting, listTag: listTag, listIndex: &childIndex, indentLevel: indentLevel)
                 content.append(NSAttributedString(string: "\n"))
-                content.setFontPreservingSymbolicTraits(UIFont.boldSystemFont(ofSize: size))
+                if LeveragersMessageFormatting.isEnabled {
+                    styleWebHeading(content, level: Int(String(tag.dropFirst())) ?? 1, bodySize: fontPointSize)
+                } else {
+                    content.setFontPreservingSymbolicTraits(UIFont.boldSystemFont(ofSize: size))
+                }
                 
             case "p", "div":
                 content = attributedString(element: childElement, documentBody: documentBody, preserveFormatting: preserveFormatting, listTag: listTag, listIndex: &childIndex, indentLevel: indentLevel)
@@ -232,10 +238,14 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 if isCodeBlock {
                     content.addAttribute(.CodeBlock, value: true, range: NSRange(location: 0, length: content.length))
                     // The scroll view provides the background colour for code blocks.
+                    if LeveragersMessageFormatting.isEnabled {
+                        styleWebCodeBlock(content, element: childElement)
+                    }
                 } else {
                     content.addAttribute(.InlineCode, value: true, range: NSRange(location: 0, length: content.length))
                     // But inline code is (obviously) inline so it's much easier to set the background colour here.
-                    content.addAttribute(.backgroundColor, value: UIColor.compound._bgCodeBlock as Any, range: NSRange(location: 0, length: content.length))
+                    let backgroundColor = LeveragersMessageFormatting.isEnabled ? LeveragersMessageFormatting.inlineCodeBackground : UIColor.compound._bgCodeBlock
+                    content.addAttribute(.backgroundColor, value: backgroundColor as Any, range: NSRange(location: 0, length: content.length))
                 }
                 
                 // Don't allow identifiers or links in code.
@@ -249,6 +259,9 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 
             case "hr":
                 content = NSMutableAttributedString(string: "\n")
+                if LeveragersMessageFormatting.isEnabled {
+                    content.addAttribute(.HorizontalRule, value: true, range: NSRange(location: 0, length: content.length))
+                }
                 
             case "a":
                 content = attributedString(element: childElement, documentBody: documentBody, preserveFormatting: preserveFormatting, listTag: listTag, listIndex: &childIndex, indentLevel: indentLevel)
@@ -303,6 +316,35 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
         }
         
         return result
+    }
+    
+    /// Leveragers: Element Web's heading sizes, semibold and slightly tightened, with space above.
+    private func styleWebHeading(_ content: NSMutableAttributedString, level: Int, bodySize: CGFloat) {
+        let size = bodySize * LeveragersMessageFormatting.headingScale(level: level)
+        let range = NSRange(location: 0, length: content.length)
+        content.setFontPreservingSymbolicTraits(UIFont.systemFont(ofSize: size, weight: .semibold))
+        content.addAttribute(.kern, value: -0.01 * size, range: range)
+        
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.paragraphSpacingBefore = 0.7 * size
+        paragraphStyle.paragraphSpacing = 0.3 * size
+        content.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+    }
+    
+    /// Leveragers: a code block on a plain card, with its language above it as on Element Web.
+    private func styleWebCodeBlock(_ content: NSMutableAttributedString, element: Element) {
+        let range = NSRange(location: 0, length: content.length)
+        // The card is the background, not the inline code inside the block.
+        content.removeAttribute(.backgroundColor, range: range)
+        
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = 4
+        content.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+        
+        if let classNames = try? element.select("code").first()?.className(),
+           let language = LeveragersMessageFormatting.languageName(forClassNames: classNames) {
+            content.addAttribute(.CodeBlockLanguage, value: language, range: range)
+        }
     }
     
     private static func isLineTerminating(_ node: Node?) -> Bool {

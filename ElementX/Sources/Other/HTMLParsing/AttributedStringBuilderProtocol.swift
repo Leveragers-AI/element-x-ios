@@ -14,6 +14,8 @@ nonisolated struct AttributedStringBuilderComponent: Hashable, Identifiable {
         case blockquote
         case codeBlock
         case details(summary: String)
+        /// Leveragers: a separator line.
+        case horizontalRule
     }
     
     /// Identifier for the `Identifiable` conformance, allows edits to the `FormattedBodyText` to animate seamlessly

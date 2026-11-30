@@ -17,11 +17,12 @@ nonisolated extension AttributedString {
     var formattedComponents: [AttributedStringBuilderComponent] {
         var components = [AttributedStringBuilderComponent]()
         
-        for run in runs[\.blockquote, \.codeBlock, \.details] {
+        for run in runs[\.blockquote, \.codeBlock, \.details, \.horizontalRule] {
             let isBlockquote = run.0 != nil
             let isCodeBlock = run.1 != nil
             let details = run.2
-            var attributedString = AttributedString(self[run.3])
+            let isHorizontalRule = run.3 != nil
+            var attributedString = AttributedString(self[run.4])
             
             // Remove trailing new lines if any
             if attributedString.characters.last?.isNewline ?? false,
@@ -30,6 +31,8 @@ nonisolated extension AttributedString {
             }
             
             let componentType: AttributedStringBuilderComponent.ComponentType = switch (details, isBlockquote, isCodeBlock) {
+            case _ where isHorizontalRule:
+                .horizontalRule
             case (.some(let summary), _, _):
                 .details(summary: summary)
             case (_, true, _):
@@ -41,7 +44,9 @@ nonisolated extension AttributedString {
             }
             
             // Hash attributes as well as characters so formatting-only edits change the ID and refresh the view.
-            components.append(AttributedStringBuilderComponent(id: String(attributedString.hashValue),
+            // Separators are all alike, their position tells them apart.
+            let id = isHorizontalRule ? "horizontalRule-\(components.count)" : String(attributedString.hashValue)
+            components.append(AttributedStringBuilderComponent(id: id,
                                                                attributedString: attributedString,
                                                                type: componentType))
         }

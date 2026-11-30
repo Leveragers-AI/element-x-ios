@@ -81,6 +81,18 @@ enum InlineCodeAttribute: AttributedStringKey {
     static let name = "MXInlineCodeAttribute"
 }
 
+/// Leveragers: the name of a code block's language, shown above it.
+enum CodeBlockLanguageAttribute: AttributedStringKey {
+    typealias Value = String
+    static let name = "MXCodeBlockLanguageAttribute"
+}
+
+/// Leveragers: a separator line (`<hr>`).
+enum HorizontalRuleAttribute: AttributedStringKey {
+    typealias Value = Bool
+    static let name = "MXHorizontalRuleAttribute"
+}
+
 nonisolated extension AttributeScopes {
     struct ElementXAttributes: AttributeScope {
         let blockquote: BlockquoteAttribute
@@ -101,6 +113,8 @@ nonisolated extension AttributeScopes {
         let allUsersMention: AllUsersMentionAttribute
         
         let codeBlock: CodeBlockAttribute
+        let codeBlockLanguage: CodeBlockLanguageAttribute
+        let horizontalRule: HorizontalRuleAttribute
         // periphery:ignore - required to make NSAttributedString to AttributedString conversion even if not used directly
         let inlineCode: InlineCodeAttribute
         

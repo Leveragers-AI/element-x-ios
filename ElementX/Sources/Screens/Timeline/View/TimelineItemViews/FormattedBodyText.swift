@@ -100,6 +100,9 @@ struct FormattedBodyText: View {
                     DetailsView(summary: summary, attributedString: component.attributedString)
                         .padding(.horizontal, 4)
                         .timelineBubbleLayoutSize(.natural)
+                case .horizontalRule:
+                    HorizontalRuleView()
+                        .timelineBubbleLayoutSize(.bubbleWidth(mode: .rendering))
                 case .plainText:
                     MessageText(attributedString: component.attributedString,
                                 trailingReservedSize: index == lastPlainTextIndex ? trailingReservedSize : .zero)
@@ -119,6 +122,12 @@ struct FormattedBodyText: View {
                         .hidden()
                 case .codeBlock:
                     CodeBlockView(attributedString: component.attributedString, mode: .layout)
+                        .timelineBubbleLayoutSize(.bubbleWidth(mode: .layout))
+                        .hidden()
+                case .horizontalRule:
+                    // Gives the separator its height without widening the bubble.
+                    HorizontalRuleView()
+                        .frame(width: 0)
                         .timelineBubbleLayoutSize(.bubbleWidth(mode: .layout))
                         .hidden()
                 case .details, .plainText:
@@ -149,7 +158,7 @@ struct FormattedBodyText: View {
                         Capsule()
                             .frame(width: 2.0)
                             .padding(.leading, 5.0)
-                            .foregroundColor(.compound.textSecondary)
+                            .foregroundColor(LeveragersMessageFormatting.isEnabled ? Color(uiColor: LeveragersMessageFormatting.blockquoteBar) : .compound.textSecondary)
                             .padding(.vertical, 2)
                     }
                 }
@@ -161,7 +170,7 @@ struct FormattedBodyText: View {
             var container = AttributeContainer([.paragraphStyle: NSParagraphStyle.default])
             // Sadly setting SwiftUI fonts do not work so we would need UIFont equivalents for compound, this one is bodyMD
             container.font = UIFont.preferredFont(forTextStyle: .subheadline)
-            container.foregroundColor = UIColor.compound.textSecondary
+            container.foregroundColor = LeveragersMessageFormatting.isEnabled ? LeveragersMessageFormatting.blockquoteText : UIColor.compound.textSecondary
             
             return container
         }
@@ -205,7 +214,46 @@ struct FormattedBodyText: View {
         
         @State private var maxWidth: CGFloat = .zero
         
+        private var language: String? {
+            attributedString.runs[\.codeBlockLanguage].lazy.compactMap(\.0).first
+        }
+        
         var body: some View {
+            if LeveragersMessageFormatting.isEnabled {
+                card
+            } else {
+                elementBlock
+            }
+        }
+        
+        /// Leveragers: a white card with a fine border and the language above the code, as on Element Web.
+        private var card: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                if let language {
+                    Text(language)
+                        .font(.compound.bodyXSSemibold)
+                        .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
+                }
+                
+                ScrollView(.horizontal) {
+                    MessageText(attributedString: attributedString)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { maxWidth = $0 }
+                }
+                .frame(maxWidth: mode == .layout ? maxWidth : nil)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .scrollIndicatorsFlash(onAppear: true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(Color(uiColor: LeveragersMessageFormatting.codeBlockBackground), in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color(uiColor: LeveragersMessageFormatting.codeBlockBorder), lineWidth: 1)
+            }
+            .padding(.horizontal, 4)
+        }
+        
+        private var elementBlock: some View {
             ScrollView(.horizontal) {
                 MessageText(attributedString: attributedString)
                     .padding([.horizontal, .top], 4)
@@ -217,6 +265,17 @@ struct FormattedBodyText: View {
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .scrollIndicatorsFlash(onAppear: true)
             .padding(.horizontal, 4)
+        }
+    }
+    
+    /// Leveragers: a fine separator line, spaced like on Element Web.
+    private struct HorizontalRuleView: View {
+        var body: some View {
+            Rectangle()
+                .fill(Color(uiColor: LeveragersMessageFormatting.horizontalRule))
+                .frame(height: 1)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 4)
         }
     }
 }

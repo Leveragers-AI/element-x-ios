@@ -17,16 +17,19 @@ struct AttributedStringBuilderTests {
         attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
     }
     
-    @Test
+    @Test("Headings use Element Web's sizes")
     func renderHTMLStringWithHeaders() throws {
         let attributedString = try #require(attributedStringBuilder.fromHTML(HTMLFixtures.headers.rawValue), "Could not build the attributed string")
         
         #expect(String(attributedString.characters) == "H1 Header\nH2 Header\nH3 Header\nH4 Header\nH5 Header\nH6 Header")
         
-        #expect(attributedString.runs.count == 4) // newlines hold no attributes
-        
-        let pointSizes = attributedString.runs.compactMap(\.uiKit.font?.pointSize)
-        #expect(pointSizes == [23, 21, 19, 17])
+        // Leveragers: 1.4, 1.25 and 1.08 times the body size, as on Element Web.
+        let bodySize = UIFont.preferredFont(forTextStyle: .body).pointSize
+        let pointSizes = try (1...6).map { level in
+            let range = try #require(attributedString.range(of: "H\(level) Header"))
+            return try #require(attributedString[range].runs.first?.uiKit.font?.pointSize)
+        }
+        #expect(pointSizes == [1.4, 1.25, 1.08, 1.08, 1, 1].map { bodySize * $0 })
     }
     
     @Test
@@ -109,7 +112,7 @@ struct AttributedStringBuilderTests {
         #expect(link == "mailto:stefan@matrix.org")
     }
     
-    @Test
+    @Test("A link keeps the size of the heading it's in")
     func renderHTMLStringWithLinkInHeader() throws {
         let h1HTMLString = "<h1><a href=\"https://matrix.org/\">Matrix.org</a></h1>"
         let h2HTMLString = "<h2><a href=\"https://matrix.org/\">Matrix.org</a></h2>"
@@ -131,11 +134,10 @@ struct AttributedStringBuilderTests {
         #expect(h2AttributedString.runs.count == 1)
         #expect(h3AttributedString.runs.count == 1)
         
-        #expect(h1Font == h2Font)
-        #expect(h2Font == h3Font)
-        
-        #expect(h1Font.pointSize > UIFont.preferredFont(forTextStyle: .body).pointSize)
-        #expect(h1Font.pointSize <= 23)
+        // Leveragers: each level has its own size, as on Element Web.
+        #expect(h1Font.pointSize > h2Font.pointSize)
+        #expect(h2Font.pointSize > h3Font.pointSize)
+        #expect(h3Font.pointSize > UIFont.preferredFont(forTextStyle: .body).pointSize)
         
         #expect(h1AttributedString.runs.first?.link?.host == "matrix.org")
         #expect(h2AttributedString.runs.first?.link?.host == "matrix.org")
@@ -274,6 +276,25 @@ struct AttributedStringBuilderTests {
         
         #expect(String(attributedString.characters) == "Content")
         #expect(attributedString.formattedComponents.map(\.type) == [.details(summary: L10n.a11yViewDetails)])
+    }
+    
+    @Test("A code block carries the name of its language, as on Element Web")
+    func codeBlockLanguage() throws {
+        let named = try #require(attributedStringBuilder.fromHTML("<pre><code class=\"language-bash\">ls</code></pre>"))
+        let unnamed = try #require(attributedStringBuilder.fromHTML("<pre><code class=\"language-brainfuck\">+</code></pre>"))
+        
+        #expect(named.formattedComponents.map(\.type) == [.codeBlock])
+        #expect(named.runs.first?.elementX.codeBlockLanguage == "Bash")
+        #expect(unnamed.runs.first?.elementX.codeBlockLanguage == nil)
+    }
+    
+    @Test("Each separator is its own component between the paragraphs")
+    func horizontalRules() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<p>A</p><hr><p>B</p><hr><p>C</p>"))
+        let components = attributedString.formattedComponents
+        
+        #expect(components.map(\.type) == [.plainText, .horizontalRule, .plainText, .horizontalRule, .plainText])
+        #expect(Set(components.map(\.id)).count == components.count)
     }
     
     @Test
