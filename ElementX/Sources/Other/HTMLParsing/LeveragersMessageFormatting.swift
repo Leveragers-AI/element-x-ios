@@ -8,6 +8,13 @@
 import Compound
 import SwiftUI
 
+/// The cells of a table in a message, each with its own formatting.
+nonisolated struct LeveragersTable: Hashable, Sendable {
+    /// The first row when it is made of header cells.
+    let header: [AttributedString]?
+    let rows: [[AttributedString]]
+}
+
 /// The look of formatted messages (code, titles, separators and quotes), matching the message styles of our Element Web `config.json`.
 ///
 /// Next to the HTML parser as the notification extension builds messages too.
@@ -38,6 +45,22 @@ nonisolated enum LeveragersMessageFormatting {
     
     static var blockquoteText: UIColor {
         lightOnly(0x4A5468, otherwise: UIColor.compound.textSecondary)
+    }
+    
+    static var tableHeaderBackground: UIColor {
+        lightOnly(0x0F1627, opacity: 0.035, otherwise: UIColor.compound.bgSubtleSecondary)
+    }
+    
+    static var tableHeaderText: UIColor {
+        lightOnly(0x0F1627, opacity: 0.62, otherwise: UIColor.compound.textSecondary)
+    }
+    
+    static var tableRowSeparator: UIColor {
+        lightOnly(0x0F1627, opacity: 0.07, otherwise: UIColor.compound.borderInteractiveSecondary)
+    }
+    
+    static var linkUnderline: UIColor {
+        lightOnly(0x0A0A0A, opacity: 0.4, otherwise: UIColor.compound.textLinkExternal)
     }
     
     static var blockquoteBar: UIColor {

@@ -288,6 +288,30 @@ struct AttributedStringBuilderTests {
         #expect(unnamed.runs.first?.elementX.codeBlockLanguage == nil)
     }
     
+    @Test("A table keeps its header and cells, with its rows as lines of text")
+    func table() throws {
+        let html = "<p>Agents</p><table><thead><tr><th>Name</th><th>State</th></tr></thead><tbody><tr><td><strong>Writer</strong></td><td><code>idle</code></td></tr></tbody></table><p>End</p>"
+        let attributedString = try #require(attributedStringBuilder.fromHTML(html))
+        let components = attributedString.formattedComponents
+        
+        #expect(components.map(\.type) == [.plainText, .table, .plainText])
+        #expect(components[1].attributedString.string == "Name | State\nWriter | idle")
+        
+        let table = try #require(components[1].attributedString.runs.first?.elementX.table)
+        #expect(table.header?.map(\.string) == ["Name", "State"])
+        #expect(table.rows.map { $0.map(\.string) } == [["Writer", "idle"]])
+        #expect(table.rows[0][1].runs.first?.elementX.inlineCode == true)
+    }
+    
+    @Test("A table without header cells keeps all its rows")
+    func tableWithoutHeader() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<table><tr><td>A</td><td>B</td></tr></table>"))
+        let table = try #require(attributedString.runs.first?.elementX.table)
+        
+        #expect(table.header == nil)
+        #expect(table.rows.map { $0.map(\.string) } == [["A", "B"]])
+    }
+    
     @Test("Each separator is its own component between the paragraphs")
     func horizontalRules() throws {
         let attributedString = try #require(attributedStringBuilder.fromHTML("<p>A</p><hr><p>B</p><hr><p>C</p>"))

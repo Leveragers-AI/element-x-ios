@@ -37,6 +37,7 @@ nonisolated extension NSAttributedString.Key {
     static let InlineCode: NSAttributedString.Key = .init(rawValue: InlineCodeAttribute.name)
     static let CodeBlockLanguage: NSAttributedString.Key = .init(rawValue: CodeBlockLanguageAttribute.name)
     static let HorizontalRule: NSAttributedString.Key = .init(rawValue: HorizontalRuleAttribute.name)
+    static let MatrixTable: NSAttributedString.Key = .init(rawValue: TableAttribute.name)
 }
 
 nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
@@ -47,7 +48,7 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
     
     private static let attributeMSC4286 = "msc4286-external-payment-details"
     /// Tags whose content already ends in a newline.
-    private static let lineTerminatingTags: Set = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "ul", "ol", "li"]
+    private static let lineTerminatingTags: Set = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "ul", "ol", "li", "table"]
     private static let caches = Mutex<[String: LRUCache<String, AttributedString>]>([:])
     
     static func invalidateCaches() {
@@ -257,6 +258,9 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 content.removeAttribute(.MatrixAllUsersMention, range: NSRange(location: 0, length: content.length))
                 content.removeAttribute(.link, range: NSRange(location: 0, length: content.length))
                 
+            case "table" where LeveragersMessageFormatting.isEnabled:
+                content = webTable(childElement, documentBody: documentBody)
+                
             case "hr":
                 content = NSMutableAttributedString(string: "\n")
                 if LeveragersMessageFormatting.isEnabled {
@@ -345,6 +349,44 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
            let language = LeveragersMessageFormatting.languageName(forClassNames: classNames) {
             content.addAttribute(.CodeBlockLanguage, value: language, range: range)
         }
+    }
+    
+    /// Leveragers: a table kept as cells for a grid, with its text one row per line for VoiceOver and copies.
+    private func webTable(_ element: Element, documentBody: Element) -> NSMutableAttributedString {
+        let rowElements = Self.childElements(of: element).flatMap { section in
+            section.tagName().lowercased() == "tr" ? [section] : Self.childElements(of: section).filter { $0.tagName().lowercased() == "tr" }
+        }
+        
+        var header: [AttributedString]?
+        var rows = [[AttributedString]]()
+        for (index, rowElement) in rowElements.enumerated() {
+            let cellElements = Self.childElements(of: rowElement).filter { ["th", "td"].contains($0.tagName().lowercased()) }
+            let cells = cellElements.map { tableCell($0, documentBody: documentBody) }
+            if index == 0, !cellElements.isEmpty, cellElements.allSatisfy({ $0.tagName().lowercased() == "th" }) {
+                header = cells
+            } else {
+                rows.append(cells)
+            }
+        }
+        
+        let lines = ([header].compactMap(\.self) + rows).map { $0.map(\.string).joined(separator: " | ") }
+        let content = NSMutableAttributedString(string: lines.joined(separator: "\n") + "\n")
+        content.addAttribute(.MatrixTable, value: LeveragersTable(header: header, rows: rows), range: NSRange(location: 0, length: content.length))
+        return content
+    }
+    
+    private func tableCell(_ element: Element, documentBody: Element) -> AttributedString {
+        var listIndex = 1
+        let content = attributedString(element: element, documentBody: documentBody, preserveFormatting: false, listTag: nil, listIndex: &listIndex, indentLevel: 0)
+        while content.string.last?.isNewline == true {
+            content.deleteCharacters(in: NSRange(location: content.length - 1, length: 1))
+        }
+        detectPhishingAttempts(content)
+        return (try? AttributedString(content, including: \.elementX)) ?? AttributedString(content.string)
+    }
+    
+    private static func childElements(of element: Element) -> [Element] {
+        element.getChildNodes().compactMap { $0 as? Element }
     }
     
     private static func isLineTerminating(_ node: Node?) -> Bool {

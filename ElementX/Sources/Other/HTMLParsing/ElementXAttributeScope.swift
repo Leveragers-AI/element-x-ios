@@ -87,6 +87,12 @@ enum CodeBlockLanguageAttribute: AttributedStringKey {
     static let name = "MXCodeBlockLanguageAttribute"
 }
 
+/// Leveragers: a table, shown as a grid in place of its text.
+enum TableAttribute: AttributedStringKey {
+    typealias Value = LeveragersTable
+    static let name = "MXTableAttribute"
+}
+
 /// Leveragers: a separator line (`<hr>`).
 enum HorizontalRuleAttribute: AttributedStringKey {
     typealias Value = Bool
@@ -115,6 +121,7 @@ nonisolated extension AttributeScopes {
         let codeBlock: CodeBlockAttribute
         let codeBlockLanguage: CodeBlockLanguageAttribute
         let horizontalRule: HorizontalRuleAttribute
+        let table: TableAttribute
         // periphery:ignore - required to make NSAttributedString to AttributedString conversion even if not used directly
         let inlineCode: InlineCodeAttribute
         
