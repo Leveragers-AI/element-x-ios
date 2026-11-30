@@ -16,6 +16,8 @@ final class AuthenticationStartScreenEmailTests {
     private let appSettings = AppSettings.volatile()
     private let network = FrontDoorNetworkStub()
     private var client: ClientSDKMock!
+    /// The pro server, where a username signs in.
+    private var proClient: ClientSDKMock!
     private var clientFactory: ClientFactoryMock!
     private var viewModel: AuthenticationStartScreenViewModel!
     
@@ -63,16 +65,35 @@ final class AuthenticationStartScreenEmailTests {
     }
     
     @Test
+    func usernameSignsInToTheProServerWithoutHint() async throws {
+        setupViewModel()
+        
+        context.email = "  apple-review "
+        #expect(context.viewState.canContinue)
+        let deferred = deferFulfillment(viewModel.actions) { $0.isLoginDirectlyWithOAuth }
+        context.send(viewAction: .login)
+        try await deferred.fulfill()
+        
+        #expect(network.requests.isEmpty)
+        #expect(clientFactory.makeAuthenticationClientServerNameOrBaseURLSessionDirectoriesPassphraseClientSessionDelegateAppSettingsAppHooksReceivedArguments?.serverNameOrBaseURL == "chat.leveragers.com")
+        #expect(proClient.urlForOauthOauthConfigurationPromptLoginHintDeviceIdAdditionalScopesCallsCount == 1)
+        let arguments = try #require(proClient.urlForOauthOauthConfigurationPromptLoginHintDeviceIdAdditionalScopesReceivedArguments)
+        #expect(arguments.loginHint == nil)
+        #expect(client.urlForOauthOauthConfigurationPromptLoginHintDeviceIdAdditionalScopesCallsCount == 0)
+        #expect(appSettings.lastSignInEmail == "apple-review")
+    }
+    
+    @Test
     func invalidAddressIsAskedAgain() async throws {
         setupViewModel()
         
-        context.email = "jane"
+        context.email = "jane@"
         let deferred = deferFulfillment(context.observe(\.viewState.emailError)) { $0 == .invalidEmail }
         context.send(viewAction: .login)
         try await deferred.fulfill()
         
         #expect(context.viewState.emailFooterText == LeveragersL10n.signInErrorInvalidEmail)
-        #expect(context.viewState.bindings.email == "jane")
+        #expect(context.viewState.bindings.email == "jane@")
         #expect(network.requests.isEmpty)
         #expect(clientFactory.makeAuthenticationClientServerNameOrBaseURLSessionDirectoriesPassphraseClientSessionDelegateAppSettingsAppHooksCallsCount == 0)
         #expect(appSettings.lastSignInEmail == nil)
@@ -107,7 +128,13 @@ final class AuthenticationStartScreenEmailTests {
                                      oAuthLoginURL: "https://theseis.chat.leveragers.com/authorize",
                                      supportsOAuthCreatePrompt: false,
                                      supportsPasswordLogin: false))
-        clientFactory = ClientFactoryMock(.init(homeserverClients: ["theseis.chat.leveragers.com": client]))
+        proClient = ClientSDKMock(.init(serverName: "chat.leveragers.com",
+                                        homeserverURL: "https://chat.leveragers.com",
+                                        oAuthLoginURL: "https://chat.leveragers.com/authorize",
+                                        supportsOAuthCreatePrompt: false,
+                                        supportsPasswordLogin: false))
+        clientFactory = ClientFactoryMock(.init(homeserverClients: ["theseis.chat.leveragers.com": client,
+                                                                    "chat.leveragers.com": proClient]))
         
         let authenticationService = AuthenticationService(userSessionManager: UserSessionManagerMock(.init()),
                                                           encryptionKeyProvider: EncryptionKeyProvider(),

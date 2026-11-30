@@ -15,15 +15,24 @@ enum FrontDoorError: Error, Equatable {
     case frontDoorUnavailable
 }
 
+/// Where sign-in starts for what the person typed on the start screen.
+struct SignInDestination: Equatable {
+    /// The chat server (a Matrix server name).
+    let serverName: String
+    /// The email address handed to the chat server's sign-in page, `nil` for a username: that page asks for it.
+    let loginHint: String?
+}
+
 protocol FrontDoorServiceProtocol {
-    /// The chat server (a Matrix server name) of an email address.
-    func serverName(forEmail email: String) async -> Result<String, FrontDoorError>
+    /// Where sign-in starts for an email address or a username typed on the start screen.
+    func signInDestination(forInput input: String) async -> Result<SignInDestination, FrontDoorError>
 }
 
 /// Leveragers: the front door, which names the chat server of an email address before sign-in.
 ///
 /// `d/<domain>.json` names the server of an enterprise domain. Without it, Microsoft's public discovery gives the
 /// domain's tenant ID and `t/<tenant ID>.json` may name a server. Otherwise, the pro server.
+/// An input without "@" is a username on the pro server: no lookup, and no login hint.
 /// The same rules in the web, iOS and Android apps.
 final class FrontDoorService: FrontDoorServiceProtocol {
     typealias Fetch = (URLRequest) async throws -> (Data, URLResponse)
@@ -62,6 +71,19 @@ final class FrontDoorService: FrontDoorServiceProtocol {
         serverName == proServerName || wholeMatch(of: leveragersServerPattern, in: serverName) != nil
     }
     
+    func signInDestination(forInput input: String) async -> Result<SignInDestination, FrontDoorError> {
+        let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { return .failure(.invalidEmail) }
+        
+        // A username (no "@"): the pro server's sign-in page asks for it. Neither the front door nor Microsoft is asked.
+        guard input.contains("@") else {
+            return .success(SignInDestination(serverName: Self.proServerName, loginHint: nil))
+        }
+        
+        return await serverName(forEmail: input).map { SignInDestination(serverName: $0, loginHint: input) }
+    }
+    
+    /// The chat server (a Matrix server name) of an email address.
     func serverName(forEmail email: String) async -> Result<String, FrontDoorError> {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let atIndex = email.lastIndex(of: "@") else { return .failure(.invalidEmail) }

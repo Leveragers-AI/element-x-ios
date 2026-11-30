@@ -157,16 +157,17 @@ class AuthenticationStartScreenViewModel: AuthenticationStartScreenViewModelType
     
     /// Leveragers: asks the front door for the chat server of the email address, then signs in there as a provisioning
     /// link does, with the address as the login hint. On a failure the address stays in the field, never another server.
+    /// A username (no "@") signs in to the pro server without a hint: its sign-in page asks for the username.
     private func loginWithEmail() async {
-        let email = state.bindings.email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !email.isEmpty else { return }
+        let input = state.bindings.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { return }
         
         startLoading()
         
-        switch await frontDoorService.serverName(forEmail: email) {
-        case .success(let serverName):
-            appSettings.lastSignInEmail = email
-            await loginDirectly(using: serverName, loginHint: email)
+        switch await frontDoorService.signInDestination(forInput: input) {
+        case .success(let destination):
+            appSettings.lastSignInEmail = input
+            await loginDirectly(using: destination.serverName, loginHint: destination.loginHint)
         case .failure(let error):
             stopLoading()
             state.emailError = error

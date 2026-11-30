@@ -164,6 +164,54 @@ struct FrontDoorServiceTests {
         #expect(await service.serverName(forEmail: "jane@theseis.com") == .success("theseis.chat.leveragers.com"))
     }
     
+    // MARK: - Email or username
+    
+    @Test(arguments: ["apple-review", "  apple-review \n", "Jane.Doe", "jane_doe", "jane123"])
+    func usernameGoesToTheProServerWithoutLookupOrHint(input: String) async {
+        let destination = SignInDestination(serverName: FrontDoorService.proServerName, loginHint: nil)
+        #expect(await service.signInDestination(forInput: input) == .success(destination))
+        #expect(network.requests.isEmpty)
+    }
+    
+    @Test
+    func emailGoesToItsServerWithTheAddressAsHint() async {
+        network.answers = [Self.domainFileURL: .status(200, #"{"v":1,"server":"theseis.chat.leveragers.com"}"#)]
+        
+        let destination = SignInDestination(serverName: "theseis.chat.leveragers.com", loginHint: "jane@theseis.com")
+        #expect(await service.signInDestination(forInput: "  jane@theseis.com \n") == .success(destination))
+        #expect(network.requestedURLs == [Self.domainFileURL])
+    }
+    
+    @Test
+    func emailWithoutFrontDoorEntryGoesToTheProServerWithTheAddressAsHint() async {
+        network.answers = [Self.domainFileURL: .status(404, ""),
+                           Self.microsoftURL: .status(400, #"{"error":"invalid_tenant"}"#)]
+        
+        let destination = SignInDestination(serverName: FrontDoorService.proServerName, loginHint: "jane@theseis.com")
+        #expect(await service.signInDestination(forInput: "jane@theseis.com") == .success(destination))
+        #expect(network.requestedURLs == [Self.domainFileURL, Self.microsoftURL])
+    }
+    
+    @Test(arguments: ["", "   ", "\n"])
+    func emptyInputIsInvalid(input: String) async {
+        #expect(await service.signInDestination(forInput: input) == .failure(.invalidEmail))
+        #expect(network.requests.isEmpty)
+    }
+    
+    @Test(arguments: ["jane@", "@theseis", "@apple-review", "jane@localhost", "jane@theseis..com"])
+    func inputWithAnAtSignKeepsTheEmailRules(input: String) async {
+        #expect(await service.signInDestination(forInput: input) == .failure(.invalidEmail))
+        #expect(network.requests.isEmpty)
+    }
+    
+    @Test
+    func unreachableFrontDoorForAnEmailNeverUsesTheProServer() async {
+        network.answers = [Self.domainFileURL: .status(503, "")]
+        
+        #expect(await service.signInDestination(forInput: "jane@theseis.com") == .failure(.frontDoorUnavailable))
+        #expect(network.requestedURLs == [Self.domainFileURL])
+    }
+    
     // MARK: - Allowed servers
     
     @Test

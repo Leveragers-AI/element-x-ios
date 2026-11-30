@@ -140,8 +140,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Leveragers: new rooms go in the first space by default and open to its members, without the access and address options.
     private(set) var hasSimplifiedRoomCreation = true
     /// Leveragers: the start screen asks for an email address, then signs in to the chat server the front door names for it.
+    /// An input without "@" is a username on the pro server.
     private(set) var signsInWithEmail = true
-    /// Leveragers: the last email address used to sign in on this device, to pre-fill the start screen.
+    /// Leveragers: the last email address or username used to sign in on this device, to pre-fill the start screen.
     @UserPreference
     var lastSignInEmail: String?
     /// Leveragers: whether users can block other users or report rooms and messages. Our agents and colleagues
