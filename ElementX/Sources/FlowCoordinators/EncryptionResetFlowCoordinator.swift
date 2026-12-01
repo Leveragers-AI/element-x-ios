@@ -134,6 +134,8 @@ class EncryptionResetFlowCoordinator: FlowCoordinatorProtocol {
             case .logoutWithoutConfirmation:
                 actionsSubject.send(.logoutWithoutConfirmation)
             case .resetFinished:
+                // Leveragers: recovery set up silently on the new identity (SilentRecoverySetup.swift).
+                SilentRecoverySetup.startAfterIdentityReset(userSession: userSession)
                 actionsSubject.send(.resetComplete)
             }
         }

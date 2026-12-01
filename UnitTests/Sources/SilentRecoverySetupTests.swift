@@ -1,0 +1,247 @@
+//
+// Copyright 2026 Leveragers.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+// Please see LICENSE files in the repository root for full details.
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import Testing
+
+@MainActor
+struct SilentRecoverySetupTests {
+    private let securityStates = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unknown, recoveryState: .unknown))
+    private let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+    private let otherDevices = OtherDevicesCheck()
+    
+    // MARK: - First sign-in
+    
+    @Test("A new account becoming \"verified\" with recovery off and no other device: recovery is set up silently")
+    func newIdentitySetsUpRecovery() async throws {
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        #expect(setup.isPending.value)
+        
+        let deferred = deferFulfillment(setup.isPending) { !$0 }
+        securityStates.send(.init(verificationState: .verified, recoveryState: .unknown))
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await deferred.fulfill()
+        
+        #expect(otherDevices.calls == 1)
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+    }
+    
+    @Test("A new account reports \"not verified\" for a moment before \"verified\": recovery is still set up")
+    func newAccountTransientUnverifiedThenVerifiedSetsUp() async throws {
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        // The identity is known (device_signing/upload) before this device is signed with it (signatures/upload).
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .unknown))
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(300))
+        
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+        #expect(!setup.isPending.value)
+    }
+    
+    @Test("An account that had an identity, its new device confirmed by another device: left alone")
+    func existingAccountConfirmedByOtherDeviceNotSetUp() async throws {
+        otherDevices.result = .success(true)
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        let deferred = deferFulfillment(setup.isPending) { !$0 }
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await deferred.fulfill()
+        
+        #expect(otherDevices.calls == 1)
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+    }
+    
+    @Test("\"Verified\" with recovery already on (confirmed with the recovery key): left alone")
+    func verifiedWithRecoveryEnabledNotSetUp() async throws {
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        let deferred = deferFulfillment(setup.isPending) { !$0 }
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .enabled))
+        securityStates.send(.init(verificationState: .verified, recoveryState: .enabled))
+        try await deferred.fulfill()
+        
+        #expect(otherDevices.calls == 0)
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+    }
+    
+    @Test("When the other devices can't be checked: left alone")
+    func hasDevicesErrorNotSetUp() async throws {
+        otherDevices.result = .failure(.sdkError(ClientProxyMockError.generic))
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        let deferred = deferFulfillment(setup.isPending) { !$0 }
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await deferred.fulfill()
+        
+        #expect(otherDevices.calls == 1)
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+    }
+    
+    @Test("A session restored at launch is not a new sign-in: left alone")
+    func restoredSessionIsLeftAlone() async throws {
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: false)
+        #expect(!setup.isPending.value)
+        
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(100))
+        
+        #expect(otherDevices.calls == 0)
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+    }
+    
+    // MARK: - Reset identity
+    
+    @Test("After \"Reset identity\", recovery is set up silently")
+    func identityResetSetsUpRecovery() async throws {
+        let setup = makeSetup()
+        setup.startAfterIdentityReset()
+        #expect(setup.isPending.value)
+        
+        try await deferFulfillment(setup.isPending) { !$0 }.fulfill()
+        
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+    }
+    
+    @Test("A reset while the sign-in watch waits sets recovery up once, and ends the watch")
+    func resetDuringSignInWatchSetsUpOnce() async throws {
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        
+        setup.startAfterIdentityReset()
+        try await deferFulfillment(setup.isPending) { !$0 }.fulfill()
+        
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(200))
+        
+        #expect(otherDevices.calls == 0)
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+        #expect(!setup.isPending.value)
+    }
+    
+    @Test("A reset while the other devices are being checked sets recovery up once")
+    func resetDuringOtherDevicesCheckSetsUpOnce() async throws {
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        otherDevices.gate = gate
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(otherDevices.calls == 1)
+        
+        setup.startAfterIdentityReset()
+        release.yield(())
+        try await Task.sleep(for: .milliseconds(200))
+        
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+        #expect(!setup.isPending.value)
+    }
+    
+    @Test("Without a recipient in the build, nothing happens, as in Element X")
+    func disabledDoesNothing() async throws {
+        let setup = makeSetup(isEnabled: false)
+        setup.startAfterSignIn(isNewLogin: true)
+        setup.startAfterIdentityReset()
+        #expect(!setup.isPending.value)
+        
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(100))
+        
+        #expect(otherDevices.calls == 0)
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+    }
+    
+    // MARK: - Banner
+    
+    @Test("The \"Set up recovery\" banner waits until it is known whether this sign-in created the identity")
+    func bannerHeldBackWhilePending() async throws {
+        otherDevices.result = .success(true)
+        let setup = makeSetup()
+        let bannerRecoveryStates = setup.securityStateForBanner(securityStates.asCurrentValuePublisher()).map(\.recoveryState)
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        var deferred = deferFulfillment(bannerRecoveryStates) { $0 == .settingUp }
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        try await deferred.fulfill()
+        
+        // Confirmed by another device: Element's banner as usual.
+        deferred = deferFulfillment(bannerRecoveryStates) { $0 == .disabled }
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await deferred.fulfill()
+    }
+    
+    @Test("Without \"verified\" in time, the banner is released, and the watch goes on")
+    func bannerReleasedWhenUndecided() async throws {
+        let setup = makeSetup(decisionTimeout: .milliseconds(200))
+        let bannerRecoveryStates = setup.securityStateForBanner(securityStates.asCurrentValuePublisher()).map(\.recoveryState)
+        setup.startAfterSignIn(isNewLogin: true)
+        
+        let deferred = deferFulfillment(bannerRecoveryStates) { $0 == .disabled }
+        securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        try await deferred.fulfill()
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+        
+        // The watch went on: a late "verified" still sets recovery up.
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(secureBackupController.generateRecoveryKeyWithPassphraseReceivedInvocations == [nil])
+        #expect(!setup.isPending.value)
+    }
+    
+    @Test("Each user session has its own silent setup", .enabled(if: !AppSettings.leveragersRecoveryKeyRecipient.isEmpty))
+    func oneSetupPerUserSession() async throws {
+        let userSession = UserSessionMock(.init())
+        userSession.sessionSecurityStatePublisher = securityStates.asCurrentValuePublisher()
+        let otherUserSession = UserSessionMock(.init())
+        otherUserSession.sessionSecurityStatePublisher = securityStates.asCurrentValuePublisher()
+        
+        SilentRecoverySetup.startAfterSignIn(isNewLogin: true, userSession: userSession)
+        securityStates.send(.init(verificationState: .unknown, recoveryState: .disabled))
+        
+        try await deferFulfillment(SilentRecoverySetup.securityStateForBanner(of: userSession).map(\.recoveryState)) { $0 == .settingUp }.fulfill()
+        try await deferFulfillment(SilentRecoverySetup.securityStateForBanner(of: otherUserSession).map(\.recoveryState)) { $0 == .disabled }.fulfill()
+    }
+    
+    // MARK: - Helpers
+    
+    private func makeSetup(isEnabled: Bool = true, decisionTimeout: Duration = .seconds(120)) -> SilentRecoverySetup {
+        let otherDevices = otherDevices
+        return SilentRecoverySetup(securityStates: securityStates.asCurrentValuePublisher(),
+                                   secureBackupController: secureBackupController,
+                                   hasDevicesToVerifyAgainst: { await otherDevices.check() },
+                                   isEnabled: isEnabled,
+                                   decisionTimeout: decisionTimeout)
+    }
+}
+
+/// The SDK's check of the account's other devices signed by its identity: counts the calls, can wait for a gate.
+private final class OtherDevicesCheck {
+    var result: Result<Bool, ClientProxyError> = .success(false)
+    var gate: AsyncStream<Void>?
+    private(set) var calls = 0
+    
+    func check() async -> Result<Bool, ClientProxyError> {
+        calls += 1
+        if let gate {
+            for await _ in gate {
+                break
+            }
+        }
+        return result
+    }
+}
