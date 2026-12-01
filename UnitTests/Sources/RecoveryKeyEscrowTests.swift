@@ -164,6 +164,50 @@ struct RecoveryKeyEscrowTests {
         #expect(tokens.reads == 0)
     }
     
+    // MARK: - From the secure backup controller
+    
+    @Test("A key made on the recovery key screen is copied once it is activated, not when it is generated")
+    func activatedKeyIsCopied() async throws {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
+        let controller = makeController()
+        
+        _ = controller.generateRecoveryKey()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(EscrowURLProtocol.requests.isEmpty)
+        
+        guard case .success = await controller.activateRecoveryKey() else {
+            Issue.record("Expected the key to be activated.")
+            return
+        }
+        try await expectOneCopy()
+    }
+    
+    @Test("A key made by the silent setup is copied")
+    func silentlyGeneratedKeyIsCopied() async throws {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
+        
+        guard case .success = await makeController().generateRecoveryKey(withPassphrase: nil) else {
+            Issue.record("Expected the key to be generated.")
+            return
+        }
+        try await expectOneCopy()
+    }
+    
+    @Test("A key that couldn't be activated is not copied")
+    func failedActivationIsNotCopied() async throws {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
+        let controller = makeController(enableRecoveryFails: true)
+        
+        _ = controller.generateRecoveryKey()
+        guard case .failure = await controller.activateRecoveryKey() else {
+            Issue.record("Expected the activation to fail.")
+            return
+        }
+        
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(EscrowURLProtocol.requests.isEmpty)
+    }
+    
     // MARK: - Helpers
     
     private func makeEscrow(tokens: TokenSource = TokenSource(), sleeps: SleepRecorder = SleepRecorder()) -> RecoveryKeyEscrow {
@@ -176,6 +220,31 @@ struct RecoveryKeyEscrowTests {
                                  accessToken: { tokens.next() },
                                  session: URLSession(configuration: configuration),
                                  sleep: { sleeps.delays.append($0) })
+    }
+    
+    private func makeController(enableRecoveryFails: Bool = false) -> SecureBackupController {
+        let encryption = EncryptionSDKMock()
+        encryption.backupStateListenerListenerReturnValue = TaskHandleSDKMock()
+        encryption.recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, _, _ in
+            if enableRecoveryFails {
+                throw EnableRecoveryError()
+            }
+            return Vector.recoveryKey
+        }
+        return SecureBackupController(encryption: encryption, recoveryKeyEscrow: makeEscrow())
+    }
+    
+    /// The controller sends the copy in the background: waits for it, then checks that it holds the key.
+    private func expectOneCopy() async throws {
+        for _ in 0..<500 where EscrowURLProtocol.requests.count < 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        
+        let requests = EscrowURLProtocol.requests
+        #expect(requests.map(\.method) == ["GET", "POST"])
+        let copy = try JSONDecoder().decode(CopyBody.self, from: #require(requests.last?.body))
+        #expect(try unseal(copy.sealed, userID: Vector.userID, keyID: Vector.keyID) == Vector.recoveryKey)
     }
     
     /// Opens a copy the way hub2's reader does (`tools/recovery_key.py`), with the lab recipient's private key.
@@ -224,6 +293,8 @@ private nonisolated enum Vector {
 }
 
 private nonisolated struct InvalidBase64URL: Error { }
+
+private nonisolated struct EnableRecoveryError: Error { }
 
 private nonisolated struct CopyBody: Decodable {
     let keyID: String
