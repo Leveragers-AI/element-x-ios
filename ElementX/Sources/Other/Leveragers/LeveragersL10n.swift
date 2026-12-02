@@ -15,6 +15,16 @@ nonisolated enum LeveragersL10n {
         tr("screen_sign_in_email_label")
     }
     
+    /// Email address
+    static var signInEmailPlaceholder: String {
+        tr("screen_sign_in_email_placeholder")
+    }
+    
+    /// Sign in with your email address
+    static var signInMessage: String {
+        tr("screen_sign_in_message")
+    }
+    
     /// Continue
     static var signInContinue: String {
         tr("screen_sign_in_continue")
