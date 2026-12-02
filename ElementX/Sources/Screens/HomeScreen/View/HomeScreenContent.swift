@@ -139,17 +139,16 @@ struct HomeScreenContent: View {
     
     private var sectionedRoomList: some View {
         ForEach(context.viewState.roomSections) { section in
-            Text(section.title)
-                .font(.compound.bodySMSemibold)
-                .foregroundStyle(.compound.iconTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, 28)
-                .padding(.bottom, 2)
-                .accessibilityAddTraits(.isHeader)
+            let isCollapsed = context.viewState.collapsedSections.contains(section.kind)
             
-            HomeScreenRoomList(context: context, rooms: section.rooms)
-                .accessibilityAddTraits(.updatesFrequently)
+            HomeScreenSectionHeader(section: section, isCollapsed: isCollapsed) {
+                context.send(viewAction: .toggleSection(section.kind))
+            }
+            
+            if !isCollapsed {
+                HomeScreenRoomList(context: context, rooms: section.rooms)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
         }
     }
     
