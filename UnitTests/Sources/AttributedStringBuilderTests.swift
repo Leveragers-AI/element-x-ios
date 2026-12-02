@@ -312,6 +312,37 @@ struct AttributedStringBuilderTests {
         #expect(table.rows.map { $0.map(\.string) } == [["A", "B"]])
     }
     
+    @Test("A table with @room in a cell stays a single table, without a pill")
+    func tableWithAllUsersMention() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<table><tr><td>Notify</td><td>@room</td><td>now</td></tr></table>"))
+        
+        #expect(attributedString.formattedComponents.map(\.type) == [.table])
+        #expect(attributedString.runs.count == 1)
+        #expect(String(attributedString.characters) == "Notify | @room | now")
+    }
+    
+    @Test("A table with a user ID in a cell stays a single table, without a pill")
+    func tableWithUserID() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<table><tr><td>Writer</td><td>@alice:matrix.org</td><td>idle</td></tr></table>"))
+        
+        #expect(attributedString.formattedComponents.map(\.type) == [.table])
+        #expect(attributedString.runs.count == 1)
+        #expect(String(attributedString.characters) == "Writer | @alice:matrix.org | idle")
+    }
+    
+    @Test("A table with a matrix.to user link in a cell stays a single table, the cell keeping its link")
+    func tableWithUserPermalink() throws {
+        let html = "<table><tr><td>Writer</td><td><a href=\"https://matrix.to/#/@alice:matrix.org\">@alice:matrix.org</a></td><td>idle</td></tr></table>"
+        let attributedString = try #require(attributedStringBuilder.fromHTML(html))
+        
+        #expect(attributedString.formattedComponents.map(\.type) == [.table])
+        #expect(attributedString.runs.count == 1)
+        
+        let table = try #require(attributedString.runs.first?.elementX.table)
+        let cell = try #require(table.rows.first?.dropFirst().first)
+        #expect(cell.runs.first?.link?.absoluteString == "https://matrix.to/#/@alice:matrix.org")
+    }
+    
     @Test("Each separator is its own component between the paragraphs")
     func horizontalRules() throws {
         let attributedString = try #require(attributedStringBuilder.fromHTML("<p>A</p><hr><p>B</p><hr><p>C</p>"))

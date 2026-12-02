@@ -475,7 +475,7 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
             // Don't highlight links within codeblocks
             let isCode = attributedString.attribute(.CodeBlock, at: match.range.location, effectiveRange: nil) != nil
                 || attributedString.attribute(.InlineCode, at: match.range.location, effectiveRange: nil) != nil
-            if isCode {
+            if isCode || Self.intersectsTable(attributedString, in: match.range) {
                 return
             }
             
@@ -515,6 +515,7 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
         attributedString.enumerateAttribute(.link, in: .init(location: 0, length: attributedString.length), options: []) { value, range, _ in
             if value != nil,
                let url = value as? URL,
+               !Self.intersectsTable(attributedString, in: range),
                let matrixEntity = parseMatrixEntityFrom(uri: url.absoluteString) {
                 switch matrixEntity.id {
                 case .user(let userID):
@@ -533,10 +534,24 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
         
         attributedString.enumerateAttribute(.MatrixAllUsersMention, in: .init(location: 0, length: attributedString.length), options: []) { value, range, _ in
             if let value = value as? Bool,
-               value {
+               value,
+               !Self.intersectsTable(attributedString, in: range) {
                 mentionBuilder.handleAllUsersMention(for: attributedString, in: range)
             }
         }
+    }
+    
+    /// Leveragers: a table's text stands in for its grid, which shows the cells' own links. A link or a pill
+    /// added to that text would split the table, showing its grid more than once.
+    private static func intersectsTable(_ attributedString: NSAttributedString, in range: NSRange) -> Bool {
+        var intersects = false
+        attributedString.enumerateAttribute(.MatrixTable, in: range, options: []) { value, _, stop in
+            if value != nil {
+                intersects = true
+                stop.pointee = true
+            }
+        }
+        return intersects
     }
     
     private func detectPhishingAttempts(_ attributedString: NSMutableAttributedString) {
