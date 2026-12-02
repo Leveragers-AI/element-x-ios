@@ -266,6 +266,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                               insets: timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure),
                               color: hasContentScanningFailure ? .compound.bgCriticalSubtle : timelineItem.bubbleBackgroundColor,
                               borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : nil)
+            .environment(\.isInOutgoingBubble, timelineItem.isOutgoing)
     }
     
     var contentWithReply: some View {

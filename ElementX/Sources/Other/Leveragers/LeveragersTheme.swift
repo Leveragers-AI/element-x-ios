@@ -131,6 +131,17 @@ enum LeveragersTheme {
         .init(\.textDecorative6, \.textDecorative6, 0x6B5A3E)
     ]
     
+    /// The look of links in a message: underlined like on Element Web, so they stand out from the navy text.
+    ///
+    /// Links in our own bubbles are blue, as on the web.
+    static func messageLinkAttributes(isOutgoing: Bool) -> [NSAttributedString.Key: Any] {
+        let color = isOutgoing ? lightOnly(0x2E4A8A, otherwise: UIColor.compound.textLinkExternal) : UIColor.compound.textLinkExternal
+        let underlineColor = isOutgoing ? color : lightOnly(0x0A0A0A, opacity: 0.4, otherwise: UIColor.compound.textLinkExternal)
+        return [.foregroundColor: color,
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .underlineColor: underlineColor]
+    }
+    
     // Warm cream fading out, like Element's: the home screen bloom is drawn over the room list.
     private static let subtleGradientStops: [Token<CGFloat>] = [
         .init(\.gradientSubtleStop1, \.gradientSubtleStop1, 0.9),
@@ -161,6 +172,11 @@ enum LeveragersTheme {
         let dark = UIColor(Color(original.resolve(in: darkEnvironment)))
         return Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
+}
+
+extension EnvironmentValues {
+    /// Whether the content shows in one of our own message bubbles.
+    @Entry var isInOutgoingBubble = false
 }
 
 extension Font {
