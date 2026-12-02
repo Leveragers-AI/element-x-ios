@@ -132,7 +132,9 @@ struct LeveragersSignInView: View {
                 .onChange(of: context.email) { context.send(viewAction: .clearEmailError) }
         }
         .padding(.horizontal, 18)
-        .frame(height: 56)
+        // 56 pt at the default text size, taller with larger Dynamic Type sizes.
+        .padding(.vertical, 12)
+        .frame(minHeight: 56)
         .background(Self.fieldBackground, in: fieldShape)
         .overlay {
             fieldShape.strokeBorder(fieldBorderColor, lineWidth: isEmailFocused || context.viewState.emailError != nil ? 1.5 : 1)
@@ -164,7 +166,8 @@ struct LeveragersSignInView: View {
                 // Until an address is typed, a faint outline of the button rather than a greyed one.
                 .foregroundStyle(canContinue ? .compound.textOnSolidPrimary : .compound.textPrimary.opacity(0.35))
                 .frame(maxWidth: .infinity)
-                .frame(height: 56)
+                .padding(.vertical, 12)
+                .frame(minHeight: 56)
                 .background(canContinue ? .compound.bgActionPrimaryRest : .compound.textPrimary.opacity(0.06), in: Capsule())
         }
         .buttonStyle(PressedScaleButtonStyle())
