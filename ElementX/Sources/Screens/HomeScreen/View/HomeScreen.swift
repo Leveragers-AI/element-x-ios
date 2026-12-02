@@ -73,23 +73,26 @@ struct HomeScreen: View {
     @ToolbarContentBuilder
     private var largeTitleToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            HStack(spacing: 10) {
+            HStack(spacing: isInSidebar ? 8 : 10) {
                 Image(asset: Asset.Images.appLogo)
                     .resizable()
-                    .frame(width: 26, height: 26)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .frame(width: isInSidebar ? 22 : 26, height: isInSidebar ? 22 : 26)
+                    .clipShape(RoundedRectangle(cornerRadius: isInSidebar ? 6 : 7, style: .continuous))
                     .accessibilityHidden(true)
                 
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     // The same sizes as Voice's header.
                     Text(InfoPlistReader.main.bundleDisplayName)
-                        .font(.custom("Sora", size: 28, relativeTo: .title).weight(.bold))
+                        .font(.custom("Sora", size: isInSidebar ? 20 : 28, relativeTo: .title).weight(.bold))
                         .tracking(-0.2)
                         .foregroundStyle(.compound.textPrimary)
                     
-                    Text(UntranslatedL10n.screenRoomlistBrandTagline)
-                        .font(.custom("Sora", size: 13, relativeTo: .subheadline))
-                        .foregroundStyle(.compound.textSecondary)
+                    // The iPad sidebar is too narrow for the signature next to the buttons.
+                    if !isInSidebar {
+                        Text(UntranslatedL10n.screenRoomlistBrandTagline)
+                            .font(.custom("Sora", size: 13, relativeTo: .subheadline))
+                            .foregroundStyle(.compound.textSecondary)
+                    }
                 }
                 .fixedSize()
                 .accessibilityElement(children: .combine)
