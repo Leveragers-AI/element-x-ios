@@ -17,16 +17,19 @@ struct AttributedStringBuilderTests {
         attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
     }
     
-    @Test
+    @Test("Headings use Element Web's sizes")
     func renderHTMLStringWithHeaders() throws {
         let attributedString = try #require(attributedStringBuilder.fromHTML(HTMLFixtures.headers.rawValue), "Could not build the attributed string")
         
         #expect(String(attributedString.characters) == "H1 Header\nH2 Header\nH3 Header\nH4 Header\nH5 Header\nH6 Header")
         
-        #expect(attributedString.runs.count == 4) // newlines hold no attributes
-        
-        let pointSizes = attributedString.runs.compactMap(\.uiKit.font?.pointSize)
-        #expect(pointSizes == [23, 21, 19, 17])
+        // Leveragers: 1.4, 1.25 and 1.08 times the body size, as on Element Web.
+        let bodySize = UIFont.preferredFont(forTextStyle: .body).pointSize
+        let pointSizes = try (1...6).map { level in
+            let range = try #require(attributedString.range(of: "H\(level) Header"))
+            return try #require(attributedString[range].runs.first?.uiKit.font?.pointSize)
+        }
+        #expect(pointSizes == [1.4, 1.25, 1.08, 1.08, 1, 1].map { bodySize * $0 })
     }
     
     @Test
@@ -109,7 +112,7 @@ struct AttributedStringBuilderTests {
         #expect(link == "mailto:stefan@matrix.org")
     }
     
-    @Test
+    @Test("A link keeps the size of the heading it's in")
     func renderHTMLStringWithLinkInHeader() throws {
         let h1HTMLString = "<h1><a href=\"https://matrix.org/\">Matrix.org</a></h1>"
         let h2HTMLString = "<h2><a href=\"https://matrix.org/\">Matrix.org</a></h2>"
@@ -131,11 +134,10 @@ struct AttributedStringBuilderTests {
         #expect(h2AttributedString.runs.count == 1)
         #expect(h3AttributedString.runs.count == 1)
         
-        #expect(h1Font == h2Font)
-        #expect(h2Font == h3Font)
-        
-        #expect(h1Font.pointSize > UIFont.preferredFont(forTextStyle: .body).pointSize)
-        #expect(h1Font.pointSize <= 23)
+        // Leveragers: each level has its own size, as on Element Web.
+        #expect(h1Font.pointSize > h2Font.pointSize)
+        #expect(h2Font.pointSize > h3Font.pointSize)
+        #expect(h3Font.pointSize > UIFont.preferredFont(forTextStyle: .body).pointSize)
         
         #expect(h1AttributedString.runs.first?.link?.host == "matrix.org")
         #expect(h2AttributedString.runs.first?.link?.host == "matrix.org")
@@ -274,6 +276,80 @@ struct AttributedStringBuilderTests {
         
         #expect(String(attributedString.characters) == "Content")
         #expect(attributedString.formattedComponents.map(\.type) == [.details(summary: L10n.a11yViewDetails)])
+    }
+    
+    @Test("A code block carries the name of its language, as on Element Web")
+    func codeBlockLanguage() throws {
+        let named = try #require(attributedStringBuilder.fromHTML("<pre><code class=\"language-bash\">ls</code></pre>"))
+        let unnamed = try #require(attributedStringBuilder.fromHTML("<pre><code class=\"language-brainfuck\">+</code></pre>"))
+        
+        #expect(named.formattedComponents.map(\.type) == [.codeBlock])
+        #expect(named.runs.first?.elementX.codeBlockLanguage == "Bash")
+        #expect(unnamed.runs.first?.elementX.codeBlockLanguage == nil)
+    }
+    
+    @Test("A table keeps its header and cells, with its rows as lines of text")
+    func table() throws {
+        let html = "<p>Agents</p><table><thead><tr><th>Name</th><th>State</th></tr></thead><tbody><tr><td><strong>Writer</strong></td><td><code>idle</code></td></tr></tbody></table><p>End</p>"
+        let attributedString = try #require(attributedStringBuilder.fromHTML(html))
+        let components = attributedString.formattedComponents
+        
+        #expect(components.map(\.type) == [.plainText, .table, .plainText])
+        #expect(components[1].attributedString.string == "Name | State\nWriter | idle")
+        
+        let table = try #require(components[1].attributedString.runs.first?.elementX.table)
+        #expect(table.header?.map(\.string) == ["Name", "State"])
+        #expect(table.rows.map { $0.map(\.string) } == [["Writer", "idle"]])
+        #expect(table.rows[0][1].runs.first?.elementX.inlineCode == true)
+    }
+    
+    @Test("A table without header cells keeps all its rows")
+    func tableWithoutHeader() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<table><tr><td>A</td><td>B</td></tr></table>"))
+        let table = try #require(attributedString.runs.first?.elementX.table)
+        
+        #expect(table.header == nil)
+        #expect(table.rows.map { $0.map(\.string) } == [["A", "B"]])
+    }
+    
+    @Test("A table with @room in a cell stays a single table, without a pill")
+    func tableWithAllUsersMention() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<table><tr><td>Notify</td><td>@room</td><td>now</td></tr></table>"))
+        
+        #expect(attributedString.formattedComponents.map(\.type) == [.table])
+        #expect(attributedString.runs.count == 1)
+        #expect(String(attributedString.characters) == "Notify | @room | now")
+    }
+    
+    @Test("A table with a user ID in a cell stays a single table, without a pill")
+    func tableWithUserID() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<table><tr><td>Writer</td><td>@alice:matrix.org</td><td>idle</td></tr></table>"))
+        
+        #expect(attributedString.formattedComponents.map(\.type) == [.table])
+        #expect(attributedString.runs.count == 1)
+        #expect(String(attributedString.characters) == "Writer | @alice:matrix.org | idle")
+    }
+    
+    @Test("A table with a matrix.to user link in a cell stays a single table, the cell keeping its link")
+    func tableWithUserPermalink() throws {
+        let html = "<table><tr><td>Writer</td><td><a href=\"https://matrix.to/#/@alice:matrix.org\">@alice:matrix.org</a></td><td>idle</td></tr></table>"
+        let attributedString = try #require(attributedStringBuilder.fromHTML(html))
+        
+        #expect(attributedString.formattedComponents.map(\.type) == [.table])
+        #expect(attributedString.runs.count == 1)
+        
+        let table = try #require(attributedString.runs.first?.elementX.table)
+        let cell = try #require(table.rows.first?.dropFirst().first)
+        #expect(cell.runs.first?.link?.absoluteString == "https://matrix.to/#/@alice:matrix.org")
+    }
+    
+    @Test("Each separator is its own component between the paragraphs")
+    func horizontalRules() throws {
+        let attributedString = try #require(attributedStringBuilder.fromHTML("<p>A</p><hr><p>B</p><hr><p>C</p>"))
+        let components = attributedString.formattedComponents
+        
+        #expect(components.map(\.type) == [.plainText, .horizontalRule, .plainText, .horizontalRule, .plainText])
+        #expect(Set(components.map(\.id)).count == components.count)
     }
     
     @Test
