@@ -360,11 +360,14 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         // room for its sidebar again, which shows the rail, ad infinitum. Keeping it means the split's
         // width never depends on it and the two can't drive each other.
         HStack(spacing: 0) {
-            TabRailView(navigationTabCoordinator: navigationTabCoordinator, isFullScreen: isFullScreen)
-                .background(railBackgroundColor.ignoresSafeArea())
-                .animation(.easeInOut(duration: 0.4).disabledDuringTests(), value: railBackgroundColor)
-                .overlay(alignment: .trailing) { NavigationSidebarDivider() }
-                .zIndex(1)
+            // Leveragers: no rail for a single tab, like the hidden tab bar on iPhone.
+            if navigationTabCoordinator.tabModules.count > 1 {
+                TabRailView(navigationTabCoordinator: navigationTabCoordinator, isFullScreen: isFullScreen)
+                    .background(railBackgroundColor.ignoresSafeArea())
+                    .animation(.easeInOut(duration: 0.4).disabledDuringTests(), value: railBackgroundColor)
+                    .overlay(alignment: .trailing) { NavigationSidebarDivider() }
+                    .zIndex(1)
+            }
             
             if let module = navigationTabCoordinator.tabModules.first(where: { $0.details.tag == navigationTabCoordinator.selectedTab }) {
                 module.coordinator?.toPresentable()
