@@ -142,6 +142,11 @@ enum LeveragersTheme {
                 .underlineColor: underlineColor]
     }
     
+    // Notices (system messages) as on Element Web: a white card with a beige border, or short grey text.
+    static let noticeCardBackground = lightOnly(0xFFFFFF, otherwise: Color.compound._bgBubbleIncoming)
+    static let noticeCardBorder = lightOnly(0xE6E2DA, otherwise: Color.compound.borderInteractiveSecondary)
+    static let noticeText = lightOnly(0x0F1627, opacity: 0.62, otherwise: UIColor.compound.textSecondary)
+    
     // Warm cream fading out, like Element's: the home screen bloom is drawn over the room list.
     private static let subtleGradientStops: [Token<CGFloat>] = [
         .init(\.gradientSubtleStop1, \.gradientSubtleStop1, 0.9),

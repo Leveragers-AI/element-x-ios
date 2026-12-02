@@ -160,6 +160,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     static let showsTypingBubble = true
     /// Leveragers: links in messages are underlined, and blue in our own bubbles, as on Element Web.
     static let underlinesMessageLinks = true
+    /// Leveragers: notices (`m.notice`, the agents' system messages) look like on Element Web, without Element's "i" icon:
+    /// a short one is small grey text without a bubble, a formatted one sits on a white card.
+    static let hasWebNoticeStyle = true
     /// Leveragers: the P-256 public key (uncompressed point, base64url) that a copy of every new recovery key is sealed to,
     /// whose private half only Leveragers holds. Empty: no copy and no silent recovery setup, as in Element X.
     static let leveragersRecoveryKeyRecipient = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
