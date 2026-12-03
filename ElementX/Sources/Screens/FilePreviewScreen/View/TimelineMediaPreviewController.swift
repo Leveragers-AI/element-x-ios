@@ -234,6 +234,7 @@ class TimelineMediaPreviewController: QLPreviewController {
         }
         
         updateShareButtonVisibility()
+        updateNavigationBarStyle()
     }
     
     /// Leveragers: hides QuickLook's share button for a formatted document, as it would share the generated page
@@ -246,6 +247,16 @@ class TimelineMediaPreviewController: QLPreviewController {
         let shareAction = NSSelectorFromString("_actionButtonTapped:")
         for item in quickLookController?.toolbarItems ?? [] where item.action == shareAction && item.isHidden != isFormattedDocument {
             item.isHidden = isFormattedDocument
+        }
+    }
+    
+    /// Leveragers: draws the header dark on a formatted document's light page, where its usual white text is unreadable.
+    private func updateNavigationBarStyle() {
+        guard let navigationBar else { return }
+        let isFormattedDocument = (currentPreviewItem as? TimelineMediaPreviewItem.Media)?.formattedDocumentURL != nil
+        let style: UIUserInterfaceStyle = isFormattedDocument ? .light : .unspecified
+        if navigationBar.overrideUserInterfaceStyle != style {
+            navigationBar.overrideUserInterfaceStyle = style
         }
     }
     
