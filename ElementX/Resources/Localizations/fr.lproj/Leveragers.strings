@@ -18,3 +18,6 @@
 
 "app_update_action_update" = "Mettre à jour";
 "app_update_action_later" = "Plus tard";
+
+/* Messages: the copy button of a code block or draft, once tapped. */
+"code_block_copied" = "Copié";

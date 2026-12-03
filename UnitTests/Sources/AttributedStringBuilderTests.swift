@@ -288,6 +288,27 @@ struct AttributedStringBuilderTests {
         #expect(unnamed.runs.first?.elementX.codeBlockLanguage == nil)
     }
     
+    @Test("A code block of prose is a draft in the message's font, code and terminal output keep a monospaced one")
+    func codeBlockDraft() throws {
+        let draft = try #require(attributedStringBuilder.fromHTML("<pre><code>Objet : CODIR du vendredi\n\nMessieurs,\n\nLe CODIR se tient désormais chaque vendredi à 9 h.</code></pre>"))
+        let plainText = try #require(attributedStringBuilder.fromHTML("<pre><code class=\"language-text\">if (a) { b(); }</code></pre>"))
+        let code = try #require(attributedStringBuilder.fromHTML("<pre><code class=\"language-go\">Hello world</code></pre>"))
+        let unlabelledCode = try #require(attributedStringBuilder.fromHTML("<pre><code>let total = items.map { $0.price }</code></pre>"))
+        let indentedCode = try #require(attributedStringBuilder.fromHTML("<pre><code>func run:\n    return value</code></pre>"))
+        
+        #expect(draft.formattedComponents.map(\.type) == [.codeBlock])
+        #expect(draft.runs.first?.elementX.codeBlockIsDraft == true)
+        #expect(plainText.runs.first?.elementX.codeBlockIsDraft == true)
+        #expect(code.runs.first?.elementX.codeBlockIsDraft == nil)
+        #expect(unlabelledCode.runs.first?.elementX.codeBlockIsDraft == nil)
+        #expect(indentedCode.runs.first?.elementX.codeBlockIsDraft == nil)
+        
+        let draftFont = try #require(draft.runs.first?.uiKit.font)
+        let codeFont = try #require(unlabelledCode.runs.first?.uiKit.font)
+        #expect(!draftFont.fontDescriptor.symbolicTraits.contains(.traitMonoSpace))
+        #expect(codeFont.fontDescriptor.symbolicTraits.contains(.traitMonoSpace))
+    }
+    
     @Test("A table keeps its header and cells, with its rows as lines of text")
     func table() throws {
         let html = "<p>Agents</p><table><thead><tr><th>Name</th><th>State</th></tr></thead><tbody><tr><td><strong>Writer</strong></td><td><code>idle</code></td></tr></tbody></table><p>End</p>"
