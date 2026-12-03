@@ -36,6 +36,10 @@ final nonisolated class AccountSettings: @unchecked Sendable {
     @UserPreference(defaultValue: Set<String>())
     var seenInvites: Set<String>
     
+    /// Leveragers: the home screen sections collapsed on this device, as `<space ID or "home">|<section tag>` like Element Web's.
+    @UserPreference(defaultValue: Set<String>())
+    var collapsedRoomListSections: Set<String>
+    
     /// Leveragers: the room list sections last read from Element Web (JSON encoded), shown while they're read again.
     @UserPreference
     var webRoomListSectionsData: Data?

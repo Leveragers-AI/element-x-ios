@@ -54,6 +54,8 @@ enum HomeScreenViewAction {
     
     case acceptInvite(roomIdentifier: String)
     case declineInvite(roomIdentifier: String)
+    /// Leveragers: collapses or expands a section of the simplified home screen.
+    case toggleSection(HomeScreenRoomSection.Kind)
 }
 
 enum HomeScreenRoomListMode: CustomStringConvertible {
@@ -120,6 +122,8 @@ struct HomeScreenViewState: BindableState {
     var spaceMenuFilters: [SpaceServiceFilter] = []
     /// The rooms grouped like the Element Web room list. Empty when the list isn't sectioned.
     var roomSections: [HomeScreenRoomSection] = []
+    /// The sections showing only their header, never while searching.
+    var collapsedSections: Set<HomeScreenRoomSection.Kind> = []
     
     /// Inline room list search is disabled when the dedicated global search tab is shown instead (see `UserSessionFlowCoordinator`).
     var isRoomListSearchEnabled = true
@@ -281,6 +285,18 @@ struct HomeScreenRoomSection: Identifiable, Equatable {
     
     var id: Kind {
         kind
+    }
+    
+    /// The section's tag in Element Web, which remembers collapsed sections by it too.
+    var tag: String {
+        switch kind {
+        case .invites: "m.invite"
+        case .favourites: "m.favourite"
+        case .directMessages: "im.vector.fake.direct"
+        case .rooms: "im.vector.fake.recent"
+        case .lowPriority: "m.lowpriority"
+        case .custom(let tag, _): tag
+        }
     }
     
     var title: String {

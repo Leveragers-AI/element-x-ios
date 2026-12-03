@@ -36,6 +36,9 @@ nonisolated extension NSAttributedString.Key {
     static let CodeBlock: NSAttributedString.Key = .init(rawValue: CodeBlockAttribute.name)
     static let InlineCode: NSAttributedString.Key = .init(rawValue: InlineCodeAttribute.name)
     static let MatrixEmoticon: NSAttributedString.Key = .init(rawValue: EmoticonAttribute.name)
+    static let CodeBlockLanguage: NSAttributedString.Key = .init(rawValue: CodeBlockLanguageAttribute.name)
+    static let HorizontalRule: NSAttributedString.Key = .init(rawValue: HorizontalRuleAttribute.name)
+    static let MatrixTable: NSAttributedString.Key = .init(rawValue: TableAttribute.name)
 }
 
 nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
@@ -49,7 +52,7 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
     
     private static let attributeMSC4286 = "msc4286-external-payment-details"
     /// Tags whose content already ends in a newline.
-    private static let lineTerminatingTags: Set = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "ul", "ol", "li"]
+    private static let lineTerminatingTags: Set = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "ul", "ol", "li", "table"]
     private static let caches = Mutex<[String: LRUCache<String, AttributedString>]>([:])
     
     static func invalidateCaches() {
@@ -172,7 +175,11 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 let size: CGFloat = fontPointSize + CGFloat(6 - level) * 2
                 content = attributedString(element: childElement, documentBody: documentBody, preserveFormatting: preserveFormatting, listTag: listTag, listIndex: &childIndex, indentLevel: indentLevel)
                 content.append(NSAttributedString(string: "\n"))
-                content.setFontPreservingSymbolicTraits(UIFont.boldSystemFont(ofSize: size))
+                if LeveragersMessageFormatting.isEnabled {
+                    styleWebHeading(content, level: Int(String(tag.dropFirst())) ?? 1, bodySize: fontPointSize)
+                } else {
+                    content.setFontPreservingSymbolicTraits(UIFont.boldSystemFont(ofSize: size))
+                }
                 
             case "p", "div":
                 content = attributedString(element: childElement, documentBody: documentBody, preserveFormatting: preserveFormatting, listTag: listTag, listIndex: &childIndex, indentLevel: indentLevel)
@@ -239,10 +246,14 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 if isCodeBlock {
                     content.addAttribute(.CodeBlock, value: true, range: NSRange(location: 0, length: content.length))
                     // The scroll view provides the background colour for code blocks.
+                    if LeveragersMessageFormatting.isEnabled {
+                        styleWebCodeBlock(content, element: childElement)
+                    }
                 } else {
                     content.addAttribute(.InlineCode, value: true, range: NSRange(location: 0, length: content.length))
                     // But inline code is (obviously) inline so it's much easier to set the background colour here.
-                    content.addAttribute(.backgroundColor, value: UIColor.compound._bgCodeBlock as Any, range: NSRange(location: 0, length: content.length))
+                    let backgroundColor = LeveragersMessageFormatting.isEnabled ? LeveragersMessageFormatting.inlineCodeBackground : UIColor.compound._bgCodeBlock
+                    content.addAttribute(.backgroundColor, value: backgroundColor as Any, range: NSRange(location: 0, length: content.length))
                 }
                 
                 // Don't allow identifiers or links in code.
@@ -254,8 +265,14 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 content.removeAttribute(.MatrixAllUsersMention, range: NSRange(location: 0, length: content.length))
                 content.removeAttribute(.link, range: NSRange(location: 0, length: content.length))
                 
+            case "table" where LeveragersMessageFormatting.isEnabled:
+                content = webTable(childElement, documentBody: documentBody)
+                
             case "hr":
                 content = NSMutableAttributedString(string: "\n")
+                if LeveragersMessageFormatting.isEnabled {
+                    content.addAttribute(.HorizontalRule, value: true, range: NSRange(location: 0, length: content.length))
+                }
                 
             case "a":
                 content = attributedString(element: childElement, documentBody: documentBody, preserveFormatting: preserveFormatting, listTag: listTag, listIndex: &childIndex, indentLevel: indentLevel)
@@ -314,6 +331,73 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
         }
         
         return result
+    }
+    
+    /// Leveragers: Element Web's heading sizes, semibold and slightly tightened, with space above.
+    private func styleWebHeading(_ content: NSMutableAttributedString, level: Int, bodySize: CGFloat) {
+        let size = bodySize * LeveragersMessageFormatting.headingScale(level: level)
+        let range = NSRange(location: 0, length: content.length)
+        content.setFontPreservingSymbolicTraits(UIFont.systemFont(ofSize: size, weight: .semibold))
+        content.addAttribute(.kern, value: -0.01 * size, range: range)
+        
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.paragraphSpacingBefore = 0.7 * size
+        paragraphStyle.paragraphSpacing = 0.3 * size
+        content.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+    }
+    
+    /// Leveragers: a code block on a plain card, with its language above it as on Element Web.
+    private func styleWebCodeBlock(_ content: NSMutableAttributedString, element: Element) {
+        let range = NSRange(location: 0, length: content.length)
+        // The card is the background, not the inline code inside the block.
+        content.removeAttribute(.backgroundColor, range: range)
+        
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = 4
+        content.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+        
+        if let classNames = try? element.select("code").first()?.className(),
+           let language = LeveragersMessageFormatting.languageName(forClassNames: classNames) {
+            content.addAttribute(.CodeBlockLanguage, value: language, range: range)
+        }
+    }
+    
+    /// Leveragers: a table kept as cells for a grid, with its text one row per line for VoiceOver and copies.
+    private func webTable(_ element: Element, documentBody: Element) -> NSMutableAttributedString {
+        let rowElements = Self.childElements(of: element).flatMap { section in
+            section.tagName().lowercased() == "tr" ? [section] : Self.childElements(of: section).filter { $0.tagName().lowercased() == "tr" }
+        }
+        
+        var header: [AttributedString]?
+        var rows = [[AttributedString]]()
+        for (index, rowElement) in rowElements.enumerated() {
+            let cellElements = Self.childElements(of: rowElement).filter { ["th", "td"].contains($0.tagName().lowercased()) }
+            let cells = cellElements.map { tableCell($0, documentBody: documentBody) }
+            if index == 0, !cellElements.isEmpty, cellElements.allSatisfy({ $0.tagName().lowercased() == "th" }) {
+                header = cells
+            } else {
+                rows.append(cells)
+            }
+        }
+        
+        let lines = ([header].compactMap(\.self) + rows).map { $0.map(\.string).joined(separator: " | ") }
+        let content = NSMutableAttributedString(string: lines.joined(separator: "\n") + "\n")
+        content.addAttribute(.MatrixTable, value: LeveragersTable(header: header, rows: rows), range: NSRange(location: 0, length: content.length))
+        return content
+    }
+    
+    private func tableCell(_ element: Element, documentBody: Element) -> AttributedString {
+        var listIndex = 1
+        let content = attributedString(element: element, documentBody: documentBody, preserveFormatting: false, listTag: nil, listIndex: &listIndex, indentLevel: 0)
+        while content.string.last?.isNewline == true {
+            content.deleteCharacters(in: NSRange(location: content.length - 1, length: 1))
+        }
+        detectPhishingAttempts(content)
+        return (try? AttributedString(content, including: \.elementX)) ?? AttributedString(content.string)
+    }
+    
+    private static func childElements(of element: Element) -> [Element] {
+        element.getChildNodes().compactMap { $0 as? Element }
     }
     
     private static func isLineTerminating(_ node: Node?) -> Bool {
@@ -402,7 +486,7 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
             // Don't highlight links within codeblocks
             let isCode = attributedString.attribute(.CodeBlock, at: match.range.location, effectiveRange: nil) != nil
                 || attributedString.attribute(.InlineCode, at: match.range.location, effectiveRange: nil) != nil
-            if isCode {
+            if isCode || Self.intersectsTable(attributedString, in: match.range) {
                 return
             }
             
@@ -442,6 +526,7 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
         attributedString.enumerateAttribute(.link, in: .init(location: 0, length: attributedString.length), options: []) { value, range, _ in
             if value != nil,
                let url = value as? URL,
+               !Self.intersectsTable(attributedString, in: range),
                let matrixEntity = parseMatrixEntityFrom(uri: url.absoluteString) {
                 switch matrixEntity.id {
                 case .user(let userID):
@@ -460,10 +545,24 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
         
         attributedString.enumerateAttribute(.MatrixAllUsersMention, in: .init(location: 0, length: attributedString.length), options: []) { value, range, _ in
             if let value = value as? Bool,
-               value {
+               value,
+               !Self.intersectsTable(attributedString, in: range) {
                 mentionBuilder.handleAllUsersMention(for: attributedString, in: range)
             }
         }
+    }
+    
+    /// Leveragers: a table's text stands in for its grid, which shows the cells' own links. A link or a pill
+    /// added to that text would split the table, showing its grid more than once.
+    private static func intersectsTable(_ attributedString: NSAttributedString, in range: NSRange) -> Bool {
+        var intersects = false
+        attributedString.enumerateAttribute(.MatrixTable, in: range, options: []) { value, _, stop in
+            if value != nil {
+                intersects = true
+                stop.pointee = true
+            }
+        }
+        return intersects
     }
     
     private func detectPhishingAttempts(_ attributedString: NSMutableAttributedString) {

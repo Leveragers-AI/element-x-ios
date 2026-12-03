@@ -17,33 +17,44 @@ nonisolated extension AttributedString {
     var formattedComponents: [AttributedStringBuilderComponent] {
         var components = [AttributedStringBuilderComponent]()
         
-        for run in runs[\.blockquote, \.codeBlock, \.details] {
-            let isBlockquote = run.0 != nil
-            let isCodeBlock = run.1 != nil
-            let details = run.2
-            var attributedString = AttributedString(self[run.3])
-            
-            // Remove trailing new lines if any
-            if attributedString.characters.last?.isNewline ?? false,
-               let range = attributedString.range(of: "\n", options: .backwards, locale: nil) {
-                attributedString.removeSubrange(range)
+        for run in runs[\.blockquote, \.codeBlock, \.details, \.horizontalRule] {
+            // Leveragers: tables are split out separately, a fifth attribute here doesn't split the runs.
+            for tableRun in self[run.4].runs[\.table] {
+                let isBlockquote = run.0 != nil
+                let isCodeBlock = run.1 != nil
+                let details = run.2
+                let isHorizontalRule = run.3 != nil
+                let isTable = tableRun.0 != nil
+                var attributedString = AttributedString(self[tableRun.1])
+                
+                // Remove trailing new lines if any
+                if attributedString.characters.last?.isNewline ?? false,
+                   let range = attributedString.range(of: "\n", options: .backwards, locale: nil) {
+                    attributedString.removeSubrange(range)
+                }
+                
+                let componentType: AttributedStringBuilderComponent.ComponentType = switch (details, isBlockquote, isCodeBlock) {
+                case _ where isHorizontalRule:
+                    .horizontalRule
+                case _ where isTable:
+                    .table
+                case (.some(let summary), _, _):
+                    .details(summary: summary)
+                case (_, true, _):
+                    .blockquote
+                case (_, false, true):
+                    .codeBlock
+                case (_, false, false):
+                    .plainText
+                }
+                
+                // Hash attributes as well as characters so formatting-only edits change the ID and refresh the view.
+                // Separators are all alike, their position tells them apart.
+                let id = isHorizontalRule ? "horizontalRule-\(components.count)" : String(attributedString.hashValue)
+                components.append(AttributedStringBuilderComponent(id: id,
+                                                                   attributedString: attributedString,
+                                                                   type: componentType))
             }
-            
-            let componentType: AttributedStringBuilderComponent.ComponentType = switch (details, isBlockquote, isCodeBlock) {
-            case (.some(let summary), _, _):
-                .details(summary: summary)
-            case (_, true, _):
-                .blockquote
-            case (_, false, true):
-                .codeBlock
-            case (_, false, false):
-                .plainText
-            }
-            
-            // Hash attributes as well as characters so formatting-only edits change the ID and refresh the view.
-            components.append(AttributedStringBuilderComponent(id: String(attributedString.hashValue),
-                                                               attributedString: attributedString,
-                                                               type: componentType))
         }
         
         return components

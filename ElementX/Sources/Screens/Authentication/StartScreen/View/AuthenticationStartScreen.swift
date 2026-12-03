@@ -19,6 +19,13 @@ struct AuthenticationStartScreen: View {
         if case let .classicAppWelcomeBack(classicAppAccount) = context.viewState.mode,
            classicAppAccount.state.isServerSupported != false {
             AuthenticationClassicAppAccountView(context: context, classicAppAccount: classicAppAccount)
+        } else if LeveragersTheme.hasBrandedSignIn, context.viewState.signsInWithEmail, context.viewState.mode == .welcome {
+            LeveragersSignInView(context: context)
+                .navigationBarHidden(context.viewState.navigationBarHidden)
+                .alert(item: $context.alertInfo)
+                .introspect(.window, on: .supportedVersions) { window in
+                    context.send(viewAction: .updateWindow(window))
+                }
         } else {
             standardContent
         }

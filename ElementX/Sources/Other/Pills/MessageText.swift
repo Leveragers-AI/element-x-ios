@@ -76,6 +76,7 @@ struct MessageText: UIViewRepresentable {
     @Environment(\.openURL) private var openURLAction
     @Environment(\.timelineContext) private var viewModel
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.isInOutgoingBubble) private var isInOutgoingBubble
     
     /// Cache key for `sizeThatFits`. Keyed on the reserved trailing size as well as the proposed
     /// width to account for any changes on the send info label that happen after the first rendering.
@@ -205,6 +206,7 @@ struct MessageText: UIViewRepresentable {
         textView.layoutManager.usesFontLeading = false
         textView.layoutManager.delegate = textView
         textView.backgroundColor = .clear
+        applyLinkStyle(to: textView)
         if let attributedText = makeAttributedText() {
             textView.attributedText = attributedText
             context.coordinator.textInputs = textInputs
@@ -221,6 +223,12 @@ struct MessageText: UIViewRepresentable {
             computedSizes.removeAll()
         }
         context.coordinator.openURLAction = openURLAction
+        applyLinkStyle(to: uiView)
+    }
+    
+    private func applyLinkStyle(to textView: MessageTextView) {
+        guard AppSettings.underlinesMessageLinks else { return }
+        textView.linkTextAttributes = LeveragersTheme.messageLinkAttributes(isOutgoing: isInOutgoingBubble)
     }
     
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: MessageTextView, context: Context) -> CGSize? {

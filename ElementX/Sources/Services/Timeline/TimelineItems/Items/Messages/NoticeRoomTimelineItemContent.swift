@@ -12,3 +12,12 @@ nonisolated struct NoticeRoomTimelineItemContent: Hashable {
     let body: String
     var formattedBody: AttributedString?
 }
+
+extension NoticeRoomTimelineItemContent {
+    /// Leveragers: whether the notice has bold text or several lines (paragraphs, lists, headings), shown on a card
+    /// like on Element Web rather than as a short grey line.
+    var isFormatted: Bool {
+        let text = formattedBody ?? AttributedString(body)
+        return text.characters.contains("\n") || text.runs.contains { $0.uiKit.font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true }
+    }
+}

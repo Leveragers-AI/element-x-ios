@@ -265,7 +265,8 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
             .bubbleBackground(isOutgoing: timelineItem.isOutgoing,
                               insets: timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure),
                               color: hasContentScanningFailure ? .compound.bgCriticalSubtle : timelineItem.bubbleBackgroundColor,
-                              borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : nil)
+                              borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : timelineItem.bubbleBorderColor)
+            .environment(\.isInOutgoingBubble, timelineItem.isOutgoing)
     }
     
     var contentWithReply: some View {
@@ -323,6 +324,11 @@ private extension EventBasedTimelineItemProtocol {
     var bubbleBackgroundColor: Color? {
         let defaultColor: Color = isOutgoing ? .compound._bgBubbleOutgoing : .compound._bgBubbleIncoming
         
+        // Leveragers: notices as on Element Web, a formatted one on a white card, a short one without a bubble.
+        if AppSettings.hasWebNoticeStyle, let notice = self as? NoticeRoomTimelineItem {
+            return notice.content.isFormatted ? LeveragersTheme.noticeCardBackground : nil
+        }
+        
         switch self {
         case is ImageRoomTimelineItem, is VideoRoomTimelineItem:
             // In case a reply detail or a thread decorator is present we render the color and the padding
@@ -332,6 +338,12 @@ private extension EventBasedTimelineItemProtocol {
         default:
             return defaultColor
         }
+    }
+    
+    /// Leveragers: the fine border of a formatted notice's card, as on Element Web.
+    var bubbleBorderColor: Color? {
+        guard AppSettings.hasWebNoticeStyle, let notice = self as? NoticeRoomTimelineItem, notice.content.isFormatted else { return nil }
+        return LeveragersTheme.noticeCardBorder
     }
     
     /// The insets for the full bubble content.
