@@ -78,6 +78,23 @@ nonisolated enum LeveragersMessageFormatting {
     }
     
     /// The name shown above a code block for the `language-…` class of its code, `nil` for a language the web doesn't name either.
+    /// Whether a code block holds prose rather than code: a plain text language, or no language and text that reads
+    /// like prose (an email, a message), without code's symbols or indented lines.
+    static func isDraft(classNames: String, text: String) -> Bool {
+        let languages = classNames.split(separator: " ").filter { $0.hasPrefix("language-") }.map { $0.dropFirst("language-".count).lowercased() }
+        if let language = languages.first {
+            return proseLanguages.contains(language)
+        }
+        
+        let lines = text.split(separator: "\n")
+        guard !lines.contains(where: { $0.hasPrefix("  ") || $0.hasPrefix("\t") }) else { return false }
+        
+        let characters = text.filter { !$0.isWhitespace }
+        guard !characters.isEmpty else { return false }
+        let symbols = characters.filter { codeSymbols.contains($0) }
+        return Double(symbols.count) / Double(characters.count) < 0.02
+    }
+    
     static func languageName(forClassNames classNames: String) -> String? {
         classNames.split(separator: " ")
             .lazy
@@ -92,6 +109,10 @@ nonisolated enum LeveragersMessageFormatting {
                             alpha: opacity)
         return UIColor { $0.userInterfaceStyle == .dark ? original.resolvedColor(with: $0) : light }
     }
+    
+    private static let codeSymbols: Set<Character> = ["{", "}", "[", "]", "(", ")", "<", ">", "=", ";", "$", "|", "\\", "/", "_", "*", "#", "`", "~", "^", "&"]
+    
+    private static let proseLanguages: Set = ["text", "txt", "plain", "plaintext", "markdown", "md", "email", "mail"]
     
     private static let languageNames = ["bash": "Bash",
                                         "sh": "Shell",

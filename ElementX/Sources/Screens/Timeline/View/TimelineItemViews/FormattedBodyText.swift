@@ -104,8 +104,9 @@ struct FormattedBodyText: View {
                     HorizontalRuleView()
                         .timelineBubbleLayoutSize(.bubbleWidth(mode: .rendering))
                 case .table:
-                    TableView(attributedString: component.attributedString, mode: .rendering)
-                        .timelineBubbleLayoutSize(.bubbleWidth(mode: .rendering))
+                    // Its own layout keeps it within the width it's given, so it needs no copy for the bubble's width.
+                    TableView(attributedString: component.attributedString)
+                        .timelineBubbleLayoutSize(.natural)
                 case .plainText:
                     MessageText(attributedString: component.attributedString,
                                 trailingReservedSize: index == lastPlainTextIndex ? trailingReservedSize : .zero)
@@ -133,11 +134,7 @@ struct FormattedBodyText: View {
                         .frame(width: 0)
                         .timelineBubbleLayoutSize(.bubbleWidth(mode: .layout))
                         .hidden()
-                case .table:
-                    TableView(attributedString: component.attributedString, mode: .layout)
-                        .timelineBubbleLayoutSize(.bubbleWidth(mode: .layout))
-                        .hidden()
-                case .details, .plainText:
+                case .details, .plainText, .table:
                     EmptyView()
                 }
             }
@@ -220,9 +217,14 @@ struct FormattedBodyText: View {
         let mode: TimelineBubbleLayout.Size.BubbleWidthMode
         
         @State private var maxWidth: CGFloat = .zero
+        @State private var isCopied = false
         
         private var language: String? {
             attributedString.runs[\.codeBlockLanguage].lazy.compactMap(\.0).first
+        }
+        
+        private var isDraft: Bool {
+            attributedString.runs[\.codeBlockIsDraft].contains { $0.0 == true }
         }
         
         var body: some View {
@@ -233,22 +235,33 @@ struct FormattedBodyText: View {
             }
         }
         
-        /// Leveragers: a white card with a fine border and the language above the code, as on Element Web.
+        /// Leveragers: a white card with a fine border, as on Element Web, its lines wrapping rather than scrolling sideways.
+        /// Code keeps its monospaced font with the language and a copy button above it; a draft (an email, a message)
+        /// reads in the message's font with the copy button below it.
         private var card: some View {
             VStack(alignment: .leading, spacing: 8) {
-                if let language {
-                    Text(language)
-                        .font(.compound.bodyXSSemibold)
-                        .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
+                if !isDraft {
+                    HStack(spacing: 12) {
+                        if let language {
+                            Text(language)
+                                .font(.compound.bodyXSSemibold)
+                                .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
+                        }
+                        if mode == .rendering {
+                            Spacer(minLength: 0)
+                        }
+                        copyButton
+                    }
                 }
                 
-                ScrollView(.horizontal) {
-                    MessageText(attributedString: attributedString)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { maxWidth = $0 }
+                MessageText(attributedString: attributedString)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: mode == .rendering ? .infinity : nil, alignment: .leading)
+                
+                if isDraft {
+                    copyButton
+                        .frame(maxWidth: mode == .rendering ? .infinity : nil, alignment: .trailing)
                 }
-                .frame(maxWidth: mode == .layout ? maxWidth : nil)
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .scrollIndicatorsFlash(onAppear: true)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -258,6 +271,30 @@ struct FormattedBodyText: View {
                     .strokeBorder(Color(uiColor: LeveragersMessageFormatting.codeBlockBorder), lineWidth: 1)
             }
             .padding(.horizontal, 4)
+        }
+        
+        private var copyButton: some View {
+            Button {
+                UIPasteboard.general.string = attributedString.string.trimmingCharacters(in: .newlines)
+                isCopied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    isCopied = false
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    CompoundIcon(isCopied ? \.check : \.copy, size: .xSmall, relativeTo: .compound.bodyXSSemibold)
+                    Text(isCopied ? LeveragersL10n.codeBlockCopied : L10n.actionCopy)
+                }
+                .font(.compound.bodyXSSemibold)
+                .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
+                // A larger target than the label, without moving it.
+                .padding(8)
+                .contentShape(Rectangle())
+                .padding(-8)
+            }
+            .buttonStyle(.plain)
+            .disabled(mode == .layout)
         }
         
         private var elementBlock: some View {
@@ -275,16 +312,10 @@ struct FormattedBodyText: View {
         }
     }
     
-    /// Leveragers: a table on a white card as on Element Web, its columns as wide as their text up to a limit,
-    /// scrolling sideways when wider than the bubble.
+    /// Leveragers: a table on a white card as on Element Web, always within the bubble's width: its columns share the
+    /// width when they're too wide, and each row becomes a card of "column: value" lines when even narrow columns don't fit.
     private struct TableView: View {
         let attributedString: AttributedString
-        let mode: TimelineBubbleLayout.Size.BubbleWidthMode
-        
-        @State private var maxWidth: CGFloat = .zero
-        
-        private static let cellPadding = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        private static let maxTextWidth: CGFloat = 240
         
         private var table: LeveragersTable? {
             attributedString.runs[\.table].lazy.compactMap(\.0).first
@@ -292,57 +323,65 @@ struct FormattedBodyText: View {
         
         var body: some View {
             if let table {
-                let columnWidths = columnWidths(of: table)
+                let columnCount = ([table.header].compactMap(\.self) + table.rows).map(\.count).max() ?? 0
                 
-                ScrollView(.horizontal) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let header = table.header {
-                            row(header, columnWidths: columnWidths, isHeader: true)
-                                .background(Color(uiColor: LeveragersMessageFormatting.tableHeaderBackground))
-                            if !table.rows.isEmpty {
-                                separator
-                            }
+                LeveragersTableLayout(rowCount: table.rows.count, columnCount: columnCount, hasHeader: table.header != nil) {
+                    Rectangle()
+                        .fill(Color(uiColor: LeveragersMessageFormatting.tableHeaderBackground))
+                        .hideableCell()
+                    
+                    ForEach(0..<table.rows.count, id: \.self) { _ in
+                        Rectangle()
+                            .fill(Color(uiColor: LeveragersMessageFormatting.tableRowSeparator))
+                            .hideableCell()
+                    }
+                    
+                    if let header = table.header {
+                        ForEach(0..<columnCount, id: \.self) { column in
+                            headerText(cell(header, column))
                         }
-                        
-                        ForEach(table.rows.indices, id: \.self) { index in
-                            row(table.rows[index], columnWidths: columnWidths, isHeader: false)
-                            if index < table.rows.count - 1 {
-                                separator
+                    }
+                    
+                    ForEach(0..<table.rows.count, id: \.self) { row in
+                        ForEach(0..<columnCount, id: \.self) { column in
+                            Text(displayed(cell(table.rows[row], column)))
+                                .font(.compound.bodyMD)
+                                .foregroundStyle(.compound.textPrimary)
+                                .hideableCell()
+                        }
+                    }
+                    
+                    // The column names beside each value of the cards.
+                    if let header = table.header {
+                        ForEach(0..<table.rows.count, id: \.self) { _ in
+                            ForEach(0..<columnCount, id: \.self) { column in
+                                headerText(cell(header, column))
                             }
                         }
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { maxWidth = $0 }
                 }
-                .frame(maxWidth: mode == .layout ? maxWidth : nil)
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .scrollIndicatorsFlash(onAppear: true)
                 .background(Color(uiColor: LeveragersMessageFormatting.codeBlockBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(Color(uiColor: LeveragersMessageFormatting.codeBlockBorder), lineWidth: 1)
                 }
+                // The cells are laid out apart from their order, the table's text one row per line reads better.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(attributedString.characters))
                 .padding(.horizontal, 4)
             }
         }
         
-        private var separator: some View {
-            Rectangle()
-                .fill(Color(uiColor: LeveragersMessageFormatting.tableRowSeparator))
-                .frame(height: 1)
+        private func headerText(_ text: AttributedString) -> some View {
+            Text(displayed(text))
+                .font(.compound.bodySMSemibold)
+                .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.tableHeaderText))
+                .hideableCell()
         }
         
-        private func row(_ cells: [AttributedString], columnWidths: [CGFloat], isHeader: Bool) -> some View {
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(columnWidths.indices, id: \.self) { column in
-                    Text(column < cells.count ? displayed(cells[column]) : AttributedString())
-                        .font(isHeader ? .compound.bodySMSemibold : .compound.bodyMD)
-                        .foregroundStyle(isHeader ? Color(uiColor: LeveragersMessageFormatting.tableHeaderText) : .compound.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(width: columnWidths[column], alignment: .leading)
-                        .padding(Self.cellPadding)
-                }
-            }
+        private func cell(_ cells: [AttributedString], _ column: Int) -> AttributedString {
+            column < cells.count ? cells[column] : AttributedString()
         }
         
         /// The cell's formatting in SwiftUI's terms: bold, inline code and underlined links.
@@ -358,34 +397,6 @@ struct FormattedBodyText: View {
                 }
             }
             return cell.replacingFontWithPresentationIntent()
-        }
-        
-        /// Each column as wide as its widest text, capped so long cells wrap; columns after the first are at least
-        /// 6 characters wide as on the web.
-        private func columnWidths(of table: LeveragersTable) -> [CGFloat] {
-            let allRows = [table.header].compactMap(\.self) + table.rows
-            let columnCount = allRows.map(\.count).max() ?? 0
-            let bodyFont = UIFont.preferredFont(forTextStyle: .subheadline)
-            let headerFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .semibold)
-            
-            return (0..<columnCount).map { column in
-                let widths = allRows.enumerated().map { index, cells in
-                    guard column < cells.count else { return CGFloat.zero }
-                    let font = index == 0 && table.header != nil ? headerFont : bodyFont
-                    return textWidth(cells[column].string, font: font)
-                }
-                let minimum = column == 0 ? 0 : 6 * bodyFont.pointSize * 0.6
-                return min(Self.maxTextWidth, max(minimum, widths.max() ?? 0))
-            }
-        }
-        
-        private func textWidth(_ text: String, font: UIFont) -> CGFloat {
-            let size = (text as NSString).boundingRect(with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude),
-                                                       options: .usesLineFragmentOrigin,
-                                                       attributes: [.font: font],
-                                                       context: nil).size
-            // A little room for bold or code in the cell, measured here as plain text.
-            return ceil(size.width * 1.06) + 2
         }
     }
     

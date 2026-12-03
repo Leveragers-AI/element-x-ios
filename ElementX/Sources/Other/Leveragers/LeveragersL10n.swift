@@ -40,6 +40,11 @@ nonisolated enum LeveragersL10n {
         tr("screen_sign_in_error_front_door_unavailable")
     }
     
+    /// Copied
+    static var codeBlockCopied: String {
+        tr("code_block_copied")
+    }
+    
     private static func tr(_ key: String) -> String {
         L10n.tr("Leveragers", key)
     }
