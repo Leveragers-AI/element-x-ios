@@ -232,6 +232,21 @@ class TimelineMediaPreviewController: QLPreviewController {
         } else if topItem.leftBarButtonItem?.customView == nil {
             topItem.leftBarButtonItem = UIBarButtonItem(customView: detailsButtonHostingController.view)
         }
+        
+        updateShareButtonVisibility()
+    }
+    
+    /// Leveragers: hides QuickLook's share button for a formatted document, as it would share the generated page
+    /// rather than the file. The details sheet still saves the file itself.
+    private func updateShareButtonVisibility() {
+        let isFormattedDocument = (currentPreviewItem as? TimelineMediaPreviewItem.Media)?.formattedDocumentURL != nil
+        let quickLookController = (children.first as? UINavigationController)?.topViewController
+        // There is no API for it: QuickLook's private action is the only way to tell the button apart.
+        // Should it be renamed, the button simply stays.
+        let shareAction = NSSelectorFromString("_actionButtonTapped:")
+        for item in quickLookController?.toolbarItems ?? [] where item.action == shareAction && item.isHidden != isFormattedDocument {
+            item.isHidden = isFormattedDocument
+        }
     }
     
     /// Makes the centered overlay (scan failure, download error/indicator) track the page scroll view
