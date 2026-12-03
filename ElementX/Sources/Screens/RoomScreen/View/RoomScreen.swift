@@ -146,7 +146,7 @@ struct RoomScreen: View {
             .toolbarBackground(Compound.supportsGlass ? .automatic : .visible, for: .navigationBar)
             .overlay { loadingIndicator }
             .alert(item: $context.alertInfo)
-            .timelineMediaPreview(viewModel: $context.mediaPreviewViewModel)
+            .timelineMediaPreviewOrDocumentMode(viewModel: $context.mediaPreviewViewModel) // Leveragers: document mode on iPad.
             .onChange(of: pillSourceButtonIsVisible) { _, isVisible in
                 if !isVisible {
                     dismissMarkAsReadPill()

@@ -171,6 +171,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// "Open in new window" in its menu), and on Mac the settings. Off: everything stays in the main window, the only one
     /// the app lock and the update check cover.
     static let allowsSecondaryWindows = false
+    /// Leveragers: on iPad, a file opens beside the conversation as on Element Web's document mode, the room list hidden,
+    /// rather than over it. Images, videos and audio, and narrow screens, keep the full-screen preview.
+    static let hasDocumentMode = true
     /// Leveragers: the P-256 public key (uncompressed point, base64url) that a copy of every new recovery key is sealed to,
     /// whose private half only Leveragers holds. Empty: no copy and no silent recovery setup, as in Element X.
     static let leveragersRecoveryKeyRecipient = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
