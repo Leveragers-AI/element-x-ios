@@ -164,6 +164,8 @@ final nonisolated class AppSettings: @unchecked Sendable {
     static let showsTypingBubble = true
     /// Leveragers: links in messages are underlined, and blue in our own bubbles, as on Element Web.
     static let underlinesMessageLinks = true
+    /// Leveragers: a tap on inline code in a message copies it, as on Element Web (a password, an identifier…).
+    static let copiesInlineCodeOnTap = true
     /// Leveragers: notices (`m.notice`, the agents' system messages) look like on Element Web, without Element's "i" icon:
     /// a short one is small grey text without a bubble, a formatted one sits on a white card.
     static let hasWebNoticeStyle = true

@@ -842,6 +842,16 @@ final class TimelineViewModelTests {
         #expect(userIndicatorController.submitIndicatorDelayCallsCount == 1)
     }
     
+    @Test("Tapping inline code says it was copied")
+    func copyInlineCode() {
+        let userIndicatorController = UserIndicatorControllerMock()
+        let viewModel = makeViewModel(items: [], userIndicatorController: userIndicatorController)
+        
+        viewModel.process(viewAction: .copyInlineCode("Zq7!mP2#vL9x"))
+        
+        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.commonCopiedToClipboard)
+    }
+    
     @Test
     func selectionIsPrunedWhenItemsBecomeUnselectable() async throws {
         let items = [TextRoomTimelineItem(eventID: "$1"), TextRoomTimelineItem(eventID: "$2")]
