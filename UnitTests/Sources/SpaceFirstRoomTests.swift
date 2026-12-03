@@ -38,6 +38,25 @@ struct SpaceFirstRoomTests {
         #expect(SpaceFirstRoom.roomID(in: space(["!room"]), rooms: [], webSections: .empty) == nil)
     }
     
+    @Test("At launch, the last room visited opens if still joined, before the space's first room")
+    func launchRoomLastVisited() {
+        let rooms = [room("!a", name: "Alpha"), room("!b", name: "Bravo")]
+        
+        #expect(LaunchRoom.roomID(recentRoomIDs: ["!left", "!b"], rooms: rooms, spaceFilters: [space(["!a", "!b"])],
+                                  homeScreenSpaceID: nil, webSections: .empty) == "!b")
+        #expect(LaunchRoom.roomID(recentRoomIDs: ["!left"], rooms: rooms, spaceFilters: [space(["!a", "!b"])],
+                                  homeScreenSpaceID: nil, webSections: .empty) == "!a")
+    }
+    
+    @Test("At launch without a space, the first room of the home screen opens, a private chat only when there is no other")
+    func launchRoomWithoutSpace() {
+        let rooms = [room("!dm", name: "Agent", isDirect: true), room("!z", name: "Zulu"), room("!y", name: "Yankee")]
+        
+        #expect(LaunchRoom.roomID(recentRoomIDs: [], rooms: rooms, spaceFilters: [], homeScreenSpaceID: nil, webSections: .empty) == "!y")
+        #expect(LaunchRoom.roomID(recentRoomIDs: [], rooms: [rooms[0]], spaceFilters: [], homeScreenSpaceID: nil, webSections: .empty) == "!dm")
+        #expect(LaunchRoom.roomID(recentRoomIDs: [], rooms: [], spaceFilters: [], homeScreenSpaceID: nil, webSections: .empty) == nil)
+    }
+    
     // MARK: - Helpers
     
     private func space(_ descendants: Set<String>) -> SpaceServiceFilter {

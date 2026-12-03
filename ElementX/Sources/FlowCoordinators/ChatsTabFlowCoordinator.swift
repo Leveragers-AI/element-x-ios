@@ -44,6 +44,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     private let sidebarNavigationStackCoordinator: NavigationStackCoordinator
     
     private let selectedRoomSubject = CurrentValueSubject<String?, Never>(nil)
+    private var launchRoomCancellable: AnyCancellable?
     
     private let actionsSubject: PassthroughSubject<ChatsTabFlowCoordinatorAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ChatsTabFlowCoordinatorAction, Never> {
@@ -65,6 +66,10 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     
     func start(animated: Bool) {
         stateMachine.processEvent(.start)
+        
+        if AppSettings.opensRoomOnLaunch {
+            openLaunchRoomOnceRoomsLoad()
+        }
     }
     
     func isDisplayingRoomScreen(withRoomID roomID: String) -> Bool {
@@ -338,6 +343,33 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                 }
             }
             .store(in: &cancellables)
+    }
+    
+    /// Leveragers: on a wide screen, fills the empty space beside the room list once the rooms and spaces have loaded.
+    private func openLaunchRoomOnceRoomsLoad() {
+        let clientProxy = userSession.clientProxy
+        launchRoomCancellable = clientProxy.staticRoomSummaryProvider.roomListPublisher
+            .combineLatest(clientProxy.spaceService.spaceFilterPublisher)
+            .filter { rooms, _ in !rooms.isEmpty }
+            // The rooms and spaces arrive in bursts while syncing.
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .first()
+            .sink { [weak self] _ in
+                Task { await self?.openLaunchRoom() }
+            }
+    }
+    
+    private func openLaunchRoom() async {
+        // A room opened meanwhile, such as from a notification, or a layout showing only the list.
+        guard case .roomList(detailState: nil) = stateMachine.state,
+              navigationSplitCoordinator.isShowingDetailBesideSidebar,
+              let roomID = await LaunchRoom.roomID(userSession: userSession),
+              case .roomList(detailState: nil) = stateMachine.state else {
+            return
+        }
+        
+        MXLog.info("Opening the launch room \(roomID)")
+        stateMachine.processEvent(.selectRoom(roomID: roomID, via: [], entryPoint: .room), userInfo: .init(animated: false))
     }
     
     private func processDecryptionError(_ info: UnableToDecryptInfo) {
