@@ -356,9 +356,9 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
     }
     
     var tabRailLayout: some View {
-        // The rail is always shown. Removing it hands its width back to the split view, which then has
-        // room for its sidebar again, which shows the rail, ad infinitum. Keeping it means the split's
-        // width never depends on it and the two can't drive each other.
+        // Whether the rail shows never depends on the split's width: hiding it when the split is compact would hand
+        // its width back to the split view, which then has room for its sidebar again, which shows the rail, ad
+        // infinitum. Leveragers: it depends only on the number of tabs, which the layout doesn't change.
         HStack(spacing: 0) {
             // Leveragers: no rail for a single tab, like the hidden tab bar on iPhone.
             if navigationTabCoordinator.tabModules.count > 1 {
