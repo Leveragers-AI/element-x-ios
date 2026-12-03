@@ -80,19 +80,6 @@ final class LeveragersCreateRoomScreenViewModelTests {
         #expect(!clientProxy.createRoomCalled)
     }
     
-    @Test("The personal space is chosen by default rather than the first one")
-    func personalSpaceByDefault() async throws {
-        // The first 12 hex digits of the SHA-256 of "@a:b.com".
-        let personalSpace = SpaceServiceRoom.mock(id: "!personal:b.com", isSpace: true, canonicalAlias: "#pool-space-u-claude-6568dc72bdb1:b.com", joinRule: .invite)
-        let otherSpace = SpaceServiceRoom.mock(id: "!other:b.com", isSpace: true, canonicalAlias: "#pool-space-u-claude-000000000000:b.com", joinRule: .invite)
-        setup { $0.editableSpacesReturnValue = [otherSpace, personalSpace] }
-        
-        let deferred = deferFulfillment(context.$viewState) { !$0.isLoadingEditableSpaces }
-        try await deferred.fulfill()
-        
-        #expect(context.selectedSpace?.id == personalSpace.id)
-    }
-    
     @Test("A failure to add the room to its space is retried")
     func addChildRetried() async throws {
         setup()

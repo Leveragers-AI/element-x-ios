@@ -87,7 +87,7 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
                 state.editableSpaces = await userSession.clientProxy.spaceService.editableSpaces()
                 
                 if !state.showsAccessOptions, state.bindings.selectedSpace == nil {
-                    state.bindings.selectedSpace = state.editableSpaces.personalSpace(ownUserID: userSession.clientProxy.userID) ?? state.editableSpaces.first
+                    state.bindings.selectedSpace = state.editableSpaces.first
                 }
                 state.isLoadingEditableSpaces = false
             }
