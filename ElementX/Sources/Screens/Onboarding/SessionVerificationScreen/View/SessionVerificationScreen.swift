@@ -92,10 +92,12 @@ struct SessionVerificationScreen: View {
                                                       isUserVerification: true,
                                                       mediaProvider: context.mediaProvider)
             case .userInitiator:
-                Button(L10n.actionLearnMore) {
-                    UIApplication.shared.open(context.viewState.learnMoreURL)
+                if AppSettings.showsElementHelpLinks {
+                    Button(L10n.actionLearnMore) {
+                        UIApplication.shared.open(context.viewState.learnMoreURL)
+                    }
+                    .buttonStyle(.compound(.tertiary, size: .small))
                 }
-                .buttonStyle(.compound(.tertiary, size: .small))
             default:
                 EmptyView()
             }

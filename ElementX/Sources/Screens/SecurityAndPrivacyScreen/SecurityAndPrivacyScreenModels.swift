@@ -284,10 +284,14 @@ struct SecurityAndPrivacyScreenStrings {
         accessSectionFooterString = accessFooterString
         
         var historyFooterString = AttributedString(L10n.screenSecurityAndPrivacyRoomHistorySectionFooter(linkPlaceholder))
-        var historyLinkString = AttributedString(L10n.actionLearnMore)
-        historyLinkString.link = historySharingDetailsURL
-        historyLinkString.bold()
-        historyFooterString.replace(linkPlaceholder, with: historyLinkString)
+        if AppSettings.showsElementHelpLinks {
+            var historyLinkString = AttributedString(L10n.actionLearnMore)
+            historyLinkString.link = historySharingDetailsURL
+            historyLinkString.bold()
+            historyFooterString.replace(linkPlaceholder, with: historyLinkString)
+        } else {
+            historyFooterString.removeLinkPlaceholder(linkPlaceholder)
+        }
         historySectionFooterString = historyFooterString
     }
 }

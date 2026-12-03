@@ -125,6 +125,10 @@ struct RoomScreenFooterView: View {
         userIDString.bold()
         description.replace(userIDPlaceholder, with: userIDString)
         
+        guard AppSettings.showsElementHelpLinks else {
+            description.removeLinkPlaceholder(linkPlaceholder)
+            return description
+        }
         var linkString = AttributedString(L10n.actionLearnMore)
         linkString.link = url
         linkString.bold()
@@ -142,6 +146,10 @@ struct RoomScreenFooterView: View {
         userIDString.bold()
         description.replace(userIDPlaceholder, with: userIDString)
         
+        guard AppSettings.showsElementHelpLinks else {
+            description.removeLinkPlaceholder(linkPlaceholder)
+            return description
+        }
         var linkString = AttributedString(L10n.actionLearnMore)
         linkString.link = url
         linkString.bold()
