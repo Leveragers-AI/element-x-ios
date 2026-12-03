@@ -88,7 +88,47 @@ struct MediaFileRoomTimelineContent: View {
         }
     }
     
+    @ViewBuilder
     func filePreview(isScanning: Bool) -> some View {
+        if let leveragersFileType {
+            leveragersFilePreview(fileType: leveragersFileType, isScanning: isScanning)
+        } else {
+            elementFilePreview(isScanning: isScanning)
+        }
+    }
+    
+    /// Leveragers: a file card as on Element Web, a sheet naming the type beside the name and size.
+    private var leveragersFileType: LeveragersFileType? {
+        guard AppSettings.hasWebFileCard, !isAudioFile else { return nil }
+        return LeveragersFileType(filename: filename, mimeType: mediaSource?.mimeType)
+    }
+    
+    private func leveragersFilePreview(fileType: LeveragersFileType, isScanning: Bool) -> some View {
+        HStack(spacing: 12) {
+            if isScanning {
+                ProgressView()
+                    .scaledFrame(width: 40, height: 48, relativeTo: .compound.bodyLG)
+            } else {
+                LeveragersFileTypeIcon(fileType: fileType)
+            }
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(filename)
+                    .font(.compound.bodyLG.weight(.medium))
+                    .foregroundStyle(.compound.textPrimary)
+                    .lineLimit(2)
+                if let fileSize {
+                    Text(fileSize.formatted(.byteCount(style: .file)))
+                        .font(.compound.bodyMD)
+                        .foregroundStyle(.compound.textSecondary)
+                }
+            }
+        }
+        .padding(.horizontal, 4) // Add to the styler's padding, as we use the default insets for the caption.
+        .accessibilityElement(children: .combine)
+    }
+    
+    private func elementFilePreview(isScanning: Bool) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 0) {
                 Text(filename)

@@ -299,6 +299,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "LegalInformationScreen_Previews")
     }
 
+    func testLeveragersFileTypeIcon() async throws {
+        try await performAccessibilityAudit(named: "LeveragersFileTypeIcon_Previews")
+    }
+
     func testLinkNewDeviceScreen() async throws {
         try await performAccessibilityAudit(named: "LinkNewDeviceScreen_Previews")
     }

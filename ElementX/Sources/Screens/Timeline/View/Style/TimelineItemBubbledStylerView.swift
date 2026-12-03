@@ -329,6 +329,11 @@ private extension EventBasedTimelineItemProtocol {
             return notice.content.isFormatted ? LeveragersTheme.noticeCardBackground : nil
         }
         
+        // Leveragers: a file is a card on the canvas colour, as on Element Web.
+        if AppSettings.hasWebFileCard, self is FileRoomTimelineItem {
+            return .compound.bgCanvasDefault
+        }
+        
         switch self {
         case is ImageRoomTimelineItem, is VideoRoomTimelineItem:
             // In case a reply detail or a thread decorator is present we render the color and the padding
@@ -340,8 +345,11 @@ private extension EventBasedTimelineItemProtocol {
         }
     }
     
-    /// Leveragers: the fine border of a formatted notice's card, as on Element Web.
+    /// Leveragers: the fine border of a formatted notice's card, or of a file's, as on Element Web.
     var bubbleBorderColor: Color? {
+        if AppSettings.hasWebFileCard, self is FileRoomTimelineItem {
+            return LeveragersTheme.noticeCardBorder
+        }
         guard AppSettings.hasWebNoticeStyle, let notice = self as? NoticeRoomTimelineItem, notice.content.isFormatted else { return nil }
         return LeveragersTheme.noticeCardBorder
     }

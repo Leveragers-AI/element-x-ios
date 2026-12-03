@@ -167,6 +167,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Leveragers: notices (`m.notice`, the agents' system messages) look like on Element Web, without Element's "i" icon:
     /// a short one is small grey text without a bubble, a formatted one sits on a white card.
     static let hasWebNoticeStyle = true
+    /// Leveragers: a file is a card as on Element Web: a sheet whose coloured band names its type (PDF, MD, CSV…)
+    /// beside its name and size, on the canvas colour with a fine border instead of a bubble. Audio files keep Element's look.
+    static let hasWebFileCard = true
     /// Leveragers: whether the app opens extra windows on iPad and Mac: a room in its own window (double tap on a room,
     /// "Open in new window" in its menu), and on Mac the settings. Off: everything stays in the main window, the only one
     /// the app lock and the update check cover.
