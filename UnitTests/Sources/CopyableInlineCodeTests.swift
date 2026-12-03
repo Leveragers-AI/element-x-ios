@@ -8,6 +8,7 @@
 @testable import ElementX
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 
 /// Leveragers: a tap on inline code copies it, as on Element Web.
 @MainActor
@@ -29,13 +30,35 @@ struct CopyableInlineCodeTests {
         #expect(taggedTexts == ["Zq7!mP2#vL9x"])
     }
     
-    @Test("The copier puts the code on the clipboard")
-    func copy() {
+    @Test("The code is copied to this device only, for two minutes")
+    func copy() throws {
+        let pasteboard = PasteboardSpy()
         let userIndicatorController = UserIndicatorControllerMock()
         
-        InlineCodeCopier.copy("Zq7!mP2#vL9x", userIndicatorController: userIndicatorController)
+        InlineCodeCopier.copy("Zq7!mP2#vL9x", userIndicatorController: userIndicatorController, pasteboard: pasteboard)
+        
+        #expect(pasteboard.items.count == 1)
+        #expect(pasteboard.items.first?[UTType.plainText.identifier] as? String == "Zq7!mP2#vL9x")
+        #expect(pasteboard.options[.localOnly] as? Bool == true)
+        let expirationDate = try #require(pasteboard.options[.expirationDate] as? Date)
+        #expect(abs(expirationDate.timeIntervalSinceNow - 120) < 5)
+        #expect(userIndicatorController.submitIndicatorDelayCallsCount == 1)
+    }
+    
+    @Test("The copied code can be pasted")
+    func pasteAfterCopy() {
+        InlineCodeCopier.copy("Zq7!mP2#vL9x", userIndicatorController: UserIndicatorControllerMock())
         
         #expect(UIPasteboard.general.string == "Zq7!mP2#vL9x")
-        #expect(userIndicatorController.submitIndicatorDelayCallsCount == 1)
+    }
+}
+
+private final class PasteboardSpy: InlineCodePasteboard {
+    private(set) var items: [[String: Any]] = []
+    private(set) var options: [UIPasteboard.OptionsKey: Any] = [:]
+    
+    func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any]) {
+        self.items = items
+        self.options = options
     }
 }
