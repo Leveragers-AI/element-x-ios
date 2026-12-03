@@ -7,46 +7,12 @@
 
 import SwiftUI
 
-/// Leveragers: turns a Markdown file into an HTML page, so QuickLook shows it formatted rather than as raw text.
+/// Leveragers: turns Markdown into the body of a formatted page, see `FormattedDocumentRenderer`.
 ///
-/// The page loads nothing: images become links and its content security policy blocks scripts and requests.
+/// Images become links and HTML written in the Markdown shows as text, so the page loads and runs nothing.
 nonisolated enum MarkdownDocumentRenderer {
-    /// Larger files stay raw text, as a parse that long would keep the preview waiting.
-    static let maximumFileSize = 2_000_000
-    
-    private static let fileExtensions: Set = ["md", "markdown", "mdown", "mkd", "mkdn"]
-    
-    /// Whether the file at the given URL is Markdown, going by its extension.
-    static func isMarkdownFile(_ url: URL) -> Bool {
-        fileExtensions.contains(url.pathExtension.lowercased())
-    }
-    
-    /// Writes the formatted page of the given Markdown file into the temporary directory,
-    /// returning its URL or `nil` when the file isn't Markdown or can't be read as text.
-    @concurrent
-    static func renderedFile(for fileURL: URL) async -> URL? {
-        guard isMarkdownFile(fileURL),
-              let size = try? FileManager.default.sizeForItem(at: fileURL), size <= maximumFileSize,
-              let data = try? Data(contentsOf: fileURL),
-              let markdown = String(data: data, encoding: .utf8),
-              let html = html(fromMarkdown: markdown, title: fileURL.lastPathComponent) else {
-            return nil
-        }
-        
-        let directory = URL.temporaryDirectory.appending(path: "FormattedDocuments/\(UUID().uuidString)", directoryHint: .isDirectory)
-        let pageURL = directory.appending(path: fileURL.deletingPathExtension().lastPathComponent).appendingPathExtension("html")
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try Data(html.utf8).write(to: pageURL)
-            return pageURL
-        } catch {
-            MXLog.error("Failed writing the formatted Markdown document: \(error)")
-            return nil
-        }
-    }
-    
-    /// A standalone HTML page showing the given Markdown, `nil` when it can't be parsed.
-    static func html(fromMarkdown markdown: String, title: String) -> String? {
+    /// The HTML showing the given Markdown, `nil` when it can't be parsed.
+    static func body(fromMarkdown markdown: String) -> String? {
         let options = AttributedString.MarkdownParsingOptions(allowsExtendedAttributes: false,
                                                               interpretedSyntax: .full,
                                                               failurePolicy: .returnPartiallyParsedIfPossible)
@@ -61,20 +27,7 @@ nonisolated enum MarkdownDocumentRenderer {
                          imageURL: run.imageURL)
         }
         writer.closeBlocks(downTo: 0)
-        
-        return """
-        <!DOCTYPE html>
-        <html>
-        <head>
-        <meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>\(escaped(title))</title>
-        <style>\(stylesheet)</style>
-        </head>
-        <body><article>\(writer.html)</article></body>
-        </html>
-        """
+        return writer.html
     }
     
     // MARK: - Private
@@ -138,7 +91,7 @@ nonisolated enum MarkdownDocumentRenderer {
             case .codeBlock(let languageHint):
                 var opening = "<div class=\"code\">"
                 if let languageHint, let language = LeveragersMessageFormatting.languageName(forClassNames: "language-\(languageHint)") {
-                    opening += "<div class=\"language\">\(escaped(language))</div>"
+                    opening += "<div class=\"language\">\(FormattedDocumentRenderer.escaped(language))</div>"
                 }
                 return (opening + "<pre><code>", "</code></pre></div>")
             case .blockQuote:
@@ -192,7 +145,7 @@ nonisolated enum MarkdownDocumentRenderer {
             }
             
             if let destination {
-                wrap("a", attributes: " href=\"\(escaped(destination))\"")
+                wrap("a", attributes: " href=\"\(FormattedDocumentRenderer.escaped(destination))\"")
             }
             if inline.contains(.stronglyEmphasized) {
                 wrap("strong")
@@ -214,7 +167,7 @@ nonisolated enum MarkdownDocumentRenderer {
             }
             // The parser keeps the newline that ends a code block, which would show as an empty last line.
             let content = isCodeBlock && text.hasSuffix("\n") ? String(text.dropLast()) : text
-            html += openingTags + escaped(content.isEmpty && imageURL != nil ? destination ?? "" : content) + closingTags
+            html += openingTags + FormattedDocumentRenderer.escaped(content.isEmpty && imageURL != nil ? destination ?? "" : content) + closingTags
         }
         
         /// The link as text when it leads to the web or to an email address, `nil` for any other scheme.
@@ -223,48 +176,4 @@ nonisolated enum MarkdownDocumentRenderer {
             return url.absoluteString
         }
     }
-    
-    private static func escaped(_ text: String) -> String {
-        var result = ""
-        result.reserveCapacity(text.count)
-        for character in text {
-            switch character {
-            case "&": result += "&amp;"
-            case "<": result += "&lt;"
-            case ">": result += "&gt;"
-            case "\"": result += "&quot;"
-            default: result.append(character)
-            }
-        }
-        return result
-    }
-    
-    // The message styles of our Element Web `config.json`, as in `LeveragersMessageFormatting`, on the app's cream background.
-    private static let stylesheet = """
-    :root { color-scheme: light; }
-    html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; background: #FAF8F4; color: #0F1627; font: -apple-system-body; line-height: 1.55; overflow-wrap: anywhere; }
-    article { max-width: 46em; margin: 0 auto; padding: 24px 20px 48px; }
-    h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; margin: 1.4em 0 0.5em; }
-    h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
-    article > :first-child { margin-top: 0; }
-    p { margin: 0 0 0.9em; }
-    ul, ol { margin: 0 0 0.9em; padding-left: 1.5em; }
-    li { margin: 0.25em 0; }
-    li > p { margin: 0; }
-    li > ul, li > ol { margin: 0.25em 0 0; }
-    a { color: inherit; text-decoration: underline; text-decoration-color: rgba(10, 10, 10, 0.4); text-underline-offset: 2px; }
-    code { font-family: ui-monospace, Menlo, monospace; font-size: 0.88em; background: rgba(15, 22, 39, 0.07); border-radius: 4px; padding: 0.1em 0.3em; }
-    .code { background: #FFFFFF; border: 1px solid rgba(15, 22, 39, 0.1); border-radius: 10px; padding: 10px 12px; margin: 0 0 0.9em; }
-    .code .language { font-size: 0.75em; color: rgba(15, 22, 39, 0.5); margin-bottom: 6px; }
-    pre { margin: 0; white-space: pre-wrap; }
-    pre code { background: none; padding: 0; border-radius: 0; font-size: 0.85em; line-height: 1.5; }
-    blockquote { margin: 0 0 0.9em; padding-left: 12px; border-left: 3px solid rgba(15, 22, 39, 0.18); color: #4A5468; }
-    hr { border: none; border-top: 1px solid rgba(15, 22, 39, 0.12); margin: 1.5em 0; }
-    .table { background: #FFFFFF; border: 1px solid rgba(15, 22, 39, 0.1); border-radius: 10px; overflow: hidden; margin: 0 0 0.9em; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { padding: 8px 10px; text-align: left; vertical-align: top; }
-    th { background: rgba(15, 22, 39, 0.035); color: rgba(15, 22, 39, 0.62); font-size: 0.8em; font-weight: 600; }
-    tr + tr td, tr + tr th { border-top: 1px solid rgba(15, 22, 39, 0.07); }
-    """
 }

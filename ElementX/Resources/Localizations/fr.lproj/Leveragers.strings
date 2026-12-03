@@ -21,3 +21,6 @@
 
 /* Messages: the copy button of a code block or draft, once tapped. */
 "code_block_copied" = "Copié";
+
+/* Document preview: note under a table cut short (JSON, CSV). */
+"screen_document_rows_not_shown" = "Lignes non affichées : %1$d. Enregistrez le fichier pour tout voir.";

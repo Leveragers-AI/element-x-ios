@@ -45,6 +45,11 @@ nonisolated enum LeveragersL10n {
         tr("code_block_copied")
     }
     
+    /// Rows not shown: %1$d. Save the file to see them all.
+    static func documentRowsNotShown(_ count: Int) -> String {
+        L10n.tr("Leveragers", "screen_document_rows_not_shown", count)
+    }
+    
     private static func tr(_ key: String) -> String {
         L10n.tr("Leveragers", key)
     }
