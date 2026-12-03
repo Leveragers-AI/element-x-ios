@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// Leveragers: turns a text file QuickLook shows raw (Markdown, CSV, TSV) into an HTML page that shows it formatted,
+/// Leveragers: turns a text file QuickLook shows raw (Markdown, JSON, CSV, TSV) into an HTML page that shows it formatted,
 /// like the document viewer of Element Web.
 ///
 /// The page loads nothing: its content security policy blocks scripts and requests.
@@ -15,6 +15,7 @@ nonisolated enum FormattedDocumentRenderer {
     /// The kinds of file that get a formatted page.
     enum Format: Equatable {
         case markdown
+        case json
         /// Comma or semicolon separated values, whichever the header row uses most.
         case csv
         case tsv
@@ -29,6 +30,7 @@ nonisolated enum FormattedDocumentRenderer {
     static func format(of url: URL) -> Format? {
         switch url.pathExtension.lowercased() {
         case "md", "markdown", "mdown", "mkd", "mkdn": .markdown
+        case "json", "geojson": .json
         case "csv": .csv
         case "tsv", "tab": .tsv
         default: nil
@@ -66,6 +68,7 @@ nonisolated enum FormattedDocumentRenderer {
         
         let body: String? = switch format {
         case .markdown: MarkdownDocumentRenderer.body(fromMarkdown: text)
+        case .json: JSONDocumentRenderer.body(fromJSON: text)
         case .csv: DelimitedTextDocumentRenderer.body(fromText: text, separator: DelimitedTextDocumentRenderer.likelySeparator(of: text))
         case .tsv: DelimitedTextDocumentRenderer.body(fromText: text, separator: "\t")
         }
@@ -136,5 +139,15 @@ nonisolated enum FormattedDocumentRenderer {
     tr + tr td, tr + tr th { border-top: 1px solid rgba(15, 22, 39, 0.07); }
     th.numeric, td.numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .note { font-size: 0.85em; color: rgba(15, 22, 39, 0.5); }
+    .tree { font-family: ui-monospace, Menlo, monospace; font-size: 0.85em; }
+    .tree, .tree ul { list-style: none; margin: 0; padding-left: 1.1em; }
+    .tree { padding-left: 0; }
+    .tree li { margin: 0.15em 0; }
+    .tree summary { cursor: pointer; }
+    .tree .key { font-weight: 600; }
+    .tree .count { color: rgba(15, 22, 39, 0.45); }
+    .string { color: #1F6B43; }
+    .number { color: #1D4E89; }
+    .literal { color: #7A3E9D; }
     """
 }
