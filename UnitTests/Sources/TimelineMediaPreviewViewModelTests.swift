@@ -280,6 +280,29 @@ struct TimelineMediaPreviewViewModelTests {
         #expect(file.url == mediaItem.fileHandle?.url)
     }
     
+    @Test("A Markdown file is previewed as a formatted page but still saved as itself")
+    mutating func markdownFile() async throws {
+        // Given a view model whose file downloads as Markdown.
+        setupViewModel(initialItemIndex: 2)
+        let markdownURL = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).md")
+        try Data("# Notes".utf8).write(to: markdownURL)
+        defer { try? FileManager.default.removeItem(at: markdownURL) }
+        mediaProvider.loadFileFromSourceFilenameClosure = { _, _ in .success(.unmanaged(url: markdownURL)) }
+        
+        // When the preview controller sets the current item.
+        try await loadInitialItem()
+        
+        // Then QuickLook should get a formatted page whilst the file itself stays the Markdown.
+        guard case let .media(mediaItem) = context.viewState.currentItem else {
+            Issue.record("There should be a current item")
+            return
+        }
+        let previewItemURL = try #require(mediaItem.previewItemURL)
+        #expect(previewItemURL.pathExtension == "html")
+        #expect(try String(contentsOf: previewItemURL, encoding: .utf8).contains("<h1>Notes</h1>"))
+        #expect(mediaItem.fileHandle?.url == markdownURL)
+    }
+    
     @Test
     mutating func safeItem() async throws {
         // Given a view model with a content scanner that reports the media as safe.
