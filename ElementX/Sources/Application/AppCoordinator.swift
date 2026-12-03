@@ -200,9 +200,10 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
         
         configureCalls()
         
-        windowManager.secondaryWindowsEnabled = !appLockService.isEnabled
+        // Leveragers: no extra windows at all unless `AppSettings.allowsSecondaryWindows`.
+        windowManager.secondaryWindowsEnabled = AppSettings.allowsSecondaryWindows && !appLockService.isEnabled
         appLockService.isEnabledPublisher.sink { [weak windowManager] appLockEnabled in
-            windowManager?.secondaryWindowsEnabled = !appLockEnabled
+            windowManager?.secondaryWindowsEnabled = AppSettings.allowsSecondaryWindows && !appLockEnabled
         }
         .store(in: &cancellables)
     }

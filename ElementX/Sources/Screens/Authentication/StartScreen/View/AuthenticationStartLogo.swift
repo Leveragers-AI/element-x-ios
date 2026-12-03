@@ -78,7 +78,9 @@ private struct AuthenticationBrandLogoModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         if hideBrandChrome {
+            // Leveragers: an app icon's rounded corners, like the sign-in screen's logo.
             content
+                .clipShape(AppIconShape())
         } else {
             styledContent(content)
         }
@@ -188,5 +190,12 @@ private struct AuthenticationBrandLogoModifier: ViewModifier {
                 .colorScheme(.dark)
         }
         .padding(.top)
+    }
+}
+
+/// Leveragers: a rounded square whose corners scale with its size, like an app icon.
+private nonisolated struct AppIconShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: rect, cornerRadius: min(rect.width, rect.height) * 0.26, style: .continuous)
     }
 }

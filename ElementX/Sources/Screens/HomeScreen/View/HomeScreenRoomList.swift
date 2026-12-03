@@ -41,6 +41,8 @@ struct HomeScreenRoomList: View {
                                    mediaProvider: context.mediaProvider,
                                    action: context.send)
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
+                        // Leveragers: no room in its own window (`AppSettings.allowsSecondaryWindows`).
+                        guard AppSettings.allowsSecondaryWindows else { return }
                         context.send(viewAction: .detachRoom(roomIdentifier: room.id))
                     })
                     .contextMenu {
@@ -58,7 +60,7 @@ struct HomeScreenRoomList: View {
                             }
                         }
                         
-                        if supportsMultipleWindows {
+                        if supportsMultipleWindows, AppSettings.allowsSecondaryWindows {
                             Button {
                                 context.send(viewAction: .detachRoom(roomIdentifier: room.id))
                             } label: {

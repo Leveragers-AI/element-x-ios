@@ -13,6 +13,7 @@ import SwiftUI
 /// The developer options open with a long press on the version, in local builds only.
 struct LeveragersSignInView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     
     @Bindable var context: AuthenticationStartScreenViewModel.Context
     
@@ -32,13 +33,20 @@ struct LeveragersSignInView: View {
                     
                     lockup
                     
+                    // On iPad, the form stays near the logo rather than at the far bottom of the screen.
                     Spacer(minLength: 48)
+                        .frame(maxHeight: horizontalSizeClass == .regular ? 96 : nil)
                     
                     form
+                        .frame(maxWidth: 440)
                     
                     version
                         .padding(.top, 28)
                         .padding(.bottom, geometry.safeAreaInsets.bottom > 0 ? 4 : 16)
+                    
+                    if horizontalSizeClass == .regular {
+                        Spacer(minLength: 48)
+                    }
                 }
                 .padding(.horizontal, 24)
                 .frame(minHeight: geometry.size.height)
