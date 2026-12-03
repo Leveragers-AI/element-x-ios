@@ -60,6 +60,18 @@ final class LeveragersCreateRoomScreenViewModelTests {
         #expect(context.viewState.canCreateRoom)
     }
     
+    @Test("A name made only of spaces can't create a room")
+    func blankName() async throws {
+        setup()
+        let deferred = deferFulfillment(context.$viewState) { !$0.isLoadingEditableSpaces && $0.bindings.selectedSpace != nil }
+        try await deferred.fulfill()
+        
+        context.send(viewAction: .updateRoomName("   "))
+        #expect(!context.viewState.canCreateRoom)
+        context.send(viewAction: .updateRoomName(" A "))
+        #expect(context.viewState.canCreateRoom)
+    }
+    
     @Test("A user without any space to add a room to is told so and can't create one")
     func noEditableSpace() async throws {
         setup { $0.editableSpacesReturnValue = [] }

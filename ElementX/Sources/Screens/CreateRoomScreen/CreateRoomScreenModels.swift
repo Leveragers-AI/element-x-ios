@@ -57,7 +57,7 @@ struct CreateRoomScreenViewState: BindableState {
     var avatarImage: UIImage?
     
     var canCreateRoom: Bool {
-        !roomName.isEmpty && aliasErrors.isEmpty && hasSpaceIfRequired
+        !roomName.isBlank && aliasErrors.isEmpty && hasSpaceIfRequired
     }
     
     /// Leveragers: whether a space is chosen when the room can't be created outside of one.
