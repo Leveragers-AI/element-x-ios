@@ -77,7 +77,6 @@ nonisolated enum LeveragersMessageFormatting {
         }
     }
     
-    /// The name shown above a code block for the `language-…` class of its code, `nil` for a language the web doesn't name either.
     /// Whether a code block holds prose rather than code: a plain text language, or no language and text that reads
     /// like prose (an email, a message), without code's symbols or indented lines.
     static func isDraft(classNames: String, text: String) -> Bool {
@@ -95,6 +94,7 @@ nonisolated enum LeveragersMessageFormatting {
         return Double(symbols.count) / Double(characters.count) < 0.02
     }
     
+    /// The name shown above a code block for the `language-…` class of its code, `nil` for a language the web doesn't name either.
     static func languageName(forClassNames classNames: String) -> String? {
         classNames.split(separator: " ")
             .lazy
