@@ -36,6 +36,7 @@ nonisolated extension NSAttributedString.Key {
     static let CodeBlock: NSAttributedString.Key = .init(rawValue: CodeBlockAttribute.name)
     static let InlineCode: NSAttributedString.Key = .init(rawValue: InlineCodeAttribute.name)
     static let CodeBlockLanguage: NSAttributedString.Key = .init(rawValue: CodeBlockLanguageAttribute.name)
+    static let CodeBlockIsDraft: NSAttributedString.Key = .init(rawValue: CodeBlockIsDraftAttribute.name)
     static let HorizontalRule: NSAttributedString.Key = .init(rawValue: HorizontalRuleAttribute.name)
     static let MatrixTable: NSAttributedString.Key = .init(rawValue: TableAttribute.name)
 }
@@ -336,17 +337,26 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
     }
     
     /// Leveragers: a code block on a plain card, with its language above it as on Element Web.
+    ///
+    /// A block of prose is a draft to read and copy (an email, a message): it takes the message's font rather than a
+    /// monospaced one.
     private func styleWebCodeBlock(_ content: NSMutableAttributedString, element: Element) {
         let range = NSRange(location: 0, length: content.length)
         // The card is the background, not the inline code inside the block.
         content.removeAttribute(.backgroundColor, range: range)
         
+        let classNames = (try? element.select("code").first()?.className()) ?? ""
+        let isDraft = LeveragersMessageFormatting.isDraft(classNames: classNames, text: content.string)
+        
         let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = 4
+        paragraphStyle.lineSpacing = isDraft ? 3 : 4
         content.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
         
-        if let classNames = try? element.select("code").first()?.className(),
-           let language = LeveragersMessageFormatting.languageName(forClassNames: classNames) {
+        if isDraft {
+            // Not preserving the traits, which hold the monospaced one.
+            content.addAttribute(.font, value: UIFont.preferredFont(forTextStyle: .body), range: range)
+            content.addAttribute(.CodeBlockIsDraft, value: true, range: range)
+        } else if let language = LeveragersMessageFormatting.languageName(forClassNames: classNames) {
             content.addAttribute(.CodeBlockLanguage, value: language, range: range)
         }
     }

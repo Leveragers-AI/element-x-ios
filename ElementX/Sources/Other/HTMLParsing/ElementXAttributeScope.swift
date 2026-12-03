@@ -87,6 +87,12 @@ enum CodeBlockLanguageAttribute: AttributedStringKey {
     static let name = "MXCodeBlockLanguageAttribute"
 }
 
+/// Leveragers: a code block holding prose to copy (an email, a message) rather than code.
+enum CodeBlockIsDraftAttribute: AttributedStringKey {
+    typealias Value = Bool
+    static let name = "MXCodeBlockIsDraftAttribute"
+}
+
 /// Leveragers: a table, shown as a grid in place of its text.
 enum TableAttribute: AttributedStringKey {
     typealias Value = LeveragersTable
@@ -120,6 +126,7 @@ nonisolated extension AttributeScopes {
         
         let codeBlock: CodeBlockAttribute
         let codeBlockLanguage: CodeBlockLanguageAttribute
+        let codeBlockIsDraft: CodeBlockIsDraftAttribute
         let horizontalRule: HorizontalRuleAttribute
         let table: TableAttribute
         // periphery:ignore - required to make NSAttributedString to AttributedString conversion even if not used directly
