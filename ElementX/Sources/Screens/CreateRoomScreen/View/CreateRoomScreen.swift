@@ -235,6 +235,12 @@ struct CreateRoomScreen: View {
         } header: {
             Text(L10n.commonSpace)
                 .compoundListSectionHeader()
+        } footer: {
+            if context.viewState.hasNoSpaceToCreateIn {
+                Label(LeveragersL10n.createRoomNoSpace, icon: \.errorSolid, iconSize: .xSmall, relativeTo: .compound.bodySM)
+                    .foregroundStyle(.compound.textCriticalPrimary)
+                    .compoundListSectionFooter()
+            }
         }
     }
     
@@ -250,12 +256,17 @@ struct CreateRoomScreen: View {
         }
         
         ToolbarItem(placement: .confirmationAction) {
-            ToolbarButton(role: .confirm(title: L10n.actionCreate)) {
-                focus = nil
-                context.send(viewAction: .createRoom)
+            // Leveragers: the room waits for its space.
+            if context.viewState.isLoadingEditableSpaces, !context.viewState.hasSpaceIfRequired {
+                ProgressView()
+            } else {
+                ToolbarButton(role: .confirm(title: L10n.actionCreate)) {
+                    focus = nil
+                    context.send(viewAction: .createRoom)
+                }
+                .disabled(!context.viewState.canCreateRoom)
+                .accessibilityIdentifier(A11yIdentifiers.createRoomScreen.create)
             }
-            .disabled(!context.viewState.canCreateRoom)
-            .accessibilityIdentifier(A11yIdentifiers.createRoomScreen.create)
         }
     }
 }
@@ -386,6 +397,8 @@ struct CreateRoom_Previews: PreviewProvider, TestablePreview {
         return viewModel
     }()
     
+    static let noSpaceViewModel = makeViewModel(editableSpaces: [])
+    
     static var previews: some View {
         ElementNavigationStack {
             CreateRoomScreen(context: viewModel.context)
@@ -445,20 +458,26 @@ struct CreateRoom_Previews: PreviewProvider, TestablePreview {
             CreateRoomScreen(context: selectedSpaceWithAskToJoinViewModel.context)
         }
         .previewDisplayName("Create Knockable Room with already selected Space")
+        
+        ElementNavigationStack {
+            CreateRoomScreen(context: noSpaceViewModel.context)
+        }
+        .previewDisplayName("Create Room without a Space")
+        .snapshotPreferences(expect: noSpaceViewModel.context.$viewState.map(\.hasNoSpaceToCreateIn))
     }
     
     private static func makeViewModel(isKnockingEnabled: Bool = false,
                                       isSpace: Bool = false,
                                       selectionMode: CreateRoomScreenSpaceSelectionMode = .editableSpacesList(preSelectedSpace: nil),
-                                      isAliasAvailable: Bool = true) -> CreateRoomScreenViewModel {
+                                      isAliasAvailable: Bool = true,
+                                      editableSpaces: [SpaceServiceRoom] = .mockJoinedSpaces2) -> CreateRoomScreenViewModel {
         let userSettings = UserSettings.mock()
         userSettings.app.knockingEnabled = isKnockingEnabled
         
         let clientProxy = ClientProxyMock(.init(userIDServerName: "example.org",
                                                 userID: "@userid:example.com"))
         clientProxy.isAliasAvailableReturnValue = .success(isAliasAvailable)
-        let spaces = [SpaceServiceRoom].mockJoinedSpaces2
-        clientProxy.spaceService = SpaceServiceProxyMock(.init(editableSpaces: spaces))
+        clientProxy.spaceService = SpaceServiceProxyMock(.init(editableSpaces: editableSpaces))
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
         
         return CreateRoomScreenViewModel(isSpace: isSpace,
