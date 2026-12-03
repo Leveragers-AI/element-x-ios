@@ -59,6 +59,17 @@ struct MediaFileRoomTimelineContent: View {
         isAudioFile ? \.audio : \.attachment
     }
     
+    /// Leveragers: every file card fills its bubble, capped by the styler, so that files line up whatever their name, as on Grok.
+    private var hasWebFileCard: Bool {
+        AppSettings.hasWebFileCard && !isAudioFile
+    }
+    
+    /// Leveragers: a file card as on Element Web, a sheet naming the type beside the name and size.
+    private var leveragersFileType: LeveragersFileType? {
+        guard hasWebFileCard else { return nil }
+        return LeveragersFileType(filename: filename, mimeType: mediaSource?.mimeType)
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ContentScanningView(contentScannerService: contentScannerService,
@@ -92,15 +103,13 @@ struct MediaFileRoomTimelineContent: View {
     func filePreview(isScanning: Bool) -> some View {
         if let leveragersFileType {
             leveragersFilePreview(fileType: leveragersFileType, isScanning: isScanning)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if hasWebFileCard {
+            elementFilePreview(isScanning: isScanning)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             elementFilePreview(isScanning: isScanning)
         }
-    }
-    
-    /// Leveragers: a file card as on Element Web, a sheet naming the type beside the name and size.
-    private var leveragersFileType: LeveragersFileType? {
-        guard AppSettings.hasWebFileCard, !isAudioFile else { return nil }
-        return LeveragersFileType(filename: filename, mimeType: mediaSource?.mimeType)
     }
     
     private func leveragersFilePreview(fileType: LeveragersFileType, isScanning: Bool) -> some View {

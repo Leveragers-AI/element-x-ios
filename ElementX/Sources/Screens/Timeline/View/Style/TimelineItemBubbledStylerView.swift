@@ -266,6 +266,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                               insets: timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure),
                               color: hasContentScanningFailure ? .compound.bgCriticalSubtle : timelineItem.bubbleBackgroundColor,
                               borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : timelineItem.bubbleBorderColor)
+            .frame(maxWidth: timelineItem.bubbleMaxWidth)
             .environment(\.isInOutgoingBubble, timelineItem.isOutgoing)
     }
     
@@ -352,6 +353,11 @@ private extension EventBasedTimelineItemProtocol {
         }
         guard AppSettings.hasWebNoticeStyle, let notice = self as? NoticeRoomTimelineItem, notice.content.isFormatted else { return nil }
         return LeveragersTheme.noticeCardBorder
+    }
+    
+    /// Leveragers: every file card has the same width, the bubble's unless the screen is wider, like the polls'.
+    var bubbleMaxWidth: CGFloat? {
+        AppSettings.hasWebFileCard && self is FileRoomTimelineItem ? 450 : nil
     }
     
     /// The insets for the full bubble content.
