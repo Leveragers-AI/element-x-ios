@@ -215,6 +215,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             forwardSelection()
         case .tappedOnSenderDetails(let sender):
             handleTappedOnSenderDetails(sender: sender)
+        case .copyInlineCode(let code):
+            InlineCodeCopier.copy(code, userIndicatorController: userIndicatorController)
         case .displayEmojiPicker(let itemID):
             timelineInteractionHandler.displayEmojiPicker(for: itemID)
         case .displayReactionSummary(let itemID, let key):

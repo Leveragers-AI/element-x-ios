@@ -76,6 +76,8 @@ enum TimelineViewAction {
     case forwardMessageSelection
     
     case tappedOnSenderDetails(sender: TimelineItemSender)
+    /// Leveragers: the user tapped inline code in a message, to copy it.
+    case copyInlineCode(String)
     case displayReactionSummary(itemID: TimelineItemIdentifier, key: String)
     case displayEmojiPicker(itemID: TimelineItemIdentifier)
     case displayReadReceipts(itemID: TimelineItemIdentifier)

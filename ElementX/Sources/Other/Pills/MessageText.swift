@@ -119,6 +119,9 @@ struct MessageText: UIViewRepresentable {
         
         let combined = NSMutableAttributedString(attributedString: baseText)
         combined.applyParagraphWritingDirections()
+        if AppSettings.copiesInlineCodeOnTap {
+            combined.tagCopyableInlineCode()
+        }
         if trailingReservedSize.width > 0 {
             let attachment = TransparentTextAttachment()
             attachment.isAccessibilityElement = false
@@ -266,6 +269,12 @@ struct MessageText: UIViewRepresentable {
         }
         
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            if case .tag(NSMutableAttributedString.copyableInlineCodeTag) = textItem.content {
+                let code = textView.attributedText.attributedSubstring(from: textItem.range).string
+                return UIAction { _ in
+                    (textView as? MessageTextView)?.timelineContext?.send(viewAction: .copyInlineCode(code))
+                }
+            }
             if case .link(let url) = textItem.content {
                 return .init(title: defaultAction.title,
                              image: defaultAction.image,
