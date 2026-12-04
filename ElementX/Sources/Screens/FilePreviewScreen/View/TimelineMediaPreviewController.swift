@@ -238,7 +238,7 @@ class TimelineMediaPreviewController: QLPreviewController {
     }
     
     /// Leveragers: hides QuickLook's share button for a formatted document, as it would share the generated page
-    /// rather than the file. The details sheet still saves the file itself.
+    /// rather than the file. The details sheet saves and shares the file itself.
     private func updateShareButtonVisibility() {
         let isFormattedDocument = (currentPreviewItem as? TimelineMediaPreviewItem.Media)?.formattedDocumentURL != nil
         let quickLookController = (children.first as? UINavigationController)?.topViewController
