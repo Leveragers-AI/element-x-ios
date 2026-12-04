@@ -48,6 +48,8 @@ private struct DocumentModeModifier: ViewModifier {
             content
                 .frame(width: documentViewModel == nil ? totalWidth : width)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // Covered by the document, the conversation is left out of VoiceOver.
+                .accessibilityHidden(documentViewModel != nil && !showsConversation)
                 .overlay(alignment: .trailing) {
                     if let documentViewModel {
                         HStack(spacing: 0) {
@@ -59,6 +61,9 @@ private struct DocumentModeModifier: ViewModifier {
                                              isFullScreen: $isFullScreen) {
                                 viewModel = nil
                             }
+                            // A file opened while another is shown gets its own preview, rather than
+                            // the pane keeping the first one's (it is only made once per identity).
+                            .id(documentViewModel.instanceID)
                         }
                         .frame(width: showsConversation ? totalWidth - width : totalWidth)
                         .transition(.move(edge: .trailing))
@@ -71,6 +76,13 @@ private struct DocumentModeModifier: ViewModifier {
         .onChange(of: documentViewModel?.instanceID) { _, instanceID in
             isFullScreen = false
             hidesSidebar?(instanceID != nil)
+        }
+        .onAppear {
+            // Back from a screen pushed over the room (room details…) with a document still open:
+            // the room list hidden on leaving is hidden again.
+            if documentViewModel != nil {
+                hidesSidebar?(true)
+            }
         }
         .onDisappear {
             if documentViewModel != nil {
