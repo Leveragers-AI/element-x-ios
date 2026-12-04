@@ -10,6 +10,21 @@ import Foundation
 /// Leveragers: our own texts, in `Leveragers.strings` (English and French), kept apart from Element's string files
 /// that each sync replaces.
 nonisolated enum LeveragersL10n {
+    /// You don't have a space to create a room in. Contact us.
+    static var createRoomNoSpace: String {
+        tr("screen_create_room_no_space")
+    }
+    
+    /// The room couldn't be added to its space, so it wasn't created. Try again.
+    static var createRoomErrorAddingToSpace: String {
+        tr("screen_create_room_error_adding_to_space")
+    }
+    
+    /// The room couldn't be added to its space, nor removed. Contact us so that we remove it.
+    static var createRoomErrorLeavingRoomOutsideSpace: String {
+        tr("screen_create_room_error_leaving_room_outside_space")
+    }
+    
     /// Email
     static var signInEmailLabel: String {
         tr("screen_sign_in_email_label")

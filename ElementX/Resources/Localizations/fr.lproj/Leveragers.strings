@@ -1,5 +1,10 @@
 /* Leveragers: our own texts, kept apart from Element's tables (regenerated at each sync). */
 
+/* Room creation: every room goes in a space. */
+"screen_create_room_no_space" = "Vous n'avez aucun espace dans lequel créer un salon. Contactez-nous.";
+"screen_create_room_error_adding_to_space" = "Le salon n'a pas pu être ajouté à son espace, il n'a donc pas été créé. Réessayez.";
+"screen_create_room_error_leaving_room_outside_space" = "Le salon n'a pas pu être ajouté à son espace, ni être supprimé. Contactez-nous pour que nous le supprimions.";
+
 /* Sign-in: email screen, read through LeveragersL10n. */
 "screen_sign_in_email_label" = "E-mail";
 "screen_sign_in_email_placeholder" = "Adresse e-mail";

@@ -10,6 +10,7 @@ import SwiftUI
 
 enum CreateRoomScreenErrorType: Error {
     case failedCreatingRoom
+    case failedAddingRoomToSpace
     case failedProcessingMedia
     case failedUploadingMedia
     case fileTooLarge
@@ -39,6 +40,8 @@ struct CreateRoomScreenViewState: BindableState {
     let allowsNoSpace: Bool
     var aliasLocalPart: String
     var editableSpaces: [SpaceServiceRoom] = []
+    /// Whether the editable spaces are still loading. Leveragers: a room can't be created until a space is chosen.
+    var isLoadingEditableSpaces = false
     var bindings: CreateRoomScreenViewStateBindings
     var avatarMediaInfo: MediaInfo? {
         didSet {
@@ -54,7 +57,17 @@ struct CreateRoomScreenViewState: BindableState {
     var avatarImage: UIImage?
     
     var canCreateRoom: Bool {
-        !roomName.isEmpty && aliasErrors.isEmpty
+        !roomName.isBlank && aliasErrors.isEmpty && hasSpaceIfRequired
+    }
+    
+    /// Leveragers: whether a space is chosen when the room can't be created outside of one.
+    var hasSpaceIfRequired: Bool {
+        allowsNoSpace || bindings.selectedSpace != nil
+    }
+    
+    /// Leveragers: the user can't add a room to any space, so no room can be created.
+    var hasNoSpaceToCreateIn: Bool {
+        !allowsNoSpace && !isLoadingEditableSpaces && bindings.selectedSpace == nil && editableSpaces.isEmpty
     }
     
     var aliasErrors: Set<CreateRoomScreenAliasErrorState> = []
