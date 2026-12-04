@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension NSMutableAttributedString {
     /// Leveragers: the tag of inline code that a tap copies, as on Element Web.
@@ -27,12 +28,26 @@ extension NSMutableAttributedString {
 
 /// Leveragers: copies the inline code of a message that was tapped.
 enum InlineCodeCopier {
-    /// Puts the code on the clipboard and says so in a toast.
-    static func copy(_ code: String, userIndicatorController: UserIndicatorControllerProtocol) {
-        UIPasteboard.general.string = code
+    /// How long the code stays on the clipboard: it is often a password.
+    static let clipboardLifetime: TimeInterval = 2 * 60
+    
+    /// Puts the code on this device's clipboard for a short while and says so in a toast.
+    static func copy(_ code: String,
+                     userIndicatorController: UserIndicatorControllerProtocol,
+                     pasteboard: InlineCodePasteboard = UIPasteboard.general) {
+        // Kept off Universal Clipboard (the Mac, the iPad) and cleared after a while, as for a password.
+        pasteboard.setItems([[UTType.plainText.identifier: code]],
+                            options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(clipboardLifetime)])
         userIndicatorController.submitIndicator(UserIndicator(id: "\(Self.self)-Copied",
                                                               type: .toast,
                                                               title: L10n.commonCopiedToClipboard,
                                                               icon: \.check))
     }
 }
+
+/// Leveragers: the clipboard the inline code is copied to, replaced in the tests.
+protocol InlineCodePasteboard {
+    func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])
+}
+
+extension UIPasteboard: InlineCodePasteboard { }
