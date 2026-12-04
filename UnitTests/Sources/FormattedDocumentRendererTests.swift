@@ -31,7 +31,19 @@ struct FormattedDocumentRendererTests {
         let html = try #require(FormattedDocumentRenderer.html(for: "Hello", format: .markdown, title: "<notes>.md"))
         
         #expect(html.contains("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"))
+        #expect(html.contains("<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"))
         #expect(html.contains("<title>&lt;notes&gt;.md</title>"))
+    }
+    
+    @Test("CSV saved by Excel in Windows-1252 keeps its accents, other formats need UTF-8")
+    func windows1252() throws {
+        let data = try #require("Prénom;Montant\nHélène;12".data(using: .windowsCP1252))
+        #expect(String(data: data, encoding: .utf8) == nil)
+        
+        #expect(FormattedDocumentRenderer.text(of: data, format: .csv) == "Prénom;Montant\nHélène;12")
+        #expect(FormattedDocumentRenderer.text(of: data, format: .tsv) != nil)
+        #expect(FormattedDocumentRenderer.text(of: data, format: .markdown) == nil)
+        #expect(FormattedDocumentRenderer.text(of: data, format: .json) == nil)
     }
     
     @Test("A byte order mark at the start of the file is ignored")
@@ -56,11 +68,28 @@ struct FormattedDocumentRendererTests {
         let textURL = directory.appending(path: "Notes.txt")
         try Data("# Hello".utf8).write(to: textURL)
         
-        let pageURL = try #require(await FormattedDocumentRenderer.renderedFile(for: markdownURL))
-        #expect(pageURL.lastPathComponent == "Notes.html")
-        #expect(try String(contentsOf: pageURL, encoding: .utf8).contains("<h1>Hello</h1>"))
+        let page = try #require(await FormattedDocumentRenderer.renderedFile(for: markdownURL))
+        #expect(page.url.lastPathComponent == "Notes.html")
+        #expect(try String(contentsOf: page.url, encoding: .utf8).contains("<h1>Hello</h1>"))
         
         #expect(await FormattedDocumentRenderer.renderedFile(for: textURL) == nil)
+    }
+    
+    @Test("The page is deleted once let go of, as it holds the decrypted file as text")
+    func renderedFileDeletion() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let markdownURL = directory.appending(path: "Secret.md")
+        try Data("# Secret".utf8).write(to: markdownURL)
+        
+        var page = await FormattedDocumentRenderer.renderedFile(for: markdownURL)
+        let pageURL = try #require(page?.url)
+        #expect(FileManager.default.fileExists(atPath: pageURL.path()))
+        
+        page = nil
+        #expect(!FileManager.default.fileExists(atPath: pageURL.path()))
+        #expect(!FileManager.default.fileExists(atPath: pageURL.deletingLastPathComponent().path()))
     }
 }
 
@@ -115,6 +144,35 @@ struct JSONDocumentRendererTests {
         #expect(body.components(separatedBy: "<tr>").count - 2 == FormattedDocumentRenderer.maximumRowCount)
         #expect(body.hasSuffix("<p class=\"note\">\(LeveragersL10n.documentRowsNotShown(5))</p>"))
     }
+    
+    @Test("The table's columns are the keys of the rows shown, not of rows past the limit")
+    func columnsOfShownRows() throws {
+        let records = (0..<FormattedDocumentRenderer.maximumRowCount).map { "{\"n\": \($0)}" } + ["{\"hidden\": 1}"]
+        let body = try #require(JSONDocumentRenderer.body(fromJSON: "[\(records.joined(separator: ","))]"))
+        
+        #expect(body.hasPrefix("<div class=\"table\"><table><tr><th class=\"numeric\">n</th></tr>"))
+        #expect(!body.contains("hidden"))
+    }
+    
+    @Test("Records with too many keys show as a tree, whose size is capped")
+    func tooManyColumns() throws {
+        let keys = (0...FormattedDocumentRenderer.maximumColumnCount).map { "\"k\($0)\": 1" }
+        let body = try #require(JSONDocumentRenderer.body(fromJSON: "[{\(keys.joined(separator: ","))}, {}]"))
+        
+        #expect(body.hasPrefix("<ul class=\"tree\">"))
+    }
+    
+    @Test("The tree stops after a set number of items in all, even for lists of lists")
+    func treeItemBudget() throws {
+        let row = "[" + Array(repeating: "1", count: 1000).joined(separator: ",") + "]"
+        let json = "[" + Array(repeating: row, count: 1000).joined(separator: ",") + "]"
+        let body = try #require(JSONDocumentRenderer.body(fromJSON: json))
+        
+        // 5,000 items (the list, 5 rows, 4,994 numbers), plus the notes of the list and of its fifth row.
+        #expect(body.components(separatedBy: "<li>").count - 1 == JSONDocumentRenderer.maximumTreeItemCount + 2)
+        #expect(body.contains(LeveragersL10n.documentRowsNotShown(995)))
+        #expect(body.contains(LeveragersL10n.documentRowsNotShown(6)))
+    }
 }
 
 struct DelimitedTextDocumentRendererTests {
@@ -144,5 +202,52 @@ struct DelimitedTextDocumentRendererTests {
     @Test("An empty file has no table")
     func empty() {
         #expect(DelimitedTextDocumentRenderer.body(fromText: "\n\n", separator: ",") == nil)
+    }
+    
+    @Test("A quote inside a cell is just a character, only one starting the field opens a quoted field")
+    func strayQuote() {
+        let rows = DelimitedTextDocumentRenderer.rows(fromText: "size,item\n12\" pizza,A\n10,B\n\"\",\"x\"\"y\"", separator: ",")
+        
+        #expect(rows == [["size", "item"], ["12\" pizza", "A"], ["10", "B"], ["", "x\"y"]])
+    }
+    
+    @Test("Separators inside quoted header fields don't count when guessing the separator")
+    func separatorInQuotedHeader() {
+        #expect(DelimitedTextDocumentRenderer.likelySeparator(of: "\"Nom, prénom\";\"Montant\"\nA;1") == ";")
+        #expect(DelimitedTextDocumentRenderer.likelySeparator(of: "\n\nname;amount\nA;1") == ";")
+    }
+    
+    @Test("Empty cells at the end of a row don't widen the table")
+    func trailingSeparators() throws {
+        let body = try #require(DelimitedTextDocumentRenderer.body(fromText: "a;b\n1;2" + String(repeating: ";", count: 16384) + "\n3;4", separator: ";"))
+        
+        #expect(body.components(separatedBy: "<th").count - 1 == 2)
+        #expect(body.components(separatedBy: "<td").count - 1 == 4)
+    }
+    
+    @Test("A table wider than the limit isn't formatted, so the file shows as it is")
+    func tooManyColumns() {
+        let wideRow = (0...FormattedDocumentRenderer.maximumColumnCount).map(String.init).joined(separator: ";")
+        let hostile = String(repeating: ";", count: 100_000) + "x\n" + String(repeating: "a\n", count: 1000)
+        
+        #expect(DelimitedTextDocumentRenderer.body(fromText: "a\n" + wideRow, separator: ";") == nil)
+        #expect(DelimitedTextDocumentRenderer.body(fromText: hostile, separator: ";") == nil)
+    }
+    
+    @Test("TSV splits on tabs only")
+    func tsv() throws {
+        let body = try #require(DelimitedTextDocumentRenderer.body(fromText: "a,b\tc\n1;2\t3", separator: "\t"))
+        
+        #expect(body == "<div class=\"table\"><table><tr><th>a,b</th><th class=\"numeric\">c</th></tr>"
+            + "<tr><td>1;2</td><td class=\"numeric\">3</td></tr>"
+            + "</table></div>")
+    }
+    
+    @Test("A cut-short table says how many rows are not shown")
+    func truncationNote() throws {
+        let text = "n\n" + (0..<(FormattedDocumentRenderer.maximumRowCount + 3)).map(String.init).joined(separator: "\n")
+        let body = try #require(DelimitedTextDocumentRenderer.body(fromText: text, separator: ","))
+        
+        #expect(body.hasSuffix("<p class=\"note\">\(LeveragersL10n.documentRowsNotShown(3))</p>"))
     }
 }

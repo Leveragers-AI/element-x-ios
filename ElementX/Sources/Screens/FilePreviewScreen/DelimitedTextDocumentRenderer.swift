@@ -13,17 +13,40 @@ nonisolated enum DelimitedTextDocumentRenderer {
     /// The separator of a CSV file: a semicolon when the header row has more of them than commas,
     /// as spreadsheets write in languages whose decimal separator is a comma.
     static func likelySeparator(of text: String) -> Character {
-        let header = rows(fromText: String(text.prefix(4096)), separator: ",").first?.joined(separator: ",") ?? ""
-        return header.count { $0 == ";" } > header.count { $0 == "," } ? ";" : ","
+        // Separators inside a quoted field, such as "Name, first name", don't count.
+        var semicolonCount = 0
+        var commaCount = 0
+        var isQuoted = false
+        var hasHeaderStarted = false // Empty lines before the header are skipped.
+        for character in text.prefix(4096) {
+            switch character {
+            case "\n", "\r\n", "\r":
+                if hasHeaderStarted, !isQuoted {
+                    return semicolonCount > commaCount ? ";" : ","
+                }
+                continue
+            case "\"": isQuoted.toggle()
+            case ";" where !isQuoted: semicolonCount += 1
+            case "," where !isQuoted: commaCount += 1
+            default: break
+            }
+            hasHeaderStarted = true
+        }
+        return semicolonCount > commaCount ? ";" : ","
     }
     
-    /// The HTML showing the given text as a table, `nil` when it has no rows.
+    /// The HTML showing the given text as a table, `nil` when it has no rows or too many columns.
     static func body(fromText text: String, separator: Character) -> String? {
         let rows = rows(fromText: text, separator: separator)
         guard let header = rows.first else { return nil }
         
         let bodyRows = rows.dropFirst().prefix(FormattedDocumentRenderer.maximumRowCount)
-        let columnCount = rows.prefix(FormattedDocumentRenderer.maximumRowCount + 1).map(\.count).max() ?? 0
+        // Empty cells at the end of a row don't widen the table: spreadsheets often write a row
+        // followed by thousands of separators.
+        let columnCount = rows.prefix(FormattedDocumentRenderer.maximumRowCount + 1).map { row in
+            (row.lastIndex { !$0.isEmpty } ?? -1) + 1
+        }.max() ?? 0
+        guard columnCount > 0, columnCount <= FormattedDocumentRenderer.maximumColumnCount else { return nil }
         let numericColumns = Set((0..<columnCount).filter { column in isNumeric(bodyRows.map { $0.indices.contains(column) ? $0[column] : "" }) })
         
         var html = "<div class=\"table\"><table><tr>"
@@ -58,6 +81,8 @@ nonisolated enum DelimitedTextDocumentRenderer {
         var field = ""
         var isQuoted = false
         var isAfterClosingQuote = false
+        /// Whether the field has begun, even with an empty quoted value such as `""`.
+        var isFieldStarted = false
         
         func endRow() {
             row.append(field)
@@ -66,6 +91,7 @@ nonisolated enum DelimitedTextDocumentRenderer {
             }
             row = []
             field = ""
+            isFieldStarted = false
         }
         
         for character in text {
@@ -80,19 +106,25 @@ nonisolated enum DelimitedTextDocumentRenderer {
             }
             
             switch character {
-            case "\"":
+            case "\"" where isAfterClosingQuote:
                 // A quote right after a closing one is a doubled quote, standing for one.
-                if isAfterClosingQuote {
-                    field.append("\"")
-                }
+                field.append("\"")
                 isQuoted = true
+            case "\"" where !isFieldStarted:
+                isQuoted = true
+                isFieldStarted = true
+            case "\"":
+                // Only a quote starting the field opens a quoted field: in `12" pizza` it is just a character.
+                field.append(character)
             case separator:
                 row.append(field)
                 field = ""
+                isFieldStarted = false
             case "\n", "\r\n", "\r":
                 endRow()
             default:
                 field.append(character)
+                isFieldStarted = true
             }
             isAfterClosingQuote = false
         }

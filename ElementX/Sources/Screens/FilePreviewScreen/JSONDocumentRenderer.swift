@@ -30,11 +30,18 @@ nonisolated enum JSONDocumentRenderer {
     
     /// Containers deeper than this start closed in the tree.
     private static let openDepth = 2
+    /// The tree stops after this many items in all, its containers saying how many more they hold:
+    /// a list of lists would otherwise give a million lines.
+    static let maximumTreeItemCount = 5000
     
     /// The HTML showing the given JSON, `nil` when it isn't valid JSON.
     static func body(fromJSON text: String) -> String? {
         guard let value = parse(text) else { return nil }
-        return recordsTable(for: value) ?? "<ul class=\"tree\">\(treeItem(label: "", value: value, depth: 0))</ul>"
+        if let table = recordsTable(for: value) {
+            return table
+        }
+        var remainingItemCount = maximumTreeItemCount
+        return "<ul class=\"tree\">\(treeItem(label: "", value: value, depth: 0, remainingItemCount: &remainingItemCount))</ul>"
     }
     
     /// The value of the given JSON text, `nil` when it isn't valid JSON.
@@ -45,7 +52,8 @@ nonisolated enum JSONDocumentRenderer {
     
     // MARK: - Private
     
-    /// A table with a column per key when the value is a list of objects, `nil` otherwise.
+    /// A table with a column per key of the rows shown when the value is a list of objects,
+    /// `nil` otherwise or when that makes too many columns.
     private static func recordsTable(for value: Value) -> String? {
         guard case .array(let elements) = value, !elements.isEmpty else { return nil }
         
@@ -54,14 +62,16 @@ nonisolated enum JSONDocumentRenderer {
             guard case .object(let members) = element else { return nil }
             records.append(members)
         }
+        let shownRecords = records.prefix(FormattedDocumentRenderer.maximumRowCount)
         
         var columns: [String] = []
         var seenColumns: Set<String> = []
-        for member in records.lazy.flatMap(\.self) where seenColumns.insert(member.key).inserted {
+        for member in shownRecords.lazy.flatMap(\.self) where seenColumns.insert(member.key).inserted {
             columns.append(member.key)
+            guard columns.count <= FormattedDocumentRenderer.maximumColumnCount else { return nil }
         }
         
-        let rows = records.prefix(FormattedDocumentRenderer.maximumRowCount).map { members in
+        let rows = shownRecords.map { members in
             Dictionary(members.map { ($0.key, $0.value) }) { first, _ in first }
         }
         let numericColumns = Set(columns.filter { column in
@@ -98,20 +108,31 @@ nonisolated enum JSONDocumentRenderer {
         return isNumeric ? "<td class=\"numeric\">\(content)</td>" : "<td>\(content)</td>"
     }
     
-    /// A list item of the tree, with the given label (HTML) before the value.
-    private static func treeItem(label: String, value: Value, depth: Int) -> String {
+    /// A list item of the tree, with the given label (HTML) before the value, using up one of the
+    /// remaining items, and one per item inside it.
+    private static func treeItem(label: String, value: Value, depth: Int, remainingItemCount: inout Int) -> String {
+        remainingItemCount -= 1
         switch value {
         case .object(let members):
-            let children = members.map { member in
-                treeItem(label: "<span class=\"key\">\(FormattedDocumentRenderer.escaped(member.key))</span>: ", value: member.value, depth: depth + 1)
+            var children: [String] = []
+            for member in members {
+                guard remainingItemCount > 0 else { break }
+                children.append(treeItem(label: "<span class=\"key\">\(FormattedDocumentRenderer.escaped(member.key))</span>: ",
+                                         value: member.value,
+                                         depth: depth + 1,
+                                         remainingItemCount: &remainingItemCount))
             }
-            return containerItem(label: label, brackets: ("{", "}"), children: children, hiddenCount: 0, depth: depth)
+            return containerItem(label: label, brackets: ("{", "}"), children: children, hiddenCount: members.count - children.count, depth: depth)
         case .array(let elements):
-            let shownElements = elements.prefix(FormattedDocumentRenderer.maximumRowCount)
-            let children = shownElements.enumerated().map { index, element in
-                treeItem(label: "<span class=\"count\">\(index)</span>: ", value: element, depth: depth + 1)
+            var children: [String] = []
+            for (index, element) in elements.prefix(FormattedDocumentRenderer.maximumRowCount).enumerated() {
+                guard remainingItemCount > 0 else { break }
+                children.append(treeItem(label: "<span class=\"count\">\(index)</span>: ",
+                                         value: element,
+                                         depth: depth + 1,
+                                         remainingItemCount: &remainingItemCount))
             }
-            return containerItem(label: label, brackets: ("[", "]"), children: children, hiddenCount: elements.count - shownElements.count, depth: depth)
+            return containerItem(label: label, brackets: ("[", "]"), children: children, hiddenCount: elements.count - children.count, depth: depth)
         default:
             return "<li>\(label)\(scalarHTML(value))</li>"
         }

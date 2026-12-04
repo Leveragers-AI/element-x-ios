@@ -11,8 +11,14 @@ import SwiftUI
 ///
 /// Images become links and HTML written in the Markdown shows as text, so the page loads and runs nothing.
 nonisolated enum MarkdownDocumentRenderer {
-    /// The HTML showing the given Markdown, `nil` when it can't be parsed.
+    /// Quotes and lists nested deeper than this leave the file as raw text, as neither Apple's parser
+    /// nor the writer are made for thousands of levels (a line of `>` or `- ` can open one per character).
+    static let maximumNesting = 64
+    
+    /// The HTML showing the given Markdown, `nil` when it can't be parsed or nests too deep.
     static func body(fromMarkdown markdown: String) -> String? {
+        guard !nestsTooDeep(markdown) else { return nil }
+        
         let options = AttributedString.MarkdownParsingOptions(allowsExtendedAttributes: false,
                                                               interpretedSyntax: .full,
                                                               failurePolicy: .returnPartiallyParsedIfPossible)
@@ -20,6 +26,8 @@ nonisolated enum MarkdownDocumentRenderer {
         
         var writer = HTMLWriter()
         for run in document.runs {
+            // The check above reads markers line by line; indentation can still nest a list deeper, a level per line.
+            guard (run.presentationIntent?.components.count ?? 0) <= 2 * maximumNesting else { return nil }
             writer.write(String(document[run.range].characters),
                          blocks: run.presentationIntent?.components.reversed() ?? [],
                          inline: run.inlinePresentationIntent ?? [],
@@ -31,6 +39,45 @@ nonisolated enum MarkdownDocumentRenderer {
     }
     
     // MARK: - Private
+    
+    /// Whether a line opens more quotes and list items than `maximumNesting` before its text:
+    /// each `>` counts, and each list marker (`-`, `*`, `+`, `1.`, `1)`) followed by a space.
+    /// A separator line of dashes therefore doesn't count.
+    private static func nestsTooDeep(_ markdown: String) -> Bool {
+        var markerCount = 0
+        var isAtLineStart = true
+        var isAfterListMarker = false
+        for scalar in markdown.unicodeScalars {
+            if scalar == "\n" || scalar == "\r" {
+                markerCount = 0
+                isAtLineStart = true
+                isAfterListMarker = false
+                continue
+            }
+            guard isAtLineStart else { continue }
+            
+            switch scalar {
+            case ">":
+                markerCount += 1
+                isAfterListMarker = false
+            case "-", "*", "+", ".", ")":
+                isAfterListMarker = true
+            case " ", "\t":
+                if isAfterListMarker {
+                    markerCount += 1
+                }
+                isAfterListMarker = false
+            case "0"..."9":
+                isAfterListMarker = false
+            default:
+                isAtLineStart = false
+            }
+            if markerCount > maximumNesting {
+                return true
+            }
+        }
+        return false
+    }
     
     /// Writes the runs of a parsed document as HTML, opening and closing their blocks as they change.
     private struct HTMLWriter {
