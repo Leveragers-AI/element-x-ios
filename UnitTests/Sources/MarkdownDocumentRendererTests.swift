@@ -86,6 +86,21 @@ struct MarkdownDocumentRendererTests {
         #expect(body == "<p><a href=\"https://example.com/chart.png\">A chart</a></p>")
     }
     
+    @Test("Quotes and lists nested thousands of levels deep leave the file as raw text", arguments: [
+        String(repeating: ">", count: 100_000) + " deep",
+        String(repeating: "- ", count: 50000) + "deep",
+        String(repeating: "1. ", count: 50000) + "deep"
+    ])
+    func deepNesting(markdown: String) {
+        #expect(MarkdownDocumentRenderer.body(fromMarkdown: markdown) == nil)
+    }
+    
+    @Test("A long separator line and a few nested quotes are still formatted")
+    func shallowNesting() throws {
+        #expect(try body(of: String(repeating: "-", count: 200)) == "<hr>")
+        #expect(try body(of: ">>> Deep") == "<blockquote><blockquote><blockquote><p>Deep</p></blockquote></blockquote></blockquote>")
+    }
+    
     // MARK: - Helpers
     
     private func body(of markdown: String) throws -> String {

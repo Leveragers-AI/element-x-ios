@@ -237,8 +237,13 @@ enum TimelineMediaPreviewItem: Equatable {
         }
         
         /// Leveragers: a formatted page standing in for the file in QuickLook, such as for Markdown.
-        var formattedDocumentURL: URL? {
+        /// It is deleted when the item lets go of it.
+        var formattedDocument: FormattedDocumentRenderer.RenderedFile? {
             didSet { updatePreviewItemValues() }
+        }
+        
+        var formattedDocumentURL: URL? {
+            formattedDocument?.url
         }
         
         var downloadError: Error?

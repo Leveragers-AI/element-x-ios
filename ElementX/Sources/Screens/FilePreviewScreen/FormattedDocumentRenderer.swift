@@ -5,9 +5,10 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import Synchronization
 import SwiftUI
 
-/// Leveragers: turns a text file QuickLook shows raw (Markdown, CSV, TSV) into an HTML page that shows it formatted,
+/// Leveragers: turns a text file QuickLook shows raw (Markdown, JSON, CSV, TSV) into an HTML page that shows it formatted,
 /// like the document viewer of Element Web.
 ///
 /// The page loads nothing: its content security policy blocks scripts and requests.
@@ -15,6 +16,7 @@ nonisolated enum FormattedDocumentRenderer {
     /// The kinds of file that get a formatted page.
     enum Format: Equatable {
         case markdown
+        case json
         /// Comma or semicolon separated values, whichever the header row uses most.
         case csv
         case tsv
@@ -24,38 +26,72 @@ nonisolated enum FormattedDocumentRenderer {
     static let maximumFileSize = 2_000_000
     /// Tables stop after this many rows, saying how many more the file holds.
     static let maximumRowCount = 1000
+    /// Wider tables aren't formatted: CSV and TSV stay as they are, JSON shows as a tree.
+    static let maximumColumnCount = 200
     
     /// The format of the file at the given URL, going by its extension, `nil` for a file shown as it is.
     static func format(of url: URL) -> Format? {
         switch url.pathExtension.lowercased() {
         case "md", "markdown", "mdown", "mkd", "mkdn": .markdown
+        case "json", "geojson": .json
         case "csv": .csv
         case "tsv", "tab": .tsv
         default: nil
         }
     }
     
-    /// Writes the formatted page of the given file into the temporary directory, returning its URL,
-    /// or `nil` when the file is shown as it is or can't be read as UTF-8 text in its format.
+    /// Writes the formatted page of the given file into the temporary directory, or returns `nil` when
+    /// the file is shown as it is or can't be read as text in its format.
+    ///
+    /// The page is deleted with the returned object, as the decrypted file is with its handle.
     @concurrent
-    static func renderedFile(for fileURL: URL) async -> URL? {
+    static func renderedFile(for fileURL: URL) async -> RenderedFile? {
         guard let format = format(of: fileURL),
               let size = try? FileManager.default.sizeForItem(at: fileURL), size <= maximumFileSize,
               let data = try? Data(contentsOf: fileURL),
-              let text = String(data: data, encoding: .utf8),
+              let text = text(of: data, format: format),
               let html = html(for: text, format: format, title: fileURL.lastPathComponent) else {
             return nil
         }
         
-        let directory = URL.temporaryDirectory.appending(path: "FormattedDocuments/\(UUID().uuidString)", directoryHint: .isDirectory)
+        removeLeftoverPages()
+        let directory = pagesDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let pageURL = directory.appending(path: fileURL.deletingPathExtension().lastPathComponent).appendingPathExtension("html")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(html.utf8).write(to: pageURL)
-            return pageURL
+            return RenderedFile(url: pageURL, directory: directory)
         } catch {
             MXLog.error("Failed writing the formatted document: \(error)")
+            try? FileManager.default.removeItem(at: directory)
             return nil
+        }
+    }
+    
+    /// A formatted page on disk, deleted along with this object.
+    final nonisolated class RenderedFile: Sendable {
+        let url: URL
+        private let directory: URL
+        
+        fileprivate init(url: URL, directory: URL) {
+            self.url = url
+            self.directory = directory
+        }
+        
+        deinit {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+    
+    /// The text of a file in the given format: UTF-8, or for CSV and TSV the Windows-1252 that
+    /// Excel uses for "CSV (semicolon delimited)" in French. `nil` when it isn't text.
+    static func text(of data: Data, format: Format) -> String? {
+        if let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+        switch format {
+        case .csv, .tsv: return String(data: data, encoding: .windowsCP1252)
+        case .markdown, .json: return nil
         }
     }
     
@@ -66,6 +102,7 @@ nonisolated enum FormattedDocumentRenderer {
         
         let body: String? = switch format {
         case .markdown: MarkdownDocumentRenderer.body(fromMarkdown: text)
+        case .json: JSONDocumentRenderer.body(fromJSON: text)
         case .csv: DelimitedTextDocumentRenderer.body(fromText: text, separator: DelimitedTextDocumentRenderer.likelySeparator(of: text))
         case .tsv: DelimitedTextDocumentRenderer.body(fromText: text, separator: "\t")
         }
@@ -77,6 +114,7 @@ nonisolated enum FormattedDocumentRenderer {
         <head>
         <meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+        <meta http-equiv="x-dns-prefetch-control" content="off">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>\(escaped(title))</title>
         <style>\(stylesheet)</style>
@@ -105,6 +143,22 @@ nonisolated enum FormattedDocumentRenderer {
             }
         }
         return result
+    }
+    
+    // MARK: - Private
+    
+    /// Where the pages are written, one folder per page.
+    private static let pagesDirectory = URL.temporaryDirectory.appending(path: "FormattedDocuments", directoryHint: .isDirectory)
+    
+    private static let hasRemovedLeftoverPages = Mutex(false)
+    
+    /// Deletes, once per launch, the pages a previous launch left behind when it ended with a preview open.
+    private static func removeLeftoverPages() {
+        hasRemovedLeftoverPages.withLock { hasRemoved in
+            guard !hasRemoved else { return }
+            hasRemoved = true
+            try? FileManager.default.removeItem(at: pagesDirectory)
+        }
     }
     
     // The message styles of our Element Web `config.json`, as in `LeveragersMessageFormatting`, on the app's cream background.
@@ -136,5 +190,15 @@ nonisolated enum FormattedDocumentRenderer {
     tr + tr td, tr + tr th { border-top: 1px solid rgba(15, 22, 39, 0.07); }
     th.numeric, td.numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .note { font-size: 0.85em; color: rgba(15, 22, 39, 0.5); }
+    .tree { font-family: ui-monospace, Menlo, monospace; font-size: 0.85em; }
+    .tree, .tree ul { list-style: none; margin: 0; padding-left: 1.1em; }
+    .tree { padding-left: 0; }
+    .tree li { margin: 0.15em 0; }
+    .tree summary { cursor: pointer; }
+    .tree .key { font-weight: 600; }
+    .tree .count { color: rgba(15, 22, 39, 0.45); }
+    .string { color: #1F6B43; }
+    .number { color: #1D4E89; }
+    .literal { color: #7A3E9D; }
     """
 }

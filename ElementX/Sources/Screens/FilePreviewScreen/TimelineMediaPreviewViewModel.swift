@@ -157,7 +157,7 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
             switch await mediaProvider.loadFileFromSource(source, filename: mediaItem.filename) {
             case .success(let handle):
                 if let fileURL = handle.url {
-                    mediaItem.formattedDocumentURL = await FormattedDocumentRenderer.renderedFile(for: fileURL)
+                    mediaItem.formattedDocument = await FormattedDocumentRenderer.renderedFile(for: fileURL)
                 }
                 mediaItem.fileHandle = handle
                 state.previewControllerDriver.send(.itemLoaded(mediaItem.id))
