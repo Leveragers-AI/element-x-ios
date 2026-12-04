@@ -236,6 +236,11 @@ enum TimelineMediaPreviewItem: Equatable {
             didSet { updatePreviewItemValues() }
         }
         
+        /// Leveragers: a formatted page standing in for the file in QuickLook, such as for Markdown.
+        var formattedDocumentURL: URL? {
+            didSet { updatePreviewItemValues() }
+        }
+        
         var downloadError: Error?
         
         /// A stable identifier that's unique per preview item, even for gallery attachments that would
@@ -298,7 +303,8 @@ enum TimelineMediaPreviewItem: Equatable {
         }
         
         private func updatePreviewItemValues() {
-            let url = fileHandle?.url
+            let fileURL = fileHandle?.url
+            let url = fileURL.map { formattedDocumentURL ?? $0 }
             _previewItemURL.withLock { $0 = url }
             
             // Don't show any background text (" ") while the preview is still loading.
@@ -382,7 +388,7 @@ enum TimelineMediaPreviewItem: Equatable {
         }
         
         var fileSize: UInt? {
-            previewItemURL.flatMap { try? FileManager.default.sizeForItem(at: $0) } ?? expectedFileSize
+            fileHandle?.url.flatMap { try? FileManager.default.sizeForItem(at: $0) } ?? expectedFileSize
         }
         
         private var expectedFileSize: UInt? {
