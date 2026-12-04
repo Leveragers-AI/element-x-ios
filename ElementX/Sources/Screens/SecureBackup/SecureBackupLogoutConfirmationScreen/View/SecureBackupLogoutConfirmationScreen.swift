@@ -58,7 +58,8 @@ struct SecureBackupLogoutConfirmationScreen: View {
     }
     
     private var learnMoreButton: TitleAndIcon.ButtonDetails? {
-        guard mode == .noRecovery else { return nil }
+        // Leveragers: no link to Element's help pages, see AppSettings.showsElementHelpLinks.
+        guard AppSettings.showsElementHelpLinks, mode == .noRecovery else { return nil }
         return .init(title: L10n.actionLearnMore) { UIApplication.shared.open(context.viewState.learnMoreURL) }
     }
     

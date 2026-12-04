@@ -9,7 +9,8 @@ import Foundation
 
 extension AttributedString {
     /// Leveragers: removes the placeholder of a help link ending a sentence, with the spaces before it,
-    /// and a full stop after it that would double the sentence's own.
+    /// and a full stop after it that would double the sentence's own. Some languages put a space before
+    /// that full stop (`%1$@ .`): it goes too, or stays right after the text when the sentence has no other.
     mutating func removeLinkPlaceholder(_ placeholder: String) {
         let text = String(characters)
         guard let range = text.range(of: placeholder) else { return }
@@ -19,8 +20,13 @@ extension AttributedString {
         while lowerBound > text.startIndex, text[text.index(before: lowerBound)].isWhitespace {
             lowerBound = text.index(before: lowerBound)
         }
-        if upperBound < text.endIndex, text[upperBound] == ".", lowerBound > text.startIndex, text[text.index(before: lowerBound)] == "." {
-            upperBound = text.index(after: upperBound)
+        var fullStop = upperBound
+        while fullStop < text.endIndex, text[fullStop].isWhitespace {
+            fullStop = text.index(after: fullStop)
+        }
+        if fullStop < text.endIndex, text[fullStop] == "." {
+            let hasFullStopBefore = lowerBound > text.startIndex && text[text.index(before: lowerBound)] == "."
+            upperBound = hasFullStopBefore ? text.index(after: fullStop) : fullStop
         }
         
         let start = characters.index(startIndex, offsetBy: text.distance(from: text.startIndex, to: lowerBound))

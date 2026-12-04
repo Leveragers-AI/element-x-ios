@@ -14,6 +14,9 @@ struct AttributedStringHelpLinksTests {
         ("Changes won't affect past messages, only new ones. {link}", "Changes won't affect past messages, only new ones."),
         ("It is required for backup of chats and digital identity. {link}.", "It is required for backup of chats and digital identity."),
         ("Read more {link} here", "Read more here"),
+        ("È necessario per il backup delle chat e dell'identità digitale.{link} .", "È necessario per il backup delle chat e dell'identità digitale."),
+        ("A sentence without its full stop {link} .", "A sentence without its full stop."),
+        ("A sentence without its full stop {link}.", "A sentence without its full stop."),
         ("No placeholder.", "No placeholder.")
     ])
     func removeLinkPlaceholder(text: String, expected: String) {
