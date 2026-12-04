@@ -158,6 +158,9 @@ import SwiftUI
     /// Tracks the current column visibility of the split view. Only meaningful in regular (non-compact) layouts.
     var columnVisibility = NavigationSplitViewVisibility.all
     
+    /// Leveragers: whether the detail shows beside the sidebar rather than pushed over it. `false` until shown.
+    fileprivate(set) var isShowingDetailBesideSidebar = false
+    
     /// Default NavigationSplitCoordinator initialiser
     /// - Parameter placeholderCoordinator: coordinator to use if no siderbar or detail is set
     init(placeholderCoordinator: CoordinatorProtocol) {
@@ -358,6 +361,9 @@ private struct NavigationSplitCoordinatorView: View {
         .fullScreenCover(item: $navigationSplitCoordinator.fullScreenCoverModule) { module in
             module.coordinator?.toPresentable()
                 .id(module.id)
+        }
+        .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
+            navigationSplitCoordinator.isShowingDetailBesideSidebar = sizeClass != .compact
         }
         .onChange(of: navigationSplitCoordinator.columnVisibility) { oldValue, _ in
             // Preserve the current column visibility when backgrounding the app

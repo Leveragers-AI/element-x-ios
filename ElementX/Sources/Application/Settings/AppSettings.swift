@@ -160,6 +160,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Leveragers: whether a joined space opens its first room instead of its page, as on Element Web.
     /// The page stays for a space with no room.
     static let opensFirstRoomOfSpaces = true
+    /// Leveragers: whether a wide screen (iPad, Mac) opens a room beside the room list at launch, as on Element Web:
+    /// the last room visited on this device, otherwise the first room of the space shown. Off: the empty screen, as in Element X.
+    static let opensRoomOnLaunch = true
     /// Leveragers: the typing notice is a bubble with the avatars of the people typing and Element Web's dots, without names.
     static let showsTypingBubble = true
     /// Leveragers: links in messages are underlined, and blue in our own bubbles, as on Element Web.
