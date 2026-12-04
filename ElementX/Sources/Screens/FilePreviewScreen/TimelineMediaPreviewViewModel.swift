@@ -15,6 +15,8 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
     static let displayMessageForwardingDelay: TimeInterval = 1.0
     
     let instanceID = UUID()
+    /// Leveragers: whether the preview opened on a file (not an image, a video or audio), shown beside the conversation on iPad.
+    let opensOnDocument: Bool
     
     private let timelineViewModel: TimelineViewModelProtocol
     private let mediaProvider: MediaProviderProtocol
@@ -43,6 +45,7 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
         self.photoLibraryManager = photoLibraryManager
         self.userIndicatorController = userIndicatorController
         self.appMediator = appMediator
+        opensOnDocument = initialItem is FileRoomTimelineItem
         
         let timelineState = timelineViewModel.context.viewState.timelineState
         
@@ -95,6 +98,7 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
         self.photoLibraryManager = photoLibraryManager
         self.userIndicatorController = userIndicatorController
         self.appMediator = appMediator
+        opensOnDocument = false
         
         super.init(initialViewState: TimelineMediaPreviewViewState(dataSource: .init(galleryItem: galleryItem,
                                                                                      initialIndex: initialIndex)),

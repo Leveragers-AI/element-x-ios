@@ -19,6 +19,13 @@
 "app_update_action_update" = "Mettre à jour";
 "app_update_action_later" = "Plus tard";
 
+/* iPad document mode: button showing the document alone, the conversation hidden. */
+"screen_document_mode_full_screen" = "Plein écran";
+/* iPad document mode: button bringing the conversation back beside the document. */
+"screen_document_mode_exit_full_screen" = "Quitter le plein écran";
+/* iPad document mode: accessibility label of the handle between the conversation and the document. */
+"screen_document_mode_resize_handle" = "Largeur de la conversation";
+
 /* Messages: the copy button of a code block or draft, once tapped. */
 "code_block_copied" = "Copié";
 

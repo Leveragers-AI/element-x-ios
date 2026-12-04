@@ -40,6 +40,21 @@ nonisolated enum LeveragersL10n {
         tr("screen_sign_in_error_front_door_unavailable")
     }
     
+    /// Full screen
+    static var documentModeFullScreen: String {
+        tr("screen_document_mode_full_screen")
+    }
+    
+    /// Exit full screen
+    static var documentModeExitFullScreen: String {
+        tr("screen_document_mode_exit_full_screen")
+    }
+    
+    /// Conversation width
+    static var documentModeResizeHandle: String {
+        tr("screen_document_mode_resize_handle")
+    }
+    
     /// Copied
     static var codeBlockCopied: String {
         tr("code_block_copied")

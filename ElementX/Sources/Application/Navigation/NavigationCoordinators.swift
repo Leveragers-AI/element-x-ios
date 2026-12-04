@@ -413,6 +413,9 @@ private struct NavigationSplitCoordinatorView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .environment(\.hidesSidebar) { isHidden in
+            navigationSplitCoordinator.columnVisibility = isHidden ? .detailOnly : .all
+        }
         .navigationDestination(for: NavigationModule.self) { module in
             module.coordinator?.toPresentable()
                 .id(module.id)
@@ -738,4 +741,9 @@ private struct NavigationStackCoordinatorView: View {
                 .id(module.id)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Leveragers: hides or shows the sidebar of the split view around the view, `nil` when the detail is pushed over it.
+    @Entry var hidesSidebar: ((Bool) -> Void)?
 }
