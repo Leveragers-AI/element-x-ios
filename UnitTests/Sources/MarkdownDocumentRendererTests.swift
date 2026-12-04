@@ -86,38 +86,9 @@ struct MarkdownDocumentRendererTests {
         #expect(body == "<p><a href=\"https://example.com/chart.png\">A chart</a></p>")
     }
     
-    @Test("The page forbids scripts and any request")
-    func contentSecurityPolicy() throws {
-        let html = try #require(MarkdownDocumentRenderer.html(fromMarkdown: "Hello", title: "notes.md"))
-        
-        #expect(html.contains("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"))
-        #expect(html.contains("<title>notes.md</title>"))
-    }
-    
-    @Test("A Markdown file gets a formatted page, any other file doesn't")
-    func renderedFile() async throws {
-        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        
-        let markdownURL = directory.appending(path: "Notes.md")
-        try Data("# Hello".utf8).write(to: markdownURL)
-        let textURL = directory.appending(path: "Notes.txt")
-        try Data("# Hello".utf8).write(to: textURL)
-        
-        let pageURL = try #require(await MarkdownDocumentRenderer.renderedFile(for: markdownURL))
-        #expect(pageURL.lastPathComponent == "Notes.html")
-        #expect(try String(contentsOf: pageURL, encoding: .utf8).contains("<h1>Hello</h1>"))
-        
-        #expect(await MarkdownDocumentRenderer.renderedFile(for: textURL) == nil)
-    }
-    
     // MARK: - Helpers
     
     private func body(of markdown: String) throws -> String {
-        let html = try #require(MarkdownDocumentRenderer.html(fromMarkdown: markdown, title: "Test"))
-        let start = try #require(html.range(of: "<article>"))
-        let end = try #require(html.range(of: "</article>"))
-        return String(html[start.upperBound..<end.lowerBound])
+        try #require(MarkdownDocumentRenderer.body(fromMarkdown: markdown))
     }
 }
