@@ -335,10 +335,7 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
             
             if let spaceID = state.bindings.selectedSpace?.id, await !addRoomToSpace(roomProxy: roomProxy, spaceID: spaceID) {
                 // Leveragers: a room outside of every space is out of reach, so it's left rather than kept.
-                _ = await roomProxy.leaveRoom()
-                state.bindings.alertInfo = AlertInfo(id: .failedAddingRoomToSpace,
-                                                     title: L10n.commonError,
-                                                     message: LeveragersL10n.createRoomErrorAddingToSpace)
+                await leaveRoomNotAddedToSpace(roomProxy: roomProxy, spaceID: spaceID)
                 return
             }
             
@@ -378,6 +375,34 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
     }
     
     private static let addToSpaceAttempts = 3
+    
+    /// Leveragers: leaves a room that couldn't be added to its space, and says so.
+    ///
+    /// The SDK writes the space's side first (`m.space.child`), then the room's: a failure on the second leaves
+    /// the room listed in the space. It's taken out of the space before leaving, rather than leaving every member
+    /// of the space a room nobody is in. Failing to leave too (most likely a lost connection, as for the attempts
+    /// above) gets its own message, as the room then still exists.
+    private func leaveRoomNotAddedToSpace(roomProxy: JoinedRoomProxyProtocol, spaceID: String) async {
+        if case .failure = await userSession.clientProxy.spaceService.removeChild(roomProxy.id, from: spaceID) {
+            MXLog.info("Couldn't take the room with id: \(roomProxy.id) out of the space with id: \(spaceID), most likely as it wasn't in it")
+        }
+        
+        var hasLeft = false
+        for attempt in 1...Self.addToSpaceAttempts {
+            if case .success = await roomProxy.leaveRoom() {
+                hasLeft = true
+                break
+            }
+            MXLog.error("Failed to leave the room with id: \(roomProxy.id) outside of any space, attempt \(attempt)")
+            if attempt < Self.addToSpaceAttempts {
+                try? await Task.sleep(for: addToSpaceRetryDelay)
+            }
+        }
+        
+        state.bindings.alertInfo = AlertInfo(id: .failedAddingRoomToSpace,
+                                             title: L10n.commonError,
+                                             message: hasLeft ? LeveragersL10n.createRoomErrorAddingToSpace : LeveragersL10n.createRoomErrorLeavingRoomOutsideSpace)
+    }
     
     // MARK: Loading indicator
     

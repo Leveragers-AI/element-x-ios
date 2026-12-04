@@ -3,6 +3,7 @@
 /* Room creation: every room goes in a space. */
 "screen_create_room_no_space" = "You don't have a space to create a room in. Contact us.";
 "screen_create_room_error_adding_to_space" = "The room couldn't be added to its space, so it wasn't created. Try again.";
+"screen_create_room_error_leaving_room_outside_space" = "The room couldn't be added to its space, nor removed. Contact us so that we remove it.";
 
 /* Sign-in: email screen, read through LeveragersL10n. */
 "screen_sign_in_email_label" = "Email";

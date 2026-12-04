@@ -143,6 +143,44 @@ final class LeveragersCreateRoomScreenViewModelTests {
         #expect(context.alertInfo?.message == LeveragersL10n.createRoomErrorAddingToSpace)
     }
     
+    @Test("A room the space may list despite the failure is taken out of the space before being left")
+    func addChildFailureRemovesChild() async throws {
+        setup()
+        viewModel.addToSpaceRetryDelay = .zero
+        spaceService.addChildToReturnValue = .failure(.missingSpace)
+        // Leaving only works once the room is out of the space, which shows the order.
+        let spaceService = spaceService!
+        roomProxy.leaveRoomClosure = {
+            spaceService.removeChildFromCalled ? .success(()) : .failure(.eventNotFound)
+        }
+        try await loadSpacesAndName()
+        
+        let deferredAlert = deferFulfillment(context.$viewState) { $0.bindings.alertInfo?.id == .failedAddingRoomToSpace }
+        context.send(viewAction: .createRoom)
+        try await deferredAlert.fulfill()
+        
+        #expect(spaceService.removeChildFromReceivedArguments?.childID == "1")
+        #expect(spaceService.removeChildFromReceivedArguments?.spaceID == context.selectedSpace?.id)
+        #expect(roomProxy.leaveRoomCallsCount == 1)
+        #expect(context.alertInfo?.message == LeveragersL10n.createRoomErrorAddingToSpace)
+    }
+    
+    @Test("A room that can't be left either gets its own error, as it still exists")
+    func leaveFailure() async throws {
+        setup()
+        viewModel.addToSpaceRetryDelay = .zero
+        spaceService.addChildToReturnValue = .failure(.missingSpace)
+        roomProxy.leaveRoomReturnValue = .failure(.eventNotFound)
+        try await loadSpacesAndName()
+        
+        let deferredAlert = deferFulfillment(context.$viewState) { $0.bindings.alertInfo?.id == .failedAddingRoomToSpace }
+        context.send(viewAction: .createRoom)
+        try await deferredAlert.fulfill()
+        
+        #expect(roomProxy.leaveRoomCallsCount == 3)
+        #expect(context.alertInfo?.message == LeveragersL10n.createRoomErrorLeavingRoomOutsideSpace)
+    }
+    
     // MARK: - Helpers
     
     private func loadSpacesAndName() async throws {
