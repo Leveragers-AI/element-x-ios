@@ -112,6 +112,15 @@ struct TimelineMediaPreviewDetailsView: View {
                     ActionButton(item: item, action: action, context: context)
                 }
                 
+                // Leveragers: QuickLook's share button is hidden for a formatted document, as it would share
+                // the generated page, so the file itself is shared from here.
+                if item.formattedDocumentURL != nil, let fileURL = item.fileHandle?.url {
+                    ShareLink(item: fileURL) {
+                        Label(L10n.actionShare, icon: \.shareIos)
+                    }
+                    .buttonStyle(.menuSheet)
+                }
+                
                 if !actions.secondaryActions.isEmpty {
                     Divider()
                         .background(Color.compound.bgSubtlePrimary)
