@@ -66,6 +66,10 @@ struct SecureBackupScreen: View {
     private var keyBackupDescriptionWithLearnMoreLink: AttributedString {
         let linkPlaceholder = "{link}"
         var description = AttributedString(L10n.screenChatBackupKeyBackupDescription(linkPlaceholder))
+        guard AppSettings.showsElementHelpLinks else {
+            description.removeLinkPlaceholder(linkPlaceholder)
+            return description
+        }
         var linkString = AttributedString(L10n.actionLearnMore)
         linkString.link = context.viewState.chatBackupDetailsURL
         linkString.bold()

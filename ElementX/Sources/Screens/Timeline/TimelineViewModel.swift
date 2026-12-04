@@ -1154,10 +1154,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.bindings.alertInfo = .init(id: type,
                                              title: message,
                                              primaryButton: .init(title: L10n.actionOk, action: nil),
-                                             secondaryButton: .init(title: L10n.actionLearnMore) { [weak self] in
+                                             secondaryButton: AppSettings.showsElementHelpLinks ? .init(title: L10n.actionLearnMore) { [weak self] in
                                                  guard let self else { return }
                                                  appMediator.open(userSettings.app.historySharingDetailsURL)
-                                             })
+                                             } : nil)
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,
