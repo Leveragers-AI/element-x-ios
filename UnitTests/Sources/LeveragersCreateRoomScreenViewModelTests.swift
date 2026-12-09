@@ -149,7 +149,7 @@ final class LeveragersCreateRoomScreenViewModelTests {
         viewModel.addToSpaceRetryDelay = .zero
         spaceService.addChildToReturnValue = .failure(.missingSpace)
         // Leaving only works once the room is out of the space, which shows the order.
-        let spaceService = spaceService!
+        let spaceService = try #require(spaceService)
         roomProxy.leaveRoomClosure = {
             spaceService.removeChildFromCalled ? .success(()) : .failure(.eventNotFound)
         }

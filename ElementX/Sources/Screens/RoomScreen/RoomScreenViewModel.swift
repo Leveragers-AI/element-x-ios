@@ -243,6 +243,12 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         for change in changes {
             switch change.changedTo {
             case .pinViolation:
+                // Leveragers: a reset identity is accepted without the banner, which only shows if that fails.
+                if await IdentityResetAcceptor.accept(change.userId, clientProxy: clientProxy) {
+                    identityPinningViolations[change.userId] = nil
+                    continue
+                }
+                
                 guard case let .success(member) = await roomProxy.getMember(userID: change.userId) else {
                     MXLog.error("Failed retrieving room member for identity status change: \(change)")
                     continue
