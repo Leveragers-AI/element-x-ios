@@ -30,7 +30,7 @@ struct MessageCopy: Equatable {
         }
         
         // The quote of the replied-to message, which older clients put in replies.
-        try? root.select("mx-reply").remove()
+        _ = try? root.select("mx-reply").remove()
         
         let writer = PlainTextWriter()
         Self.writeText(root, to: writer, keepsLines: false, depth: 0)
@@ -98,13 +98,20 @@ struct MessageCopy: Equatable {
             writer.breakLines(2)
         } else if tag == "ol" || tag == "ul" {
             writer.breakLines(depth == 0 ? 2 : 1)
-            writeChildren(depth: depth + 1)
+            // The items are numbered as they come: looking each one up in its list made a long list take seconds.
+            var number = listStart(element)
+            for child in element.getChildNodes() {
+                if let item = child as? Element, item.tagName().lowercased() == "li" {
+                    writeListItem(item, marker: tag == "ol" ? "\(number). " : "- ", to: writer, depth: depth + 1)
+                    number += 1
+                } else {
+                    writeText(child, to: writer, keepsLines: keepsLines, depth: depth + 1)
+                }
+            }
             writer.breakLines(depth == 0 ? 2 : 1)
         } else if tag == "li" {
-            writer.breakLines(1)
-            writer.write(String(repeating: "   ", count: max(depth - 1, 0)) + listMarker(element), raw: true)
-            writeChildren()
-            writer.breakLines(1)
+            // An item outside of a list.
+            writeListItem(element, marker: "- ", to: writer, depth: depth)
         } else if tag == "tr" {
             writer.breakLines(1)
             var isFirstCell = true
@@ -122,11 +129,11 @@ struct MessageCopy: Equatable {
             writeChildren()
             writer.write(linkSuffix(element), raw: true)
         } else if paragraphTags.contains(tag) {
-            writer.breakLines(2)
+            writer.startBlock(2)
             writeChildren()
             writer.breakLines(2)
         } else if tag == "div" || tag == "summary" {
-            writer.breakLines(1)
+            writer.startBlock(1)
             writeChildren()
             writer.breakLines(1)
         } else {
@@ -134,15 +141,21 @@ struct MessageCopy: Equatable {
         }
     }
     
-    private static func listMarker(_ item: Element) -> String {
-        guard let list = item.parent(), list.tagName().lowercased() == "ol" else { return "- " }
-        let items = list.children().array().filter { $0.tagName().lowercased() == "li" }
-        let index = items.firstIndex { $0 === item } ?? 0
-        return "\(listStart(list) + index). "
+    /// A list item: its marker (« 1. », « - »), indented under its parent item, then its content.
+    private static func writeListItem(_ item: Element, marker: String, to writer: PlainTextWriter, depth: Int) {
+        writer.breakLines(1)
+        writer.writeListMarker(String(repeating: "   ", count: max(depth - 1, 0)) + marker)
+        for child in item.getChildNodes() {
+            writeText(child, to: writer, keepsLines: false, depth: depth)
+        }
+        writer.breakLines(1)
     }
     
+    /// The number of the list's first item, kept within bounds: counting the items from `start="9223372036854775807"`
+    /// would overflow and crash the app.
     private static func listStart(_ list: Element) -> Int {
-        Int((try? list.attr("start")) ?? "") ?? 1
+        let start = Int(((try? list.attr("start")) ?? "").trimmingCharacters(in: .whitespaces)) ?? 1
+        return min(max(start, -1_000_000_000), 1_000_000_000)
     }
     
     /// The address after a link whose text isn't already that address.
@@ -251,6 +264,9 @@ struct MessageCopy: Equatable {
 /// Plain text written piece by piece, with the white space collapsed as the app shows it.
 private final class PlainTextWriter {
     private var output = ""
+    /// Whether nothing was written since a list item's marker: the item's first paragraph goes on the marker's line
+    /// (`<li><p>…</p></li>`, a list with blank lines between its items in Markdown), not below a lone « 1. ».
+    private var isAfterListMarker = false
     
     var text: String {
         output.replacing(/[ \t]+\n/, with: "\n")
@@ -270,12 +286,30 @@ private final class PlainTextWriter {
                 return
             }
         }
+        guard !string.isEmpty else { return }
         output += string
+        isAfterListMarker = false
+    }
+    
+    /// Writes a list item's marker (« 1. », « - »), indentation included.
+    func writeListMarker(_ marker: String) {
+        output += marker
+        isAfterListMarker = true
+    }
+    
+    /// Starts a block (a paragraph, a title, a quote) as `breakLines` does, except right after a list item's marker.
+    func startBlock(_ count: Int) {
+        guard !isAfterListMarker else { return }
+        breakLines(count)
     }
     
     /// Ends the current line, leaving `count` line breaks (1: the next line, 2: a blank line), never at the start.
     func breakLines(_ count: Int) {
-        output = output.replacing(/[ \t]+$/, with: "")
+        isAfterListMarker = false
+        // By hand rather than with a regular expression over the whole text, which made a long message take seconds.
+        while output.last == " " || output.last == "\t" {
+            output.removeLast()
+        }
         guard !output.isEmpty else { return }
         let current = output.reversed().prefix { $0 == "\n" }.count
         if current < count {
