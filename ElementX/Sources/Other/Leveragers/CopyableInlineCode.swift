@@ -34,7 +34,7 @@ enum InlineCodeCopier {
     /// Puts the code on this device's clipboard for a short while and says so in a toast.
     static func copy(_ code: String,
                      userIndicatorController: UserIndicatorControllerProtocol,
-                     pasteboard: InlineCodePasteboard = UIPasteboard.general) {
+                     pasteboard: LeveragersPasteboard = UIPasteboard.general) {
         // Kept off Universal Clipboard (the Mac, the iPad) and cleared after a while, as for a password.
         pasteboard.setItems([[UTType.plainText.identifier: code]],
                             options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(clipboardLifetime)])
@@ -45,9 +45,9 @@ enum InlineCodeCopier {
     }
 }
 
-/// Leveragers: the clipboard the inline code is copied to, replaced in the tests.
-protocol InlineCodePasteboard {
+/// Leveragers: the clipboard our copies go to (inline code, messages), replaced in the tests.
+protocol LeveragersPasteboard {
     func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])
 }
 
-extension UIPasteboard: InlineCodePasteboard { }
+extension UIPasteboard: LeveragersPasteboard { }

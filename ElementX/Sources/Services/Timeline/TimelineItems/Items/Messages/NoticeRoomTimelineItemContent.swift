@@ -11,6 +11,8 @@ import UIKit
 nonisolated struct NoticeRoomTimelineItemContent: Hashable {
     let body: String
     var formattedBody: AttributedString?
+    /// Leveragers: the HTML of the event, for Copy (`MessageCopy`).
+    var formattedBodyHTMLString: String?
 }
 
 extension NoticeRoomTimelineItemContent {

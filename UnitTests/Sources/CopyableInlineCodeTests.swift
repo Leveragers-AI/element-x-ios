@@ -53,7 +53,7 @@ struct CopyableInlineCodeTests {
     }
 }
 
-private final class PasteboardSpy: InlineCodePasteboard {
+private final class PasteboardSpy: LeveragersPasteboard {
     private(set) var items: [[String: Any]] = []
     private(set) var options: [UIPasteboard.OptionsKey: Any] = [:]
     
