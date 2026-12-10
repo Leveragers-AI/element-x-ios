@@ -144,7 +144,8 @@ class TimelineInteractionHandler {
         switch action {
         case .copy:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
-            UIPasteboard.general.string = messageTimelineItem.body
+            // Leveragers: the text and its formatting as the user reads it, without Markdown, for an email or WhatsApp.
+            MessageCopy.copy(messageTimelineItem)
         case .copyCaption:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol,
                   let caption = messageTimelineItem.mediaCaption else {
