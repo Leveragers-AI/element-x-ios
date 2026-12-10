@@ -172,6 +172,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     static let underlinesMessageLinks = true
     /// Leveragers: a tap on inline code in a message copies it, as on Element Web (a password, an identifier…).
     static let copiesInlineCodeOnTap = true
+    /// Leveragers: the reset identity of a room member is accepted without the banner above the composer, as on Element Web.
+    /// A member the user had verified still shows the critical banner.
+    static let acceptsIdentityResets = true
     /// Leveragers: notices (`m.notice`, the agents' system messages) look like on Element Web, without Element's "i" icon:
     /// a short one is small grey text without a bubble, a formatted one sits on a white card.
     static let hasWebNoticeStyle = true

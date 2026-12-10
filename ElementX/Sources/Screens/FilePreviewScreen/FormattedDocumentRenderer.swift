@@ -5,8 +5,8 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import Synchronization
 import SwiftUI
+import Synchronization
 
 /// Leveragers: turns a text file QuickLook shows raw (Markdown, JSON, CSV, TSV) into an HTML page that shows it formatted,
 /// like the document viewer of Element Web.
