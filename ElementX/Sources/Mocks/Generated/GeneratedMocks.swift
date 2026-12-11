@@ -4170,30 +4170,44 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
     //MARK: - webRoomListSections
 
-    private let webRoomListSectionsCallsCountLock = NSLock()
-    private nonisolated(unsafe) var webRoomListSectionsUnderlyingCallsCount = 0
-    var webRoomListSectionsCallsCount: Int {
-        get { webRoomListSectionsCallsCountLock.withLock { webRoomListSectionsUnderlyingCallsCount } }
-        set { webRoomListSectionsCallsCountLock.withLock { webRoomListSectionsUnderlyingCallsCount = newValue } }
+    private let webRoomListSectionsSkippingCallsCountLock = NSLock()
+    private nonisolated(unsafe) var webRoomListSectionsSkippingUnderlyingCallsCount = 0
+    var webRoomListSectionsSkippingCallsCount: Int {
+        get { webRoomListSectionsSkippingCallsCountLock.withLock { webRoomListSectionsSkippingUnderlyingCallsCount } }
+        set { webRoomListSectionsSkippingCallsCountLock.withLock { webRoomListSectionsSkippingUnderlyingCallsCount = newValue } }
     }
-    var webRoomListSectionsCalled: Bool {
-        return webRoomListSectionsCallsCount > 0
+    var webRoomListSectionsSkippingCalled: Bool {
+        return webRoomListSectionsSkippingCallsCount > 0
+    }
+    private let webRoomListSectionsSkippingReceivedKnownRoomIDsLock = NSLock()
+    private nonisolated(unsafe) var webRoomListSectionsSkippingUnderlyingReceivedKnownRoomIDs: Set<String>?
+    var webRoomListSectionsSkippingReceivedKnownRoomIDs: Set<String>? {
+        get { webRoomListSectionsSkippingReceivedKnownRoomIDsLock.withLock { webRoomListSectionsSkippingUnderlyingReceivedKnownRoomIDs } }
+        set { webRoomListSectionsSkippingReceivedKnownRoomIDsLock.withLock { webRoomListSectionsSkippingUnderlyingReceivedKnownRoomIDs = newValue } }
+    }
+    private let webRoomListSectionsSkippingReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var webRoomListSectionsSkippingUnderlyingReceivedInvocations: [Set<String>] = []
+    var webRoomListSectionsSkippingReceivedInvocations: [Set<String>] {
+        get { webRoomListSectionsSkippingReceivedInvocationsLock.withLock { webRoomListSectionsSkippingUnderlyingReceivedInvocations } }
+        set { webRoomListSectionsSkippingReceivedInvocationsLock.withLock { webRoomListSectionsSkippingUnderlyingReceivedInvocations = newValue } }
     }
 
-    private let webRoomListSectionsReturnValueLock = NSLock()
-    private nonisolated(unsafe) var webRoomListSectionsUnderlyingReturnValue: Result<WebRoomListSections, ClientProxyError>!
-    var webRoomListSectionsReturnValue: Result<WebRoomListSections, ClientProxyError>! {
-        get { webRoomListSectionsReturnValueLock.withLock { webRoomListSectionsUnderlyingReturnValue } }
-        set { webRoomListSectionsReturnValueLock.withLock { webRoomListSectionsUnderlyingReturnValue = newValue } }
+    private let webRoomListSectionsSkippingReturnValueLock = NSLock()
+    private nonisolated(unsafe) var webRoomListSectionsSkippingUnderlyingReturnValue: Result<WebRoomListSections, ClientProxyError>!
+    var webRoomListSectionsSkippingReturnValue: Result<WebRoomListSections, ClientProxyError>! {
+        get { webRoomListSectionsSkippingReturnValueLock.withLock { webRoomListSectionsSkippingUnderlyingReturnValue } }
+        set { webRoomListSectionsSkippingReturnValueLock.withLock { webRoomListSectionsSkippingUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var webRoomListSectionsClosure: (() async -> Result<WebRoomListSections, ClientProxyError>)?
+    nonisolated(unsafe) var webRoomListSectionsSkippingClosure: ((Set<String>) async -> Result<WebRoomListSections, ClientProxyError>)?
 
-    @concurrent func webRoomListSections() async -> Result<WebRoomListSections, ClientProxyError> {
-        webRoomListSectionsCallsCountLock.withLock { webRoomListSectionsUnderlyingCallsCount += 1 }
-        if let webRoomListSectionsClosure = webRoomListSectionsClosure {
-            return await webRoomListSectionsClosure()
+    @concurrent func webRoomListSections(skipping knownRoomIDs: Set<String>) async -> Result<WebRoomListSections, ClientProxyError> {
+        webRoomListSectionsSkippingCallsCountLock.withLock { webRoomListSectionsSkippingUnderlyingCallsCount += 1 }
+        webRoomListSectionsSkippingReceivedKnownRoomIDs = knownRoomIDs
+        webRoomListSectionsSkippingReceivedInvocationsLock.withLock { webRoomListSectionsSkippingUnderlyingReceivedInvocations.append(knownRoomIDs) }
+        if let webRoomListSectionsSkippingClosure = webRoomListSectionsSkippingClosure {
+            return await webRoomListSectionsSkippingClosure(knownRoomIDs)
         } else {
-            return webRoomListSectionsReturnValue
+            return webRoomListSectionsSkippingReturnValue
         }
     }
     //MARK: - ignoreUser
