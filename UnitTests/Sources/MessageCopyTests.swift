@@ -32,14 +32,14 @@ struct MessageCopyTests {
         let copy = MessageCopy(body: "", html: "<ol>\n<li><p>Relancer Marc</p>\n</li>\n<li><p>Envoyer le devis</p>\n<p>avant jeudi</p>\n</li>\n</ol>")
         #expect(copy.text == "1. Relancer Marc\n\n2. Envoyer le devis\n\navant jeudi")
     }
-
+    
     @Test("An absurd list start is kept within bounds instead of overflowing")
     func hugeListStart() {
         let copy = MessageCopy(body: "", html: "<ol start=\"9223372036854775807\"><li>a</li><li>b</li></ol>")
         #expect(copy.text == "1000000000. a\n1000000001. b")
         #expect(copy.html == "<ol start=\"1000000000\"><li>a</li><li>b</li></ol>")
     }
-
+    
     @Test("A block keeps its lines and its indentation")
     func blockLines() {
         let copy = MessageCopy(body: "", html: "<p>Brouillon :</p><pre><code>Bonjour Marc,\n\n  Merci.\n</code></pre>")

@@ -270,8 +270,9 @@ protocol ClientProxyProtocol: AnyObject {
     
     func fetchMediaPreviewConfiguration() async -> Result<MediaPreviewConfig?, ClientProxyError>
     
-    /// Leveragers: the room list sections created in Element Web, with the rooms in each of them.
-    func webRoomListSections() async -> Result<WebRoomListSections, ClientProxyError>
+    /// Leveragers: the room list sections created in Element Web, with the tags of the joined rooms
+    /// other than `knownRoomIDs`, whose tags were already read.
+    func webRoomListSections(skipping knownRoomIDs: Set<String>) async -> Result<WebRoomListSections, ClientProxyError>
     
     // MARK: - Ignored users
     
