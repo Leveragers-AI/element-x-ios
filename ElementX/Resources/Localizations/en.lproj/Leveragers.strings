@@ -36,3 +36,6 @@
 
 /* Document preview: note under a table cut short (JSON, CSV). */
 "screen_document_rows_not_shown" = "Rows not shown: %1$d. Save the file to see them all.";
+
+/* Banner at the top of the screen when the sync gets no response, often on a Wi-Fi that no longer reaches the internet. */
+"common_server_unreachable" = "Server unreachable, try turning off Wi-Fi";
