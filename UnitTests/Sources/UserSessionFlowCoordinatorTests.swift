@@ -204,7 +204,7 @@ struct UserSessionFlowCoordinatorTests {
         
         // Then a server unreachable indicator should be shown.
         #expect(userIndicatorController.submitIndicatorDelayCallsCount == 1)
-        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.commonServerUnreachable)
+        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == LeveragersL10n.serverUnreachable)
         #expect(retractReachabilityIndicatorCallsCount == 1)
         
         // When the network also becomes unreachable.

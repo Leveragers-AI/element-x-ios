@@ -308,8 +308,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                                  title: L10n.commonOffline,
                                                                                  persistent: true))
                 case (.reachable, .unreachable):
+                    // Leveragers: suggests turning off a Wi-Fi that no longer reaches the internet.
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
-                                                                                 title: L10n.commonServerUnreachable,
+                                                                                 title: LeveragersL10n.serverUnreachable,
                                                                                  persistent: true))
                 // Don't alarm the user while we've intentionally suspended the client.
                 case (.reachable, .reachable), (.reachable, .suspended):
