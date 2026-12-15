@@ -73,6 +73,21 @@ final class SyncStallDetectorTests {
         #expect(await clock.waitForScheduledSleep() == .seconds(15))
     }
     
+    @Test("A response that comes as the deadline passes doesn't leave the sync stalled")
+    func responseAtDeadline() async throws {
+        detector.syncStarted()
+        await clock.waitForScheduledSleep()
+        
+        // The deadline passes, then a response arrives before the timer gets to run.
+        clock.advance(by: .seconds(15))
+        detector.syncResponded()
+        #expect(await clock.waitForScheduledSleep() == .seconds(45))
+        
+        // Give the cancelled timer the time to run.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!detector.isStalled)
+    }
+    
     // MARK: - Helpers
     
     private func stall() async throws {

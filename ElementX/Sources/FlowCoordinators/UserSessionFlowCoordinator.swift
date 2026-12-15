@@ -308,9 +308,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                                  title: L10n.commonOffline,
                                                                                  persistent: true))
                 case (.reachable, .unreachable):
-                    // Leveragers: suggests turning off a Wi-Fi that no longer reaches the internet.
+                    // Leveragers: on Wi-Fi, suggests turning it off, as a Wi-Fi that no longer reaches the internet
+                    // leaves the sync without responses. On cellular, or when the homeserver itself is down, Element's text.
+                    let title = flowParameters.appMediator.networkMonitor.isUsingWiFi ? LeveragersL10n.serverUnreachable : L10n.commonServerUnreachable
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
-                                                                                 title: LeveragersL10n.serverUnreachable,
+                                                                                 title: title,
                                                                                  persistent: true))
                 // Don't alarm the user while we've intentionally suspended the client.
                 case (.reachable, .reachable), (.reachable, .suspended):

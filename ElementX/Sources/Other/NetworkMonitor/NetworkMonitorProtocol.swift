@@ -28,6 +28,8 @@ nonisolated enum HomeserverReachability {
 
 protocol NetworkMonitorProtocol {
     var reachabilityPublisher: CurrentValuePublisher<NetworkMonitorReachability, Never> { get }
+    /// Leveragers: whether the current network path goes through Wi-Fi.
+    var isUsingWiFi: Bool { get }
 }
 
 // sourcery: AutoMockable

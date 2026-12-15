@@ -51,7 +51,8 @@ final class SyncStallDetector {
     private func waitForResponse(within delay: Duration) {
         deadlineTask?.cancel()
         deadlineTask = Task { [weak self, clock] in
-            guard await (try? clock.sleep(for: delay)) != nil, let self, isRunning else { return }
+            // A response can cancel the timer after its sleep has ended but before it runs.
+            guard await (try? clock.sleep(for: delay)) != nil, !Task.isCancelled, let self, isRunning else { return }
             MXLog.warning("No sync response for \(delay), the homeserver looks unreachable.")
             setStalled(true)
         }
