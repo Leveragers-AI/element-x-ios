@@ -12,11 +12,13 @@ import Foundation
 extension NetworkMonitorMock {
     struct Configuration {
         var reachabilityPublisher = CurrentValuePublisher<NetworkMonitorReachability, Never>(.init(.reachable))
+        var isUsingWiFi = false
     }
     
     convenience init(_ configuration: Configuration) {
         self.init()
         
         reachabilityPublisher = configuration.reachabilityPublisher
+        isUsingWiFi = configuration.isUsingWiFi
     }
 }

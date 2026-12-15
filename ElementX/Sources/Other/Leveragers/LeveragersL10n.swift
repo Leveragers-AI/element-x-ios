@@ -80,6 +80,11 @@ nonisolated enum LeveragersL10n {
         L10n.tr("Leveragers", "screen_document_rows_not_shown", count)
     }
     
+    /// Server unreachable, try turning off Wi-Fi
+    static var serverUnreachable: String {
+        tr("common_server_unreachable")
+    }
+    
     private static func tr(_ key: String) -> String {
         L10n.tr("Leveragers", key)
     }

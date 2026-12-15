@@ -1162,6 +1162,9 @@ class ClientProxy: ClientProxyProtocol {
     /// The state the sync service and client *should* be in, updated by ``resumeServices()`` and ``pauseServices()``.
     private var desiredServiceState: ServiceState = .suspended
     
+    // Leveragers: a sync that stops getting responses makes the homeserver unreachable.
+    private lazy var syncStallDetector = SyncStallDetector { [weak self] _ in self?.updateHomeserverReachability() }
+    
     /// Serialises service state transitions so that pause and resume never interleave. Each request chains onto
     /// the previous one and the reconcile always drives the SDK to the *latest* desired state, so a late background
     /// pause can no longer strand the client suspended after a foreground resume.
@@ -1199,6 +1202,7 @@ class ClientProxy: ClientProxyProtocol {
             
             MXLog.info("Starting sync")
             await syncService.start()
+            syncStallDetector.syncStarted()
             
             updateHomeserverReachability()
             
@@ -1211,6 +1215,7 @@ class ClientProxy: ClientProxyProtocol {
             // emit, and the SDK only re-enables queues when client.resume() runs (gated behind the flag).
             sendQueueStatusSubject.send(sendQueueStatusSubject.value)
         case .suspended:
+            syncStallDetector.syncStopped()
             updateHomeserverReachability()
             
             stopSearchBackfill()
@@ -1309,7 +1314,7 @@ class ClientProxy: ClientProxyProtocol {
     private func updateHomeserverReachability() {
         let reachability: HomeserverReachability = if case .suspended = desiredServiceState {
             .suspended
-        } else if syncServiceState == .offline {
+        } else if syncServiceState == .offline || syncStallDetector.isStalled {
             .unreachable
         } else {
             .reachable
@@ -1365,6 +1370,7 @@ class ClientProxy: ClientProxyProtocol {
             case .running:
                 // Hide the sync spinner as soon as we get any update back
                 actionsSubject.send(.receivedSyncUpdate)
+                syncStallDetector.syncResponded()
                 
                 if ignoredUsersSubject.value == nil {
                     updateIgnoredUsers()

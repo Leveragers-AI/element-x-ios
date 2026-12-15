@@ -22,6 +22,7 @@ struct UserSessionFlowCoordinatorTests {
     private let homeserverReachabilitySubject: CurrentValueSubject<HomeserverReachability, Never> = .init(.reachable)
     private let loadingStateSubject: CurrentValueSubject<ClientProxyLoadingState, Never> = .init(.notLoading)
     private let elementCallService = ElementCallServiceMock(.init())
+    private let networkMonitor = NetworkMonitorMock(.init())
     private var tabCoordinator: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>? {
         rootCoordinator?.rootCoordinator as? NavigationTabCoordinator
     }
@@ -45,7 +46,6 @@ struct UserSessionFlowCoordinatorTests {
         clientProxy.homeserverReachabilityPublisher = homeserverReachabilitySubject.asCurrentValuePublisher()
         clientProxy.loadingStatePublisher = loadingStateSubject.asCurrentValuePublisher()
         
-        let networkMonitor = NetworkMonitorMock(.init())
         networkMonitor.reachabilityPublisher = networkReachabilitySubject.asCurrentValuePublisher()
         let appMediator = AppMediatorMock(.init())
         appMediator.networkMonitor = networkMonitor
@@ -240,6 +240,21 @@ struct UserSessionFlowCoordinatorTests {
         // Then no unreachable indicator should be shown as the pause is intentional.
         #expect(userIndicatorController.submitIndicatorDelayCallsCount == 3)
         #expect(retractReachabilityIndicatorCallsCount == 3)
+    }
+    
+    @Test("Leveragers: on Wi-Fi, the server unreachable indicator suggests turning it off")
+    func reachabilityIndicatorOnWiFi() async throws {
+        // Given a flow in its initial state, on Wi-Fi.
+        networkMonitor.isUsingWiFi = true
+        try await Task.sleep(for: .milliseconds(100))
+        
+        // When the homeserver becomes unreachable.
+        homeserverReachabilitySubject.send(.unreachable)
+        try await Task.sleep(for: .milliseconds(100))
+        
+        // Then the indicator suggests turning off Wi-Fi.
+        #expect(userIndicatorController.submitIndicatorDelayCallsCount == 1)
+        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == LeveragersL10n.serverUnreachable)
     }
     
     @Test("The syncing indicator follows the session's loading state while it's reachable")

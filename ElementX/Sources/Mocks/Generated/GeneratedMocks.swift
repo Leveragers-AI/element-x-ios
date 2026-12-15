@@ -9480,6 +9480,11 @@ nonisolated class NetworkMonitorMock: NetworkMonitorProtocol, @unchecked Sendabl
         set(value) { underlyingReachabilityPublisher = value }
     }
     nonisolated(unsafe) var underlyingReachabilityPublisher: CurrentValuePublisher<NetworkMonitorReachability, Never>!
+    var isUsingWiFi: Bool {
+        get { return underlyingIsUsingWiFi }
+        set(value) { underlyingIsUsingWiFi = value }
+    }
+    nonisolated(unsafe) var underlyingIsUsingWiFi: Bool!
 
 }
 nonisolated class NotificationItemProxyMock: NotificationItemProxyProtocol, @unchecked Sendable {

@@ -19,6 +19,9 @@ class NetworkMonitor: NetworkMonitorProtocol {
         reachabilitySubject.asCurrentValuePublisher()
     }
     
+    /// Leveragers: tells the server unreachable indicator whether to suggest turning off Wi-Fi.
+    private(set) var isUsingWiFi = false
+    
     init() {
         queue = DispatchQueue(label: "io.element.elementx.network_monitor", qos: .background)
         pathMonitor = NWPathMonitor()
@@ -26,6 +29,7 @@ class NetworkMonitor: NetworkMonitorProtocol {
         
         pathMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
+                self?.isUsingWiFi = path.usesInterfaceType(.wifi)
                 if path.status == .satisfied {
                     MXLog.info("Network reachability changed to reachable")
                     self?.reachabilitySubject.send(.reachable)
