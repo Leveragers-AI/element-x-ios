@@ -272,7 +272,7 @@ struct FormattedBodyText: View {
                     isCopied = false
                 }
             } label: {
-                CompoundIcon(isCopied ? \.check : \.copy, size: .xSmall, relativeTo: .compound.bodyXSSemibold)
+                CompoundIcon(isCopied ? \.check : \.copy, size: .small, relativeTo: .compound.bodyMD)
                     .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
                     // A larger target than the icon, without moving it.
                     .padding(8)
