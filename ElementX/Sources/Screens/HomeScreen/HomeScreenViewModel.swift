@@ -21,7 +21,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private var webRoomListSections: WebRoomListSections
     private var webRoomListSectionsLoadDate: Date?
     private var isLoadingWebRoomListSections = false
-    private var needsWebRoomListSectionsReload = false
+    /// A load asked for while another one was running: `true` for the new rooms only, `false` for every room.
+    private var pendingWebRoomListSectionsLoad: Bool?
     /// Whether the sections were read with the rooms known, so that the list can be grouped without the wrong sections.
     private var hasKnownWebRoomListSections: Bool
     private var hasStoppedWaitingForWebRoomListSections = false
@@ -571,37 +572,47 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .filter { !$0.isEmpty }
             .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
-                Task { await self?.loadWebRoomListSections(force: true) }
+                Task { await self?.loadWebRoomListSections(newRoomsOnly: true) }
             }
             .store(in: &cancellables)
     }
     
-    /// Loads the sections created in Element Web. Unless forced, at most once a minute as it asks the homeserver for every room's tags.
-    private func loadWebRoomListSections(force: Bool = false) async {
+    /// Loads the sections created in Element Web. For every room at most once a minute, as it asks the homeserver
+    /// for each room's tags, otherwise for the rooms whose tags haven't been read yet.
+    private func loadWebRoomListSections(newRoomsOnly: Bool = false) async {
+        if !newRoomsOnly, let webRoomListSectionsLoadDate, Date.now.timeIntervalSince(webRoomListSectionsLoadDate) < 60 {
+            return
+        }
         guard !isLoadingWebRoomListSections else {
-            needsWebRoomListSectionsReload = needsWebRoomListSectionsReload || force
+            // Loading every room covers the new ones too.
+            pendingWebRoomListSectionsLoad = (pendingWebRoomListSectionsLoad ?? true) && newRoomsOnly
             return
         }
-        if !force, let webRoomListSectionsLoadDate, Date.now.timeIntervalSince(webRoomListSectionsLoadDate) < 60 {
-            return
+        if !newRoomsOnly {
+            webRoomListSectionsLoadDate = .now
         }
-        webRoomListSectionsLoadDate = .now
         isLoadingWebRoomListSections = true
         defer {
             isLoadingWebRoomListSections = false
-            if needsWebRoomListSectionsReload {
-                needsWebRoomListSectionsReload = false
-                Task { await loadWebRoomListSections(force: true) }
+            if let pendingWebRoomListSectionsLoad {
+                self.pendingWebRoomListSectionsLoad = nil
+                Task { await loadWebRoomListSections(newRoomsOnly: pendingWebRoomListSectionsLoad) }
             }
         }
         
         // Before the first sync, neither the rooms nor Element Web's settings are known yet.
         let hasRooms = !(roomSummaryProvider?.roomListPublisher.value.isEmpty ?? true)
         
-        guard case var .success(sections) = await userSession.clientProxy.webRoomListSections() else {
+        let knownRoomIDs = newRoomsOnly ? Set(webRoomListSections.roomTags.keys) : []
+        guard case var .success(sections) = await userSession.clientProxy.webRoomListSections(skipping: knownRoomIDs) else {
             // Try again the next time the screen appears.
             webRoomListSectionsLoadDate = nil
             return
+        }
+        
+        if newRoomsOnly {
+            // The rooms read before keep their tags.
+            sections.roomTags.merge(webRoomListSections.roomTags) { new, _ in new }
         }
         
         if !sections.unreadableRoomIDs.isEmpty {

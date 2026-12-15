@@ -27,7 +27,7 @@ nonisolated struct WebRoomListSections: Codable, Equatable, Sendable {
     let orderedTags: [String]
     /// The names of the custom sections, by tag.
     let customSectionNames: [String: String]
-    /// The custom section tags of each room, by room ID.
+    /// The custom section tags of each room read, by room ID (an empty set for a room in no custom section).
     var roomTags: [String: Set<String>] = [:]
     /// The rooms whose tags couldn't be read this time, so their sections aren't known.
     var unreadableRoomIDs: Set<String> = []

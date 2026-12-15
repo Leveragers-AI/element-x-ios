@@ -512,6 +512,41 @@ final class HomeScreenViewModelTests {
         #expect(userSettings.app.hasSeenMultiAccountAnnouncement)
     }
     
+    @Test("A new room in the list only has its own tags read, the rooms read before keep theirs")
+    func webSectionsNewRoomsOnly() async throws {
+        let (roomListSubject, _) = setupViewModelWithManualProvider(state: .loaded(totalNumberOfRooms: 3))
+        clientProxy.webRoomListSectionsSkippingClosure = { knownRoomIDs in
+            let readRoomIDs = Set(roomListSubject.value.map(\.id)).subtracting(knownRoomIDs)
+            return .success(.mock(roomTags: Dictionary(uniqueKeysWithValues: readRoomIDs.map { ($0, [WebRoomListSections.mockTag]) })))
+        }
+        
+        var deferred = deferFulfillment(context.$viewState) { $0.roomSections.first { $0.tag == WebRoomListSections.mockTag }?.rooms.count == 2 }
+        roomListSubject.send(Array([RoomSummary].mockRooms.prefix(2)))
+        try await deferred.fulfill()
+        #expect(clientProxy.webRoomListSectionsSkippingReceivedKnownRoomIDs == [])
+        
+        deferred = deferFulfillment(context.$viewState) { $0.roomSections.first { $0.tag == WebRoomListSections.mockTag }?.rooms.count == 3 }
+        roomListSubject.send(Array([RoomSummary].mockRooms.prefix(3)))
+        try await deferred.fulfill()
+        #expect(clientProxy.webRoomListSectionsSkippingReceivedKnownRoomIDs == ["1", "2"])
+        #expect(clientProxy.webRoomListSectionsSkippingCallsCount == 2)
+    }
+    
+    @Test("Opening the screen reads the tags of every room again")
+    func webSectionsEveryRoomOnAppearance() async throws {
+        userSettings.account.webRoomListSectionsData = try JSONEncoder().encode(WebRoomListSections.mock(roomTags: ["1": []]))
+        setupViewModel()
+        let (knownRoomIDs, knownRoomIDsContinuation) = AsyncStream<Set<String>>.makeStream()
+        clientProxy.webRoomListSectionsSkippingClosure = { knownRoomIDs in
+            knownRoomIDsContinuation.yield(knownRoomIDs)
+            return .success(.mock(roomTags: [:]))
+        }
+        
+        let deferred = deferFulfillment(knownRoomIDs) { $0.isEmpty }
+        context.send(viewAction: .screenAppeared)
+        try await deferred.fulfill()
+    }
+    
     // MARK: - Helpers
     
     enum InviteType { case rooms, spaces }
@@ -534,7 +569,7 @@ final class HomeScreenViewModelTests {
         
         let deferred = deferFulfillment(context.$viewState) { $0.roomListMode == .rooms }
         try await deferred.fulfill()
-        #expect(clientProxy.webRoomListSectionsCalled)
+        #expect(clientProxy.webRoomListSectionsSkippingCalled)
         let storedData = try #require(userSettings.account.webRoomListSectionsData)
         #expect(try JSONDecoder().decode(WebRoomListSections.self, from: storedData) == .empty)
     }
@@ -718,5 +753,13 @@ extension HomeScreenViewModelAction: @MainActor @retroactive Equatable {
         default:
             false
         }
+    }
+}
+
+private extension WebRoomListSections {
+    static let mockTag = "element.io.section.agents"
+    
+    static func mock(roomTags: [String: Set<String>]) -> WebRoomListSections {
+        WebRoomListSections(orderedTags: [directMessagesTag, mockTag, chatsTag], customSectionNames: [mockTag: "Agents"], roomTags: roomTags)
     }
 }

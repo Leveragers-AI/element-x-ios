@@ -85,7 +85,7 @@ extension ClientProxyMock {
         notificationSettings = configuration.notificationSettings
         roomsToAwait = []
         
-        webRoomListSectionsReturnValue = .success(.empty)
+        webRoomListSectionsSkippingReturnValue = .success(.empty)
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"

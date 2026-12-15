@@ -793,7 +793,7 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func webRoomListSections() async -> Result<WebRoomListSections, ClientProxyError> {
+    func webRoomListSections(skipping knownRoomIDs: Set<String>) async -> Result<WebRoomListSections, ClientProxyError> {
         do {
             guard let settingsJSON = try await client.accountData(eventType: WebRoomListSections.settingsEventType) else {
                 return .success(.empty)
@@ -806,7 +806,7 @@ class ClientProxy: ClientProxyProtocol {
             
             // The SDK drops the tags that aren't `m.*` or `u.*`, so ask the homeserver for each room's tags.
             let session = try client.session()
-            let roomIDs = client.rooms().filter { $0.membership() == .joined }.map { $0.id() }
+            let roomIDs = client.rooms().filter { $0.membership() == .joined && !knownRoomIDs.contains($0.id()) }.map { $0.id() }
             var fetched = await Self.fetchCustomSectionTags(roomIDs: roomIDs, session: session)
             
             // These requests don't go through the SDK, which renews the access token when the homeserver
@@ -865,9 +865,8 @@ class ClientProxy: ClientProxyProtocol {
             for await (roomID, response) in group {
                 switch response {
                 case .tags(let tags):
-                    if !tags.isEmpty {
-                        fetched.roomTags[roomID] = tags
-                    }
+                    // Kept even when empty, so that the room is known to have been read.
+                    fetched.roomTags[roomID] = tags
                 case .unauthorized:
                     fetched.unauthorizedRoomIDs.insert(roomID)
                 case .failed:
