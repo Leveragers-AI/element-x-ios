@@ -272,18 +272,15 @@ struct FormattedBodyText: View {
                     isCopied = false
                 }
             } label: {
-                HStack(spacing: 4) {
-                    CompoundIcon(isCopied ? \.check : \.copy, size: .xSmall, relativeTo: .compound.bodyXSSemibold)
-                    Text(isCopied ? LeveragersL10n.codeBlockCopied : L10n.actionCopy)
-                }
-                .font(.compound.bodyXSSemibold)
-                .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
-                // A larger target than the label, without moving it.
-                .padding(8)
-                .contentShape(Rectangle())
-                .padding(-8)
+                CompoundIcon(isCopied ? \.check : \.copy, size: .xSmall, relativeTo: .compound.bodyXSSemibold)
+                    .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
+                    // A larger target than the icon, without moving it.
+                    .padding(8)
+                    .contentShape(Rectangle())
+                    .padding(-8)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isCopied ? LeveragersL10n.codeBlockCopied : L10n.actionCopy)
             .disabled(mode == .layout)
         }
         
