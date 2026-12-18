@@ -16,7 +16,7 @@ struct CopyableInlineCodeTests {
     @Test("Only inline code outside of links and code blocks can be copied with a tap")
     func taggedRanges() throws {
         let html = "<p>Mot de passe : <code>Zq7!mP2#vL9x</code>, page <a href=\"https://example.com\"><code>lien</code></a></p><pre><code>bloc</code></pre>"
-        let attributedString = try #require(AttributedStringBuilder(mentionBuilder: MentionBuilder()).fromHTML(html))
+        let attributedString = try #require(AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock).fromHTML(html))
         let text = try NSMutableAttributedString(attributedString: NSAttributedString(attributedString, including: \.elementX))
         
         text.tagCopyableInlineCode()
