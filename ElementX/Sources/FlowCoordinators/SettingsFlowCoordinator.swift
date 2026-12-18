@@ -15,7 +15,7 @@ enum SettingsFlowCoordinatorAction {
     
     case dismiss
     case clearCache
-    case runLogoutFlow
+    case runLogoutFlow(hasOtherVerifiedDevice: Bool)
     /// Logout without a confirmation. The account was deactivated.
     case accountDeactivated
     /// Logout without a confirmation. The user forgot their PIN.
@@ -96,8 +96,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     
                 case .userDetails:
                     presentUserDetailsEditScreen()
-                case let .userStatusEmojiPicker(continuation):
-                    presentEmojiPicker(emojiPickerContinuation: continuation)
+                case let .userStatusExpressionPicker(continuation):
+                    presentExpressionPicker(expressionPickerContinuation: continuation)
                     
                 case .addAccount:
                     actionsSubject.send(.addAccount)
@@ -122,8 +122,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                                                           userIndicatorController: flowParameters.userIndicatorController))
                     bugReportFlowCoordinator?.start()
                     
-                case .logout:
-                    actionsSubject.send(.runLogoutFlow)
+                case .logout(let hasOtherVerifiedDevice):
+                    actionsSubject.send(.runLogoutFlow(hasOtherVerifiedDevice: hasOtherVerifiedDevice))
                 case .deactivateAccount:
                     presentDeactivateAccount()
                     
@@ -180,11 +180,11 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         coordinator.start()
     }
     
-    private func presentEmojiPicker(emojiPickerContinuation: EmojiPickerScreenContinuation) {
-        let coordinator = EmojiPickerScreenCoordinator(parameters: .init(mode: .userStatus,
-                                                                         selectedEmojis: [],
-                                                                         emojiProvider: flowParameters.emojiProvider,
-                                                                         continuation: emojiPickerContinuation))
+    private func presentExpressionPicker(expressionPickerContinuation: ExpressionPickerScreenContinuation) {
+        let coordinator = ExpressionPickerScreenCoordinator(parameters: .init(mode: .userStatus,
+                                                                              selectedEmojis: [],
+                                                                              emojiProvider: flowParameters.emojiProvider,
+                                                                              continuation: expressionPickerContinuation))
         coordinator.actions
             .sink { [weak self] action in
                 switch action {

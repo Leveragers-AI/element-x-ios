@@ -139,6 +139,10 @@ class TimelineController: TimelineControllerProtocol {
         _ = await activeTimeline.sendReadReceipt(for: eventID, type: receiptType)
     }
     
+    var fullyReadEventID: String? {
+        activeTimeline.fullyReadEventID
+    }
+    
     func processItemAppearance(_ itemID: TimelineItemIdentifier) async {
         guard let timelineItem = timelineItems.firstUsingStableID(itemID) else {
             return
@@ -266,14 +270,14 @@ class TimelineController: TimelineControllerProtocol {
             switch timelineItemProxy {
             case .event(let item):
                 if item.id == itemID {
-                    return item.debugInfo
+                    return item.debugInfo(roomID: roomID)
                 }
             default:
                 continue
             }
         }
         
-        return .init(model: "Unknown item", originalJSON: nil, latestEditJSON: nil)
+        return .init(roomID: roomID, eventID: itemID.eventID, model: "Unknown item", originalJSON: nil, latestEditJSON: nil)
     }
     
     func sendHandle(for itemID: TimelineItemIdentifier) -> SendHandleProxy? {
@@ -359,72 +363,16 @@ class TimelineController: TimelineControllerProtocol {
         }
     }
     
-    func sendAudio(url: URL,
-                   audioInfo: MatrixRustSDK.AudioInfo,
+    func sendMedia(_ mediaInfos: [MediaInfo],
                    caption: String?,
-                   requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineControllerError> {
-        switch await activeTimeline.sendAudio(url: url,
-                                              audioInfo: audioInfo,
-                                              caption: caption,
-                                              requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
-        case .success:
+                   galleryEnabled: Bool) async -> Result<Int, TimelineProxyError> {
+        let result = await activeTimeline.sendMedia(mediaInfos, caption: caption, galleryEnabled: galleryEnabled)
+        
+        if case .success = result {
             callbacks.send(.messageSentOrEdited)
-            return .success(())
-        case .failure(let error):
-            return .failure(error)
         }
-    }
-    
-    func sendFile(url: URL,
-                  fileInfo: MatrixRustSDK.FileInfo,
-                  caption: String?,
-                  requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineControllerError> {
-        switch await activeTimeline.sendFile(url: url,
-                                             fileInfo: fileInfo,
-                                             caption: caption,
-                                             requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
-        case .success:
-            callbacks.send(.messageSentOrEdited)
-            return .success(())
-        case .failure(let error):
-            return .failure(error)
-        }
-    }
-    
-    func sendImage(url: URL,
-                   thumbnailURL: URL,
-                   imageInfo: MatrixRustSDK.ImageInfo,
-                   caption: String?,
-                   requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineControllerError> {
-        switch await activeTimeline.sendImage(url: url,
-                                              thumbnailURL: thumbnailURL,
-                                              imageInfo: imageInfo,
-                                              caption: caption,
-                                              requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
-        case .success:
-            callbacks.send(.messageSentOrEdited)
-            return .success(())
-        case .failure(let error):
-            return .failure(error)
-        }
-    }
-    
-    func sendVideo(url: URL,
-                   thumbnailURL: URL,
-                   videoInfo: MatrixRustSDK.VideoInfo,
-                   caption: String?,
-                   requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineControllerError> {
-        switch await activeTimeline.sendVideo(url: url,
-                                              thumbnailURL: thumbnailURL,
-                                              videoInfo: videoInfo,
-                                              caption: caption,
-                                              requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
-        case .success:
-            callbacks.send(.messageSentOrEdited)
-            return .success(())
-        case .failure(let error):
-            return .failure(error)
-        }
+        
+        return result
     }
     
     func sendLocation(body: String,
@@ -459,15 +407,17 @@ class TimelineController: TimelineControllerProtocol {
         }
     }
     
-    func sendGallery(itemInfos: [GalleryItemInfo],
-                     caption: String?,
-                     inReplyToEventID: String?) async -> Result<Void, TimelineControllerError> {
-        await activeTimeline.sendGallery(itemInfos: itemInfos,
-                                         caption: caption,
-                                         inReplyToEventID: inReplyToEventID).mapError(TimelineControllerError.timelineProxyError)
-    }
-    
     // MARK: - Polls
+    
+    func sendSticker(_ image: ImagePack.Image) async -> Result<Void, TimelineControllerError> {
+        switch await activeTimeline.sendSticker(image).mapError(TimelineControllerError.timelineProxyError) {
+        case .success:
+            callbacks.send(.messageSentOrEdited)
+            return .success(())
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
     
     func createPoll(question: String, answers: [String], maxSelections: Int, pollKind: Poll.Kind) async -> Result<Void, TimelineControllerError> {
         switch await activeTimeline.createPoll(question: question, answers: answers, maxSelections: maxSelections, pollKind: pollKind).mapError(TimelineControllerError.timelineProxyError) {
@@ -495,6 +445,7 @@ class TimelineController: TimelineControllerProtocol {
     
     /// The cancellable used to update the timeline items.
     private var updateTimelineItemsCancellable: AnyCancellable?
+    private var fullyReadEventIDCancellable: AnyCancellable?
     /// The controller is switching the `activeTimelineItemProvider`.
     private var isSwitchingTimelines = false
     
@@ -502,6 +453,13 @@ class TimelineController: TimelineControllerProtocol {
     /// - Parameter clearExistingItems: Whether or not to clear any existing items before loading the timeline's contents.
     private func configureActiveTimelineItemProvider() {
         updateTimelineItemsCancellable = nil
+        
+        fullyReadEventIDCancellable = activeTimeline.fullyReadEventIDPublisher
+            .prepend(activeTimeline.fullyReadEventID)
+            .removeDuplicates()
+            .sink { [weak self] eventID in
+                self?.callbacks.send(.fullyReadEventID(eventID))
+            }
         
         isSwitchingTimelines = true
         
@@ -677,13 +635,22 @@ class TimelineController: TimelineControllerProtocol {
         
         let groupName = INSpeakableString(spokenPhrase: displayName)
         
+        // The sender tells a share made from this suggestion which account the room was used with.
+        let sender = INPerson(personHandle: INPersonHandle(value: roomProxy.ownUserID, type: .unknown),
+                              nameComponents: nil,
+                              displayName: nil,
+                              image: nil,
+                              contactIdentifier: nil,
+                              customIdentifier: nil,
+                              isMe: true)
+        
         let sendMessageIntent = INSendMessageIntent(recipients: nil,
                                                     outgoingMessageType: .outgoingMessageText,
                                                     content: nil,
                                                     speakableGroupName: groupName,
                                                     conversationIdentifier: roomProxy.id,
                                                     serviceName: nil,
-                                                    sender: nil,
+                                                    sender: sender,
                                                     attachments: nil)
         
         let avatarURL: URL? = switch roomProxy.details.avatar {

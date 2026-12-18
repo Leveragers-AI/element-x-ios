@@ -33,7 +33,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
     }
     
     @Test
@@ -45,7 +46,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         let deferred = deferFulfillment(context.observe(\.viewState.bindings.leaveRoomAlertItem)) { $0 != nil }
         
         context.send(viewAction: .processTapLeave)
@@ -64,7 +66,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         let deferred = deferFulfillment(context.observe(\.viewState.bindings.leaveRoomAlertItem)) { $0 != nil }
         
         context.send(viewAction: .processTapLeave)
@@ -84,7 +87,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         context.send(viewAction: .processTapLeave)
         #expect(context.leaveRoomAlertItem?.state == .empty)
@@ -141,7 +145,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferred = deferFulfillment(viewModel.context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }
         
@@ -161,7 +166,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferredRecipient = deferFulfillment(viewModel.context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }
         
@@ -188,7 +194,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferredRecipient = deferFulfillment(viewModel.context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }
         
@@ -216,7 +223,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferredRecipient = deferFulfillment(viewModel.context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }
         
@@ -243,7 +251,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferredRecipient = deferFulfillment(viewModel.context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }
         
@@ -273,7 +282,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -289,7 +299,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -336,7 +347,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -370,7 +382,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -404,7 +417,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -423,7 +437,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -442,7 +457,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: NotificationSettingsProxyMock(with: NotificationSettingsProxyMockConfiguration()),
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         _ = await context.observe(\.viewState).debounce(for: .milliseconds(100)).first()
         
@@ -459,7 +475,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         var deferred = deferFulfillment(context.observe(\.viewState.notificationSettingsState)) { $0.isError }
         
@@ -666,7 +683,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferred = deferFulfillment(context.observe(\.viewState)) { state in
             state.knockRequestsCount == 2 && state.canSeeKnockingRequests
@@ -686,7 +704,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferred = deferFulfillment(context.observe(\.viewState)) { state in
             state.knockRequestsCount == 0 && state.canSeeKnockingRequests
@@ -708,7 +727,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferred = deferFulfillment(context.observe(\.viewState)) { state in
             state.knockRequestsCount == 2 &&
@@ -730,7 +750,8 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferred = deferFulfillment(context.observe(\.viewState)) { state in
             state.knockRequestsCount == 2 &&
@@ -756,12 +777,39 @@ struct RoomDetailsScreenViewModelTests {
                                                analyticsService: AnalyticsServiceMock(.init()),
                                                userIndicatorController: UserIndicatorControllerMock(),
                                                notificationSettingsProxy: notificationSettingsProxyMock,
-                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
         
         let deferredShared = deferFulfillment(context.observe(\.viewState),
                                               message: "The pill should be shown for rooms with shared history visibility") { state in
             state.details.historySharingState == .shared
         }
         try await deferredShared.fulfill()
+    }
+    
+    // MARK: - Image Packs
+    
+    @Test("The emoji and stickers row is only shown when the room has image packs")
+    mutating func imagePacks() async throws {
+        #expect(!context.viewState.hasImagePacks)
+        
+        let imagePackProvider = ImagePackProviderMock()
+        imagePackProvider.roomImagePacksReturnValue = .success([ImagePack(id: "pack", displayName: "Pack", isEmoticonPack: true, isStickerPack: false, images: [])])
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.imagePackProviderRoomIDReturnValue = imagePackProvider
+        viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
+                                               userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                               analyticsService: AnalyticsServiceMock(.init()),
+                                               userIndicatorController: UserIndicatorControllerMock(),
+                                               notificationSettingsProxy: notificationSettingsProxyMock,
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
+        
+        let deferred = deferFulfillment(context.observe(\.viewState.hasImagePacks)) { $0 }
+        try await deferred.fulfill()
+        
+        let deferredAction = deferFulfillment(viewModel.actions) { $0 == .requestImagePacksPresentation }
+        context.send(viewAction: .processTapImagePacks)
+        try await deferredAction.fulfill()
     }
 }

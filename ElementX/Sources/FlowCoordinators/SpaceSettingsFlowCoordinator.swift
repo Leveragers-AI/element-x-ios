@@ -213,7 +213,8 @@ final class SpaceSettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                                          analyticsService: flowParameters.analytics,
                                                                          userIndicatorController: flowParameters.userIndicatorController,
                                                                          notificationSettings: flowParameters.userSession.clientProxy.notificationSettings,
-                                                                         attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder())))
+                                                                         attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                                          permalinkBuilder: PermalinkBuilder(userSettings: flowParameters.userSession.userSettings))))
         
         var leftRoom = false
         coordinator.actions.sink { [weak self] action in
@@ -233,7 +234,7 @@ final class SpaceSettingsFlowCoordinator: FlowCoordinatorProtocol {
             case .transferOwnership:
                 stateMachine.tryEvent(.presentTransferOwnership)
             case .presentRecipientDetails, .presentNotificationSettingsScreen, .presentReportRoomScreen,
-                 .presentInviteUsersScreen, .presentInviteToNewRoom, .presentPollsHistory,
+                 .presentInviteUsersScreen, .presentInviteToNewRoom, .presentPollsHistory, .presentImagePacks,
                  .presentPinnedEventsTimeline, .presentMediaEventsTimeline, .presentKnockingRequestsListScreen:
                 fatalError("Not handled in the space context")
             }

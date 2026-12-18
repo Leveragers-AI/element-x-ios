@@ -159,7 +159,6 @@ nonisolated extension AttributeScopes {
     }
 }
 
-// periphery: ignore - required to make NSAttributedString to AttributedString conversion even if not used directly
 nonisolated extension AttributeDynamicLookup {
     subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.ElementXAttributes, T>) -> T {
         self[T.self]

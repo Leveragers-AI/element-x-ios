@@ -33,7 +33,6 @@ class ClientProxy: ClientProxyProtocol {
     // periphery: ignore - only for retain
     private var syncServiceStateUpdateTaskHandle: TaskHandle?
     
-    // periphery:ignore - required for instance retention in the rust codebase
     private var userProfileListenerTaskHandle: TaskHandle?
     
     // periphery:ignore - required for instance retention in the rust codebase
@@ -62,6 +61,7 @@ class ClientProxy: ClientProxyProtocol {
     // can apply their own filtering and pagination
     private(set) var roomSummaryProvider: RoomSummaryProviderProtocol
     private(set) var alternateRoomSummaryProvider: RoomSummaryProviderProtocol
+    private(set) var globalSearchSummaryProvider: RoomSummaryProviderProtocol
     
     private(set) var staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol
     
@@ -71,7 +71,11 @@ class ClientProxy: ClientProxyProtocol {
     
     private(set) var sessionVerificationController: SessionVerificationControllerProxyProtocol?
     
-    let spaceService: SpaceServiceProxyProtocol
+    private let spaceServiceProxy: SpaceServiceProxy
+    var spaceService: SpaceServiceProxyProtocol {
+        spaceServiceProxy
+    }
+    
     let searchService: SearchServiceProxyProtocol
     
     let capabilities: HomeserverCapabilitiesProxyProtocol
@@ -174,13 +178,15 @@ class ClientProxy: ClientProxyProtocol {
         // Leveragers: with the copy of new recovery keys (RecoveryKeyEscrow.swift).
         secureBackupController = SecureBackupController(encryption: client.encryption(), recoveryKeyEscrow: RecoveryKeyEscrow(client: client))
         
-        spaceService = await SpaceServiceProxy(spaceService: client.spaceService())
+        spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
         let searchUserID = try client.userId()
         searchService = SearchServiceProxy(searchService: client.searchService(),
                                            timelineItemFactory: RoomTimelineItemFactory(userID: searchUserID,
                                                                                         attributedStringBuilder: AttributedStringBuilder(cacheKey: "search",
-                                                                                                                                         mentionBuilder: PlainMentionBuilder(), rendersEmoticonsAsImages: false),
+                                                                                                                                         mentionBuilder: PlainMentionBuilder(),
+                                                                                                                                         permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
+                                                                                                                                         rendersEmoticonsAsImages: false),
                                                                                         stateEventStringBuilder: RoomStateEventStringBuilder(userID: searchUserID)))
         
         capabilities = HomeserverCapabilitiesProxy(underlyingCapabilities: client.homeserverCapabilities())
@@ -193,6 +199,7 @@ class ClientProxy: ClientProxyProtocol {
         roomListService = configuredAppService.roomListService
         roomSummaryProvider = configuredAppService.roomSummaryProvider
         alternateRoomSummaryProvider = configuredAppService.alternateRoomSummaryProvider
+        globalSearchSummaryProvider = configuredAppService.globalSearchSummaryProvider
         staticRoomSummaryProvider = configuredAppService.staticRoomSummaryProvider
         eventStringBuilder = configuredAppService.eventStringBuilder
         
@@ -594,8 +601,22 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func hasJoinedRoom(_ roomID: String) -> Bool {
+        do {
+            return try client.getRoom(roomId: roomID)?.membership() == .joined
+        } catch {
+            MXLog.error("Failed checking membership of room: \(roomID), with error: \(error)")
+            return false
+        }
+    }
+    
     func roomSummaryForIdentifier(_ identifier: String) -> RoomSummary? {
         staticRoomSummaryProvider.roomListPublisher.value.first { $0.id == identifier }
+    }
+    
+    func imagePackProvider(roomID: String) -> ImagePackProviderProtocol? {
+        guard let room = try? client.getRoom(roomId: roomID) else { return nil }
+        return ImagePackProvider(room: room, spaceService: spaceServiceProxy.spaceService)
     }
     
     func roomSummaryForAlias(_ alias: String) -> RoomSummary? {
@@ -793,6 +814,19 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func urlPreview(for url: URL) async -> Result<URLPreview, ClientProxyError> {
+        do {
+            guard let json = try await client.getUrlPreview(url: url.absoluteString, ts: nil) else {
+                return .failure(.urlPreviewUnavailable)
+            }
+            return try .success(JSONDecoder().decode(URLPreview.self, from: Data(json.utf8)))
+        } catch {
+            // The error isn't logged as it can contain the link, which may come from an encrypted room.
+            MXLog.info("Failed fetching URL preview")
+            return .failure(.sdkError(error))
+        }
+    }
+    
     func webRoomListSections(skipping knownRoomIDs: Set<String>) async -> Result<WebRoomListSections, ClientProxyError> {
         do {
             guard let settingsJSON = try await client.accountData(eventType: WebRoomListSections.settingsEventType) else {
@@ -913,15 +947,6 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func optimizeStores() async -> Result<Void, ClientProxyError> {
-        do {
-            return try await .success(client.optimizeStores())
-        } catch {
-            MXLog.error("Failed optimizing client stores with error: \(error)")
-            return .failure(.sdkError(error))
-        }
-    }
-    
     func markAllRoomsAsRead() async -> Result<Void, ClientProxyError> {
         do {
             return try await .success(client.markAllRoomsAsRead())
@@ -1031,6 +1056,7 @@ class ClientProxy: ClientProxyProtocol {
         for roomID in roomIdentifiers {
             guard case let .joined(roomProxy) = await roomForIdentifier(roomID),
                   roomProxy.infoPublisher.value.isDirect,
+                  // Wait for the members to load given its a fresh room proxy.
                   let members = await roomProxy.members() else {
                 continue
             }
@@ -1066,6 +1092,18 @@ class ClientProxy: ClientProxyProtocol {
             return .success(())
         } catch {
             MXLog.error("Failed to set hide invite avatars: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
+    // MARK: Retention
+    
+    func fetchRetentionConfiguration() async -> Result<Void, ClientProxyError> {
+        do {
+            _ = try await client.fetchRetentionConfiguration()
+            return .success(())
+        } catch {
+            MXLog.error("Failed fetching retention configuration with error: \(error)")
             return .failure(.sdkError(error))
         }
     }
@@ -1559,6 +1597,7 @@ private struct ClientProxyServices {
     let roomListService: RoomListService
     let roomSummaryProvider: RoomSummaryProviderProtocol
     let alternateRoomSummaryProvider: RoomSummaryProviderProtocol
+    let globalSearchSummaryProvider: RoomSummaryProviderProtocol
     let staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol
     let eventStringBuilder: RoomEventStringBuilder
     
@@ -1574,7 +1613,9 @@ private struct ClientProxyServices {
         let roomListService = syncService.roomListService()
         
         let roomMessageEventStringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(cacheKey: "roomList",
-                                                                                                                           mentionBuilder: PlainMentionBuilder(), rendersEmoticonsAsImages: false),
+                                                                                                                           mentionBuilder: PlainMentionBuilder(),
+                                                                                                                           permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
+                                                                                                                           rendersEmoticonsAsImages: false),
                                                                           style: .senderPrefixed)
         
         eventStringBuilder = try RoomEventStringBuilder(stateEventStringBuilder: RoomStateEventStringBuilder(userID: client.userId()),
@@ -1598,6 +1639,14 @@ private struct ClientProxyServices {
                                                            notificationSettings: notificationSettings,
                                                            userSettings: userSettings)
         
+        // Separate from the alternate provider: global search holds its filter all session and would override the pickers' filters.
+        globalSearchSummaryProvider = RoomSummaryProvider(roomListService: roomListService,
+                                                          eventStringBuilder: eventStringBuilder,
+                                                          name: "GlobalSearchAllRooms",
+                                                          includesOnlyJoinedRooms: true,
+                                                          notificationSettings: notificationSettings,
+                                                          userSettings: userSettings)
+        
         staticRoomSummaryProvider = RoomSummaryProvider(roomListService: roomListService,
                                                         eventStringBuilder: eventStringBuilder,
                                                         name: "StaticAllRooms",
@@ -1606,8 +1655,8 @@ private struct ClientProxyServices {
                                                         userSettings: userSettings)
         
         // Setting a provider's room list will create summaries for every room so
-        // wait until the app is fully running for the alternate and static providers.
-        Task { [roomSummaryProvider, alternateRoomSummaryProvider, staticRoomSummaryProvider] in
+        // wait until the app is fully running for the alternate, search and static providers.
+        Task { [roomSummaryProvider, alternateRoomSummaryProvider, globalSearchSummaryProvider, staticRoomSummaryProvider] in
             // Wait for actual content (or a loaded-but-empty account) as the loading state
             // doesn't take into account the app having build and published any summaries.
             for await rooms in roomSummaryProvider.roomListPublisher.values {
@@ -1622,6 +1671,7 @@ private struct ClientProxyServices {
             
             do {
                 try await alternateRoomSummaryProvider.setRoomList(roomListService.allRooms())
+                try await globalSearchSummaryProvider.setRoomList(roomListService.allRooms())
                 try await staticRoomSummaryProvider.setRoomList(roomListService.allRooms())
             } catch {
                 fatalError("Failed setting up the deferred room summary providers: \(error)")

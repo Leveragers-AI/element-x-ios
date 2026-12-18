@@ -36,6 +36,10 @@ final nonisolated class AccountSettings: @unchecked Sendable {
     @UserPreference(defaultValue: Set<String>())
     var seenInvites: Set<String>
     
+    /// A snapshot of the rooms this account has joined, which tells the notification extension when another account shares a notification's room.
+    @UserPreference(defaultValue: Set<String>())
+    var nseJoinedRoomIDsSnapshot: Set<String>
+    
     /// Leveragers: the home screen sections collapsed on this device, as `<space ID or "home">|<section tag>` like Element Web's.
     @UserPreference(defaultValue: Set<String>())
     var collapsedRoomListSections: Set<String>

@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import AnalyticsEvents
 import Combine
 import MatrixRustSDK
 import SwiftUI
@@ -320,7 +321,7 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
                                                      message: L10n.screenStartChatErrorStartingChat)
                 return
             }
-            analytics.trackCreatedRoom(isDM: false)
+            analytics.trackCreatedRoom(isDM: false, joinRule: .init(accessType: state.roomAccessType))
             
             var spaceRoomListProxy: SpaceRoomListProxyProtocol?
             if state.isSpace {
@@ -424,4 +425,16 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
 private struct AccessOptions: Equatable {
     let availableAccessTypes: [CreateRoomScreenAccessType]
     let selectedSpaceID: String?
+}
+
+private extension AnalyticsEvent.CreatedRoom.JoinRule {
+    init(accessType: CreateRoomAccessType) {
+        self = switch accessType {
+        case .public: .Public
+        case .spaceMembers: .Restricted
+        case .askToJoinWithSpaceMembers: .KnockRestricted
+        case .askToJoin: .Knock
+        case .private: .Invite
+        }
+    }
 }

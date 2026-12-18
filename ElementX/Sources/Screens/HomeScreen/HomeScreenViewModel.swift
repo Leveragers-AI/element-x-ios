@@ -30,7 +30,6 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     /// Leveragers: the rooms listed before a search, shown again as soon as it closes, until the full list is back.
     private var roomListSearchTransition = RoomListSearchTransition.none
     private let analyticsService: AnalyticsServiceProtocol
-    private let bugReportService: BugReportServiceProtocol
     private let userSettings: UserSettings
     private let userIndicatorController: UserIndicatorControllerProtocol
     
@@ -51,7 +50,6 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         self.userSession = userSession
         self.availableSessionsPublisher = availableSessionsPublisher
         self.analyticsService = analyticsService
-        self.bugReportService = bugReportService
         userSettings = userSession.userSettings
         self.userIndicatorController = userIndicatorController
         
@@ -72,6 +70,10 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         userSession.clientProxy.userProfilePublisher
             .receive(on: DispatchQueue.main)
             .weakAssign(to: \.state.userProfile, on: self)
+            .store(in: &cancellables)
+        
+        availableSessionsPublisher
+            .weakAssign(to: \.state.availableSessions, on: self)
             .store(in: &cancellables)
         
         // Leveragers: no "Set up recovery" banner while recovery is set up silently (SilentRecoverySetup.swift).
@@ -147,6 +149,14 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .sink { [weak self] hasSeenNewSoundBanner in
                 self?.state.shouldShowNewSoundBanner = !hasSeenNewSoundBanner
             }
+            .store(in: &cancellables)
+        
+        availableSessionsPublisher
+            .combineLatest(userSettings.app.hasSeenMultiAccountGestureBannerPublisher)
+            .map { sessions, hasSeenMultiAccountGestureBanner in sessions.count > 1 && !hasSeenMultiAccountGestureBanner }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .weakAssign(to: \.state.shouldShowMultiAccountGestureBanner, on: self)
             .store(in: &cancellables)
         
         userSession.clientProxy.hideInviteAvatarsPublisher
@@ -231,8 +241,11 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             Task { await leaveRoom(roomID: roomIdentifier) }
         case .reportRoom(let roomIdentifier):
             actionsSubject.send(.presentReportRoom(roomIdentifier: roomIdentifier))
-        case .showSettings:
+        case .avatarAction(.showSettings):
             actionsSubject.send(.presentSettingsScreen)
+        case .avatarAction(.switchAccount(let userID)):
+            userSettings.app.hasSeenMultiAccountGestureBanner = true
+            actionsSubject.send(.switchAccount(userID: userID))
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
         case .resetEncryption:
@@ -241,6 +254,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             state.securityBannerMode = .dismissed
         case .dismissNewSoundBanner:
             userSettings.app.hasSeenNewSoundBanner = true
+        case .dismissMultiAccountGestureBanner:
+            userSettings.app.hasSeenMultiAccountGestureBanner = true
         case .screenAppeared:
             // Use a task otherwise the presentation isn't animated.
             Task { presentMultiAccountAnnouncementIfNeeded() }
@@ -250,8 +265,11 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         case .multiAccountAnnouncementAppeared:
             MXLog.info("The multi-account announcement has been seen.")
             userSettings.app.hasSeenMultiAccountAnnouncement = true
-        case .dismissMultiAccountAnnouncement, .addAccount: // There is no add account flow to start yet.
+        case .dismissMultiAccountAnnouncement:
             state.bindings.isPresentingMultiAccountAnnouncement = false
+        case .addAccount:
+            state.bindings.isPresentingMultiAccountAnnouncement = false
+            actionsSubject.send(.addAccount)
         case .updateVisibleItemRange(let range):
             roomSummaryProvider?.updateVisibleRange(range)
         case .toggleSection(let kind):
@@ -326,8 +344,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         }
     }
     
-    // perphery: ignore - used in release mode
-    func presentCrashedLastRunAlert() {
+    private func presentCrashedLastRunAlert() {
         guard userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled else { return }
         
         // Delay setting the alert otherwise it automatically gets dismissed. Same as the force logout one.
@@ -694,6 +711,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             if !roomProxy.infoPublisher.value.isDM {
                 if case let .success(ownMember) = await roomProxy.getMember(userID: roomProxy.ownUserID),
                    ownMember.role.isOwner {
+                    // Manually check that the room's members are up to date before continuing.
                     await roomProxy.updateMembers()
                     var isLastOwner = true
                     for member in roomProxy.membersPublisher.value where member.userID != roomProxy.ownUserID && member.membership == .join {

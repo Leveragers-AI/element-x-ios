@@ -45,6 +45,11 @@ enum UITestsScreenIdentifier: String {
     case roomWithUndisclosedPolls
     case rootFlow
     case rootFlowSignedIn
+    case rootFlowShare
+    case rootFlowShareMedia
+    case rootFlowPermalink
+    case rootFlowRemoteLogout
+    case rootFlowSessionVerification
     case serverSelection
     case sessionVerification
     case startChatFlow

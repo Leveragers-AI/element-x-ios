@@ -13,7 +13,8 @@ import SwiftUI
 
 enum UserSessionFlowCoordinatorAction {
     case addAccount
-    case switchAccount(userID: String)
+    case switchAccount(userID: String, animated: Bool)
+    case verifyUser(userID: String)
     
     case logout
     case clearCache
@@ -49,6 +50,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let searchTabDetails: NavigationTabCoordinator<HomeTab>.TabDetails?
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
+    // periphery:ignore - retaining purpose
     private var secureBackupLogoutFlowCoordinator: SecureBackupLogoutFlowCoordinator?
     
     enum State: StateType {
@@ -89,7 +91,6 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                           userSettings: flowParameters.userSession.userSettings)
         
         navigationTabCoordinator = NavigationTabCoordinator()
-        navigationRootCoordinator.setRootCoordinator(navigationTabCoordinator)
         
         let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
         chatsTabFlowCoordinator = ChatsTabFlowCoordinator(navigationSplitCoordinator: chatsSplitCoordinator,
@@ -115,7 +116,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let appSettings = flowParameters.userSession.userSettings.app
         if appSettings.globalSearchEnabled, !appSettings.hasSimplifiedHomeScreen {
-            let searchCoordinator = SearchScreenCoordinator(parameters: .init(roomSummaryProvider: flowParameters.userSession.clientProxy.alternateRoomSummaryProvider,
+            let searchCoordinator = SearchScreenCoordinator(parameters: .init(roomSummaryProvider: flowParameters.userSession.clientProxy.globalSearchSummaryProvider,
                                                                               userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController))
             let searchStackCoordinator = NavigationStackCoordinator()
@@ -159,14 +160,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     func start(animated: Bool) {
-        // TODO: Native calls run on the active account's service until each call builds its own stack.
-        userSession.elementCallService.setNativeCallStackEnabled(true)
+        navigationRootCoordinator.setRootCoordinator(navigationTabCoordinator, animated: animated)
         stateMachine.tryEvent(.start)
-    }
-    
-    func stop() {
-        // Releases the native call stack before the session goes or another account's flow starts.
-        userSession.elementCallService.setNativeCallStackEnabled(false)
     }
     
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {
@@ -260,12 +255,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     navigationTabCoordinator.selectedTab = .chats
                 case .showSettings:
                     handleAppRoute(.settings, animated: true)
-                case .showChatBackupSettings:
-                    handleAppRoute(.chatBackupSettings, animated: true)
-                case .sessionVerification(let flow):
-                    presentSessionVerificationScreen(flow: flow)
-                case .logout:
-                    Task { await self.runLogoutFlow() }
+                case .switchAccount(let userID):
+                    // Disable animations to stop a weird toolbar transition right next to the interaction.
+                    actionsSubject.send(.switchAccount(userID: userID, animated: false))
+                case .verifyUser(let userID):
+                    actionsSubject.send(.verifyUser(userID: userID))
+                case .addAccount:
+                    actionsSubject.send(.addAccount)
                 }
             }
             .store(in: &cancellables)
@@ -275,9 +271,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 switch action {
                 case .verifyUser(let userID):
-                    presentSessionVerificationScreen(flow: .userInitiator(userID: userID))
+                    actionsSubject.send(.verifyUser(userID: userID))
                 case .showSettings:
                     stateMachine.tryEvent(.showSettingsScreen)
+                case .switchAccount(let userID):
+                    // Disable animations to stop a weird toolbar transition right next to the interaction.
+                    actionsSubject.send(.switchAccount(userID: userID, animated: false))
                 }
             }
             .store(in: &cancellables)
@@ -290,7 +289,6 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 
                 attemptStartingOnboarding()
-                setupSessionVerificationRequestsObserver()
             }
             .store(in: &cancellables)
         
@@ -411,20 +409,15 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             case .addAccount:
                 actionsSubject.send(.addAccount)
             case .switchAccount(let userID):
-                actionsSubject.send(.switchAccount(userID: userID))
+                actionsSubject.send(.switchAccount(userID: userID, animated: true))
                 
             case .dismiss:
                 navigationTabCoordinator.setSheetCoordinator(nil)
             case .clearCache:
                 actionsSubject.send(.clearCache)
-            case .runLogoutFlow:
-                Task {
-                    self.navigationTabCoordinator.setSheetCoordinator(nil)
-                    
-                    // The sheet needs to be dismissed before the alert can be shown
-                    try? await Task.sleep(for: .milliseconds(100))
-                    await self.runLogoutFlow()
-                }
+            case .runLogoutFlow(let hasOtherVerifiedDevice):
+                navigationTabCoordinator.setSheetCoordinator(nil)
+                startSecureBackupLogoutFlow(hasOtherVerifiedDevice: hasOtherVerifiedDevice)
             case .accountDeactivated:
                 actionsSubject.send(.accountDeactivated)
             case .forceLogout:
@@ -448,54 +441,6 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    // MARK: - Session Verification
-    
-    private func setupSessionVerificationRequestsObserver() {
-        userSession.clientProxy.sessionVerificationController?.actions
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] action in
-                guard let self, case .receivedVerificationRequest(let details) = action else {
-                    return
-                }
-                
-                MXLog.info("Received session verification request")
-                
-                if details.senderProfile.id == userSession.clientProxy.userID {
-                    presentSessionVerificationScreen(flow: .deviceResponder(requestDetails: details))
-                } else {
-                    presentSessionVerificationScreen(flow: .userResponder(requestDetails: details))
-                }
-            }
-            .store(in: &cancellables)
-    }
-    
-    private func presentSessionVerificationScreen(flow: SessionVerificationScreenFlow) {
-        guard let sessionVerificationController = userSession.clientProxy.sessionVerificationController else {
-            fatalError("The sessionVerificationController should aways be valid at this point")
-        }
-        
-        let navigationStackCoordinator = NavigationStackCoordinator()
-        
-        let parameters = SessionVerificationScreenCoordinatorParameters(sessionVerificationControllerProxy: sessionVerificationController,
-                                                                        flow: flow,
-                                                                        userSession: userSession)
-        
-        let coordinator = SessionVerificationScreenCoordinator(parameters: parameters)
-        
-        coordinator.actions
-            .sink { [weak self] action in
-                switch action {
-                case .done:
-                    self?.navigationTabCoordinator.setSheetCoordinator(nil)
-                }
-            }
-            .store(in: &cancellables)
-        
-        navigationStackCoordinator.setRootCoordinator(coordinator)
-        
-        navigationTabCoordinator.setSheetCoordinator(navigationStackCoordinator)
-    }
-    
     private func setupUnreadNotificationsObserver() {
         userSession.notificationService.badgeCountPublisher
             .removeDuplicates()
@@ -505,47 +450,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Logout
     
-    private func runLogoutFlow() async {
-        let secureBackupController = userSession.clientProxy.secureBackupController
-        
-        guard case let .success(hasOtherVerifiedDevice) = await userSession.clientProxy.hasDevicesToVerifyAgainst() else {
-            navigationRootCoordinator.alertInfo = .init(id: .init())
-            return
-        }
-        
-        switch AvailableRecoveryOptions(hasOtherVerifiedDevice: hasOtherVerifiedDevice, recoveryState: secureBackupController.recoveryState.value) {
-        case .otherVerifiedDevice:
-            navigationRootCoordinator.alertInfo = .init(id: .init(),
-                                                        title: L10n.screenSignoutOtherVerifiedDeviceDialogTitle,
-                                                        message: L10n.screenSignoutOtherVerifiedDeviceDialogContent,
-                                                        primaryButton: .init(title: L10n.screenSignoutConfirmationDialogSubmit, role: .destructive) { [weak self] in
-                                                            self?.actionsSubject.send(.logout)
-                                                        })
-        case .recoveryKeyOnly:
-            guard secureBackupController.keyBackupState.value == .enabled else {
-                navigationRootCoordinator.alertInfo = .init(id: .init(),
-                                                            title: L10n.screenSignoutKeyBackupDisabledTitle,
-                                                            message: L10n.screenSignoutKeyBackupDisabledSubtitle,
-                                                            primaryButton: .init(title: L10n.screenSignoutConfirmationDialogSubmit, role: .destructive) { [weak self] in
-                                                                self?.actionsSubject.send(.logout)
-                                                            }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
-                                                                self?.chatsTabFlowCoordinator.handleAppRoute(.chatBackupSettings, animated: true)
-                                                            })
-                return
-            }
-            
-            presentSecureBackupLogoutConfirmationScreen(mode: .saveRecoveryKey)
-        case .noOptions:
-            presentSecureBackupLogoutConfirmationScreen(mode: .noRecovery)
-        }
-    }
-    
-    private func presentSecureBackupLogoutConfirmationScreen(mode: SecureBackupLogoutConfirmationScreenViewMode) {
+    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool) {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = SecureBackupLogoutFlowCoordinator(parameters: .init(userSession: userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
                                                                               navigationStackCoordinator: sheetNavigationStackCoordinator,
-                                                                              mode: mode))
+                                                                              hasOtherVerifiedDevice: hasOtherVerifiedDevice))
         
         coordinator.actionsPublisher
             .sink { [weak self] action in

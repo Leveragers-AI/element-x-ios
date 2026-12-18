@@ -54,6 +54,11 @@ struct DeveloperOptionsScreen: View {
                     Text("Moves search to a separate tab")
                 }
                 
+                Toggle(isOn: $context.usesMatrixURIPermalinkType) {
+                    Text("Matrix URI permalinks")
+                    Text("The app will create `matrix:` URIs instead of `matrix.to` links.")
+                }
+                
                 context.viewState.screenHook.generalSectionRows()
             }
             
@@ -89,25 +94,25 @@ struct DeveloperOptionsScreen: View {
                     Text("Adds an option to view the event source in the message menu.")
                 }
                 
-                Toggle(isOn: $context.linkPreviewsEnabled) {
-                    Text("Link previews")
+                Toggle(isOn: $context.unencryptedRoomsLinkPreviewsEnabled) {
+                    Text("Link previews in unencrypted rooms")
+                    Text("Fetched by the homeserver. Follows the timeline media visibility settings.")
+                }
+                
+                Picker(selection: $context.encryptedRoomsLinkPreviewsMode) {
+                    Text("Off").tag(LinkPreviewMode.off)
+                    Text("Homeserver").tag(LinkPreviewMode.homeserver)
+                    Text("Apple").tag(LinkPreviewMode.apple)
+                } label: {
+                    Text("Link previews in encrypted rooms")
                     Text("Follows the timeline media visibility settings.")
-                    Text("Can leak the device IP address when loading link metadata.")
+                    Text("The homeserver sees the links, Apple exposes the device IP address to the linked sites.")
                         .foregroundStyle(.compound.textCriticalPrimary)
                 }
                 
                 Toggle(isOn: $context.jumpToReadMarkerEnabled) {
                     Text("Jump to unread")
                     Text("Adds a button to jump to the read marker, plus a presence dot on the scroll-to-bottom button when new messages arrive while scrolled away.")
-                }
-                
-                Toggle(isOn: $context.reactionCelebrationsEnabled) {
-                    Text("Reaction celebrations")
-                }
-                
-                Toggle(isOn: $context.imageDrawingEnabled) {
-                    Text("Draw on images")
-                    Text("Adds a pencil next to crop when sending a picture.")
                 }
             }
             
@@ -135,13 +140,10 @@ struct DeveloperOptionsScreen: View {
                             context.elementCallBaseURLOverride = url
                         }
                     }
-                Toggle(isOn: $context.nativeCallEnabled) {
-                    Text("Experimental native calls")
-                }
             } header: {
                 Text("Calls")
             } footer: {
-                Text("The URL override only applies to calls run in the Element Call web view, which native calls replace.")
+                Text("The URL override only applies to calls run in the Element Call web view, which native calls (in Labs) replace.")
             }
             
             Section("Notifications") {

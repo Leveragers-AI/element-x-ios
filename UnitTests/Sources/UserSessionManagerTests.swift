@@ -9,7 +9,6 @@ import Combine
 @testable import ElementX
 import Testing
 
-@MainActor
 struct UserSessionManagerTests {
     let userSessionStore = UserSessionStoreMock()
     let userSessionMigrator = UserSessionMigratorMock(.init())
@@ -17,6 +16,8 @@ struct UserSessionManagerTests {
     let notificationManager = NotificationManagerMock()
     let liveLocationManager = LiveLocationManagerMock()
     let elementCallManager = ElementCallManagerMock()
+    let sessionVerificationManager = SessionVerificationManagerMock()
+    let userIDsSubject = CurrentValueSubject<[String], Never>([])
     
     @Test("Accounts are ordered by when they were last selected")
     func accountOrder() {
@@ -68,22 +69,8 @@ struct UserSessionManagerTests {
         #expect(recorder.restoredUserIDs.isEmpty)
     }
     
-    @Test("Restoring makes only one account live without multi-account")
-    func restoreSingleAccount() async {
-        let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
-        let sessions = ["@alice:matrix.org": makeUserSession(userID: "@alice:matrix.org"), "@bob:matrix.org": makeUserSession(userID: "@bob:matrix.org")]
-        userSessionStore.restoreUserSessionUserIDClosure = { userID in sessions[userID].map { .success($0) } ?? .failure(.failedRestoringLogin) }
-        
-        await manager.restoreSessions()
-        
-        #expect(userSessionStore.restoreUserSessionUserIDReceivedInvocations == ["@alice:matrix.org"])
-        #expect(manager.userIDs == ["@alice:matrix.org", "@bob:matrix.org"])
-        #expect(manager.sessionsPublisher.value.map(\.clientProxy.userID) == ["@alice:matrix.org"])
-    }
-    
-    @Test("Restoring makes every account live with multi-account")
-    func restoreMultiAccount() async {
-        appSettings.multiAccountEnabled = true
+    @Test("Restoring makes every account live")
+    func restoreMultipleAccounts() async {
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         let bobClientProxy = ClientProxyMock(.init(userID: "@bob:matrix.org"))
@@ -101,9 +88,20 @@ struct UserSessionManagerTests {
         #expect(manager.activeSession?.clientProxy.userID == "@alice:matrix.org")
     }
     
+    @Test("The accounts are published from the start and kept up to date")
+    func userIDsPublishing() async {
+        let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
+        #expect(userIDsSubject.value == ["@alice:matrix.org", "@bob:matrix.org"])
+        
+        manager.addNewSession(makeUserSession(userID: "@carol:matrix.org"))
+        #expect(userIDsSubject.value == ["@carol:matrix.org", "@alice:matrix.org", "@bob:matrix.org"])
+        
+        await manager.logout(userID: "@carol:matrix.org")
+        #expect(userIDsSubject.value == ["@alice:matrix.org", "@bob:matrix.org"])
+    }
+    
     @Test("Restoring skips accounts that are already live")
     func restoreSkipsLiveAccounts() async {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         manager.addNewSession(makeUserSession(userID: "@alice:matrix.org"))
         userSessionStore.restoreUserSessionUserIDReturnValue = .success(makeUserSession(userID: "@bob:matrix.org"))
@@ -154,7 +152,6 @@ struct UserSessionManagerTests {
     
     @Test("Clearing the caches pauses the account's session and replaces it by restoring the account")
     func clearCachesReplacesSession() async {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         aliceClientProxy.clearCachesReturnValue = .success(())
@@ -185,7 +182,6 @@ struct UserSessionManagerTests {
     
     @Test("Restoring after clearing the caches falls back to a live account")
     func restoreAfterClearingCaches() async {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         aliceClientProxy.clearCachesReturnValue = .success(())
@@ -203,7 +199,6 @@ struct UserSessionManagerTests {
     
     @Test("Logging out an account mid-restore doesn't stop the other accounts restoring")
     func logoutDuringRestore() async {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org", "@carol:matrix.org"])
         manager.addNewSession(makeUserSession(userID: "@alice:matrix.org"))
         let sessions = ["@bob:matrix.org": makeUserSession(userID: "@bob:matrix.org"), "@carol:matrix.org": makeUserSession(userID: "@carol:matrix.org")]
@@ -222,7 +217,6 @@ struct UserSessionManagerTests {
     
     @Test("An account removed while it's restoring isn't added back")
     func removalDuringRestore() async {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         aliceClientProxy.clearCachesReturnValue = .success(())
@@ -264,8 +258,8 @@ struct UserSessionManagerTests {
         #expect((manager.activeSession as? UserSessionMock) === alice)
         #expect(bob.userSettings.account.lastSelectedDate == nil)
         
-        let deferred = deferFulfillment(manager.callbacksPublisher) { $0 == .didSelectAccount(userID: "@bob:matrix.org") }
-        manager.selectAccount(userID: "@bob:matrix.org")
+        let deferred = deferFulfillment(manager.callbacksPublisher) { $0 == .didSelectAccount(userID: "@bob:matrix.org", animated: true) }
+        manager.selectAccount(userID: "@bob:matrix.org", animated: true)
         try await deferred.fulfill()
         
         #expect(manager.userIDs == ["@bob:matrix.org", "@alice:matrix.org"])
@@ -283,29 +277,29 @@ struct UserSessionManagerTests {
         #expect(alice.userSettings.account.lastSelectedDate == nil)
         
         let deferred = deferFailure(manager.callbacksPublisher, timeout: .seconds(1)) { _ in true }
-        manager.selectAccount(userID: "@alice:matrix.org")
+        manager.selectAccount(userID: "@alice:matrix.org", animated: true)
         try await deferred.fulfill()
         
         #expect(alice.userSettings.account.lastSelectedDate != nil)
         #expect(manager.userIDs == ["@alice:matrix.org", "@bob:matrix.org"])
     }
     
-    @Test("Removing an account deletes it")
-    func removeAccount() {
+    @Test("Logging out the only account leaves no accounts and no active session")
+    func logoutLastAccount() async {
         let manager = makeManager(userIDs: ["@alice:matrix.org"])
-        let alice = makeUserSession(userID: "@alice:matrix.org")
-        manager.addNewSession(alice)
+        manager.addNewSession(makeUserSession(userID: "@alice:matrix.org"))
+        #expect(manager.userIDs == ["@alice:matrix.org"])
+        #expect(manager.activeSession != nil)
         
-        manager.remove(userID: "@alice:matrix.org")
+        await manager.logout(userID: "@alice:matrix.org")
         
         #expect(userSessionStore.logoutUserIDReceivedUserID == "@alice:matrix.org")
         #expect(manager.userIDs.isEmpty)
         #expect(manager.activeSession == nil)
     }
     
-    @Test("Logging out tears down and removes only the given account")
+    @Test("Logging out tears down, disconnects and removes only the given account")
     func logoutOneAccount() async throws {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         let aliceNotificationService = NotificationServiceMock(.init())
@@ -332,6 +326,10 @@ struct UserSessionManagerTests {
         #expect(aliceClientProxy.logoutCalled)
         #expect(userSessionStore.logoutUserIDReceivedUserID == "@alice:matrix.org")
         #expect(manager.userIDs == ["@bob:matrix.org"])
+        #expect(notificationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
+        #expect(liveLocationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
+        #expect(elementCallManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
+        #expect(sessionVerificationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
         
         #expect(!bobClientProxy.pauseServicesCalled)
         #expect(!bobNotificationService.tearDownCalled)
@@ -442,18 +440,7 @@ struct UserSessionManagerTests {
         #expect(notificationManager.addReceivedService === alice.notificationService)
         #expect(liveLocationManager.addReceivedService === alice.liveLocationService)
         #expect(elementCallManager.addReceivedService === alice.elementCallService)
-    }
-    
-    @Test("Removing an account disconnects its services")
-    func removeDisconnectsServices() {
-        let manager = makeManager(userIDs: ["@alice:matrix.org"])
-        manager.addNewSession(makeUserSession(userID: "@alice:matrix.org"))
-        
-        manager.remove(userID: "@alice:matrix.org")
-        
-        #expect(notificationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
-        #expect(liveLocationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
-        #expect(elementCallManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
+        #expect(sessionVerificationManager.addReceivedUserSession as? UserSessionMock === alice)
     }
     
     @Test("Resetting disconnects every account's services")
@@ -466,6 +453,7 @@ struct UserSessionManagerTests {
         #expect(Set(notificationManager.removeUserIDReceivedInvocations) == ["@alice:matrix.org", "@bob:matrix.org"])
         #expect(Set(liveLocationManager.removeUserIDReceivedInvocations) == ["@alice:matrix.org", "@bob:matrix.org"])
         #expect(Set(elementCallManager.removeUserIDReceivedInvocations) == ["@alice:matrix.org", "@bob:matrix.org"])
+        #expect(Set(sessionVerificationManager.removeUserIDReceivedInvocations) == ["@alice:matrix.org", "@bob:matrix.org"])
     }
     
     @Test("A failed restore disconnects the account's services and reports its removal")
@@ -480,6 +468,7 @@ struct UserSessionManagerTests {
         #expect(notificationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
         #expect(liveLocationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
         #expect(elementCallManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
+        #expect(sessionVerificationManager.removeUserIDReceivedInvocations == ["@alice:matrix.org"])
     }
     
     @Test("Resuming and pausing the services reach every session")
@@ -501,7 +490,6 @@ struct UserSessionManagerTests {
     
     @Test("An auth error logs out only the account it belongs to, even when it isn't the active one")
     func authError() async throws {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         let bobClientProxy = ClientProxyMock(.init(userID: "@bob:matrix.org"))
@@ -509,7 +497,8 @@ struct UserSessionManagerTests {
         manager.addNewSession(UserSessionMock(.init(clientProxy: aliceClientProxy)))
         manager.addNewSession(bob)
         
-        let deferred = deferFulfillment(manager.callbacksPublisher) { $0 == .didRemoveAccount(userID: "@bob:matrix.org", error: .remoteLogout) }
+        let bobDetails = await UserSessionDetails(remoteLogoutClientProxy: bobClientProxy)
+        let deferred = deferFulfillment(manager.callbacksPublisher) { $0 == .didRemoveAccount(userID: "@bob:matrix.org", error: .remoteLogout(bobDetails)) }
         bob.callbacks.send(.didReceiveAuthError)
         try await deferred.fulfill()
         
@@ -536,7 +525,7 @@ struct UserSessionManagerTests {
     }
     
     @Test("The sessions are republished when one of their profiles or unread counts changes")
-    func sessionDetailsChanges() async throws {
+    func availableSessionsChanges() async throws {
         let manager = makeManager(userIDs: [])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         let aliceProfile = CurrentValueSubject<UserProfile, Never>(.init(userID: "@alice:matrix.org", displayName: "Alice"))
@@ -546,20 +535,19 @@ struct UserSessionManagerTests {
         bobNotificationService.badgeCountPublisher = bobUnreadCount.asCurrentValuePublisher()
         manager.addNewSession(UserSessionMock(.init(clientProxy: aliceClientProxy)))
         manager.addNewSession(UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@bob:matrix.org")), notificationService: bobNotificationService)))
-        let sessionDetails = manager.sessionsPublisher.map { $0.map(UserSessionDetails.init) }
+        let availableSessions = manager.sessionsPublisher.map { $0.map(UserSessionDetails.init) }
         
-        let profileUpdated = deferFulfillment(sessionDetails) { $0.last?.userProfile.displayName == "Alice Liddell" }
+        let profileUpdated = deferFulfillment(availableSessions) { $0.last?.userProfile.displayName == "Alice Liddell" }
         aliceProfile.send(.init(userID: "@alice:matrix.org", displayName: "Alice Liddell"))
         try await profileUpdated.fulfill()
         
-        let unreadCountUpdated = deferFulfillment(sessionDetails) { $0.first?.unreadCount == 3 }
+        let unreadCountUpdated = deferFulfillment(availableSessions) { $0.first?.unreadCount == 3 }
         bobUnreadCount.send(3)
         try await unreadCountUpdated.fulfill()
     }
     
     @Test("Restoring loads the profiles of the other accounts, but leaves the active one's to the home screen")
     func profileLoading() async throws {
-        appSettings.multiAccountEnabled = true
         let manager = makeManager(userIDs: ["@alice:matrix.org", "@bob:matrix.org"])
         let aliceClientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
         let bobClientProxy = ClientProxyMock(.init(userID: "@bob:matrix.org"))
@@ -583,10 +571,12 @@ struct UserSessionManagerTests {
     private func makeManager(userIDs: [String]) -> UserSessionManager {
         userSessionStore.userIDs = userIDs
         return UserSessionManager(userSessionStore: userSessionStore,
+                                  userIDsSubject: userIDsSubject,
                                   appSettings: appSettings,
                                   notificationManager: notificationManager,
                                   liveLocationManager: liveLocationManager,
                                   elementCallManager: elementCallManager,
+                                  sessionVerificationManager: sessionVerificationManager,
                                   userSessionMigrator: userSessionMigrator,
                                   signposter: Signposter())
     }

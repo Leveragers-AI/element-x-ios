@@ -12,7 +12,7 @@ enum SettingsScreenViewModelAction {
     case close
     
     case userDetails
-    case userStatusEmojiPicker(EmojiPickerScreenContinuation)
+    case userStatusExpressionPicker(ExpressionPickerScreenContinuation)
     
     case addAccount
     case switchAccount(userID: String)
@@ -24,7 +24,7 @@ enum SettingsScreenViewModelAction {
     case moderationAndSafety
     case reportBug
     
-    case logout
+    case logout(hasOtherVerifiedDevice: Bool)
     case deactivateAccount
     
     case mediaUploadQuality
@@ -47,7 +47,8 @@ struct SettingsScreenViewState: BindableState {
     var userProfile: UserProfile
     var showUserStatusInput = false
     var showLinkNewDeviceButton: Bool
-    var showSwitchAccountsSection: Bool
+    var isMultiAccountEnabled: Bool
+    let multiAccountUserSessionLimit: Int
     /// Every other account with a live session, most recently used first.
     var otherAccounts: [UserSessionDetails] = []
     var accountProfileURL: URL?
@@ -78,6 +79,27 @@ struct SettingsScreenViewState: BindableState {
             .pickStatusButton
         }
     }
+    
+    var showAddAccountRow: Bool {
+        isMultiAccountEnabled && userSessionCount < multiAccountUserSessionLimit
+    }
+    
+    /// Informs the user about the limit when only one more account can be added.
+    var addAccountRowSubtitle: String? {
+        if userSessionCount == multiAccountUserSessionLimit - 1 {
+            L10n.screenSettingsAddAccountMaxCountDescription(multiAccountUserSessionLimit)
+        } else {
+            nil
+        }
+    }
+    
+    var showSwitchAccountsSection: Bool {
+        showAddAccountRow || !otherAccounts.isEmpty
+    }
+    
+    private var userSessionCount: Int {
+        otherAccounts.count + 1
+    }
 }
 
 struct SettingsScreenViewStateBindings {
@@ -92,8 +114,6 @@ struct SettingsScreenViewStateBindings {
             }
         }
     }
-    
-    var isPresentingAccountDeactivationConfirmation = false
     
     var appAppearance: AppAppearance {
         get { userSettings.app.appAppearance }

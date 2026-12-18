@@ -20,7 +20,7 @@ enum SettingsScreenCoordinatorAction {
     case dismiss
     
     case userDetails
-    case userStatusEmojiPicker(EmojiPickerScreenContinuation)
+    case userStatusExpressionPicker(ExpressionPickerScreenContinuation)
     
     case addAccount
     case switchAccount(userID: String)
@@ -32,7 +32,7 @@ enum SettingsScreenCoordinatorAction {
     case moderationAndSafety
     case bugReport
     
-    case logout
+    case logout(hasOtherVerifiedDevice: Bool)
     case deactivateAccount
     
     case mediaUploadQuality
@@ -73,8 +73,8 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     
                 case .userDetails:
                     actionsSubject.send(.userDetails)
-                case let .userStatusEmojiPicker(continuation):
-                    actionsSubject.send(.userStatusEmojiPicker(continuation))
+                case let .userStatusExpressionPicker(continuation):
+                    actionsSubject.send(.userStatusExpressionPicker(continuation))
                     
                 case .addAccount:
                     actionsSubject.send(.addAccount)
@@ -94,8 +94,8 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                 case .reportBug:
                     actionsSubject.send(.bugReport)
                     
-                case .logout:
-                    actionsSubject.send(.logout)
+                case .logout(let hasOtherVerifiedDevice):
+                    actionsSubject.send(.logout(hasOtherVerifiedDevice: hasOtherVerifiedDevice))
                 case .deactivateAccount:
                     actionsSubject.send(.deactivateAccount)
                     

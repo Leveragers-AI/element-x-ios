@@ -427,13 +427,15 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 }
                 presentMediaUploadPickerWithMode(mode, caption: caption, timelineController: timelineController, animated: animated)
                 
-            case (_, .presentEmojiPicker, .emojiPicker(let selectedEmojis, _)):
-                guard let continuation = (context.userInfo as? EventUserInfo)?.emojiPickerContinuation else {
+            case (_, .presentExpressionPicker, .expressionPicker(let selectedEmojis, _)):
+                guard let userInfo = context.userInfo as? EventUserInfo,
+                      let continuation = userInfo.expressionPickerContinuation else {
                     fatalError("Missing required emoji continuation")
                 }
-                presentEmojiPicker(selectedEmojis: selectedEmojis,
-                                   emojiPickerContinuation: continuation,
-                                   animated: animated)
+                presentExpressionPicker(mode: userInfo.expressionPickerMode ?? .reaction,
+                                        selectedEmojis: selectedEmojis,
+                                        expressionPickerContinuation: continuation,
+                                        animated: animated)
                 
             case (_, .presentMessageForwarding(let forwardingPayload), .messageForwarding):
                 presentMessageForwarding(with: forwardingPayload)
@@ -468,6 +470,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 
             case (.roomDetails, .presentPollsHistory, .pollsHistory):
                 Task { await self.presentRoomPollsHistory(animated: animated) }
+                
+            case (.roomDetails, .presentImagePacks, .imagePacks):
+                Task { await self.presentRoomImagePacks() }
+            case (.imagePacks, .presentImagePackDetails(let pack), .imagePackDetails):
+                presentImagePackDetails(pack)
                 
             case (.roomDetails, .presentPinnedEventsTimeline, .pinnedEventsTimeline):
                 startPinnedEventsTimelineFlow()
@@ -593,10 +600,10 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 switch presentationAction {
                 case .eventFocus(let focusedEvent):
                     roomScreenCoordinator?.focusOnEvent(focusedEvent)
-                case .share(.mediaFiles(_, let mediaFiles)):
+                case .share(.mediaFiles(_, _, let mediaFiles)):
                     stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: mediaFiles.map(\.url), caption: nil),
                                           userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
-                case .share(.text(_, let text)):
+                case .share(.text(_, _, let text)):
                     roomScreenCoordinator?.shareText(text)
                 case .thread(let rootEventID, let focusEvent):
                     if let focusEvent, let roomScreenCoordinator {
@@ -638,7 +645,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         switch presentationAction {
-        case .share(.mediaFiles(_, let mediaFiles)):
+        case .share(.mediaFiles(_, _, let mediaFiles)):
             stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: mediaFiles.map(\.url), caption: nil),
                                   userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
         case .thread(let rootEventID, let focusEvent):
@@ -653,7 +660,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func makeRoomScreenCoordinator(presentationAction: PresentationAction?, animated: Bool) -> RoomScreenCoordinator {
         let userID = userSession.clientProxy.userID
         let timelineItemFactory = RoomTimelineItemFactory(userID: userID,
-                                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                           permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings)),
                                                           stateEventStringBuilder: RoomStateEventStringBuilder(userID: userID))
         let timelineController = flowParameters.timelineControllerFactory.buildTimelineController(roomProxy: roomProxy,
                                                                                                   initialFocussedEventID: presentationAction?.focusedEvent?.eventID,
@@ -699,9 +707,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 case .presentMediaUploadPreviewScreen(let url, let caption):
                     stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: url, caption: caption),
                                           userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
-                case .presentEmojiPicker(let selectedEmojis, let continuation):
-                    stateMachine.tryEvent(.presentEmojiPicker(selectedEmojis: selectedEmojis),
-                                          userInfo: EventUserInfo(animated: animated, emojiPickerContinuation: continuation))
+                case .presentExpressionPicker(let mode, let selectedEmojis, let continuation):
+                    stateMachine.tryEvent(.presentExpressionPicker(selectedEmojis: selectedEmojis),
+                                          userInfo: EventUserInfo(animated: animated, expressionPickerContinuation: continuation, expressionPickerMode: mode))
                 case .presentLocationPicker:
                     stateMachine.tryEvent(.presentMapNavigator(interactionMode: .picker(shouldShowLiveLocationOption: true)),
                                           userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
@@ -764,7 +772,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         defer { hideLoadingIndicator() }
         
         let timelineItemFactory = RoomTimelineItemFactory(userID: userSession.clientProxy.userID,
-                                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                           permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings)),
                                                           stateEventStringBuilder: RoomStateEventStringBuilder(userID: userSession.clientProxy.userID))
         
         guard case let .success(timelineController) = await flowParameters.timelineControllerFactory.buildThreadTimelineController(threadRootEventID: threadRootEventID,
@@ -821,9 +830,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.presentMapNavigator(interactionMode: .viewStatic(location)),
                                       userInfo: EventUserInfo(animated: animated,
                                                               timelineController: timelineController))
-            case .presentEmojiPicker(let selectedEmojis, let continuation):
-                stateMachine.tryEvent(.presentEmojiPicker(selectedEmojis: selectedEmojis),
-                                      userInfo: EventUserInfo(animated: animated, emojiPickerContinuation: continuation))
+            case .presentExpressionPicker(let mode, let selectedEmojis, let continuation):
+                stateMachine.tryEvent(.presentExpressionPicker(selectedEmojis: selectedEmojis),
+                                      userInfo: EventUserInfo(animated: animated, expressionPickerContinuation: continuation, expressionPickerMode: mode))
             case .presentRoomMemberDetails(let userID):
                 stateMachine.tryEvent(.startMembersFlow(entryPoint: .roomMember(userID: userID)))
             case .presentMessageForwarding(let forwardingPayload):
@@ -860,6 +869,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 case .joined(.roomID(let roomID)):
                     Task { [weak self] in
                         guard let self else { return }
+                        
+                        // The join screen may advance on the server's word before the room has come down the sync.
+                        userSession.clientProxy.roomsToAwait.insert(roomID)
                         
                         if case let .joined(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID) {
                             await storeAndSubscribeToRoomProxy(roomProxy)
@@ -933,7 +945,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                             analyticsService: flowParameters.analytics,
                                                             userIndicatorController: flowParameters.userIndicatorController,
                                                             notificationSettings: userSession.clientProxy.notificationSettings,
-                                                            attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), rendersEmoticonsAsImages: false))
+                                                            attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
+                                                                                                             permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings),
+                                                                                                             rendersEmoticonsAsImages: false))
         let coordinator = RoomDetailsScreenCoordinator(parameters: params)
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }
@@ -953,6 +967,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.presentInviteUsersScreen(flow: .newRoom(mandatoryInvitee: mandatoryInvitee)))
             case .presentPollsHistory:
                 stateMachine.tryEvent(.presentPollsHistory)
+            case .presentImagePacks:
+                stateMachine.tryEvent(.presentImagePacks)
             case .presentRolesAndPermissionsScreen:
                 stateMachine.tryEvent(.presentRolesAndPermissionsScreen)
             case .presentPinnedEventsTimeline:
@@ -1106,9 +1122,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                        title: title,
                                                                        shouldShowCaptionWarning: userSession.userSettings.app.shouldShowMediaCaptionWarning,
                                                                        galleryEnabled: userSession.userSettings.app.galleryEnabled,
-                                                                       imageDrawingEnabled: userSession.userSettings.app.imageDrawingEnabled,
                                                                        mediaUploadingPreprocessor: MediaUploadingPreprocessor(userSettings: userSession.userSettings),
-                                                                       timelineController: timelineController,
+                                                                       mediaSenders: [timelineController],
                                                                        clientProxy: userSession.clientProxy,
                                                                        userIndicatorController: flowParameters.userIndicatorController)
         
@@ -1130,14 +1145,17 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    private func presentEmojiPicker(selectedEmojis: Set<String>,
-                                    emojiPickerContinuation: EmojiPickerScreenContinuation,
-                                    animated: Bool) {
-        let params = EmojiPickerScreenCoordinatorParameters(mode: .reaction,
-                                                            selectedEmojis: selectedEmojis,
-                                                            emojiProvider: flowParameters.emojiProvider,
-                                                            continuation: emojiPickerContinuation)
-        let coordinator = EmojiPickerScreenCoordinator(parameters: params)
+    private func presentExpressionPicker(mode: ExpressionPickerScreenMode,
+                                         selectedEmojis: Set<String>,
+                                         expressionPickerContinuation: ExpressionPickerScreenContinuation,
+                                         animated: Bool) {
+        let params = ExpressionPickerScreenCoordinatorParameters(mode: mode,
+                                                                 selectedEmojis: selectedEmojis,
+                                                                 emojiProvider: flowParameters.emojiProvider,
+                                                                 imagePackProvider: userSession.clientProxy.imagePackProvider(roomID: roomProxy.id),
+                                                                 mediaProvider: userSession.mediaProvider,
+                                                                 continuation: expressionPickerContinuation)
+        let coordinator = ExpressionPickerScreenCoordinator(parameters: params)
         
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }
@@ -1150,7 +1168,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         .store(in: &cancellables)
         
         navigationStackCoordinator.setSheetCoordinator(coordinator, animated: animated) { [weak self] in
-            self?.stateMachine.tryEvent(.dismissEmojiPicker)
+            self?.stateMachine.tryEvent(.dismissExpressionPicker)
         }
     }
     
@@ -1213,7 +1231,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         let userID = userSession.clientProxy.userID
         
         let timelineItemFactory = RoomTimelineItemFactory(userID: userID,
-                                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                           permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings)),
                                                           stateEventStringBuilder: RoomStateEventStringBuilder(userID: userID))
         
         let timelineController = flowParameters.timelineControllerFactory.buildTimelineController(roomProxy: roomProxy,
@@ -1240,6 +1259,34 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         
         navigationStackCoordinator.push(coordinator) { [weak self] in
             self?.stateMachine.tryEvent(.dismissPollsHistory)
+        }
+    }
+    
+    private func presentRoomImagePacks() async {
+        let packs = switch await userSession.clientProxy.imagePackProvider(roomID: roomProxy.id)?.roomImagePacks() {
+        case .success(let packs): packs
+        case .failure, .none: [ImagePack]()
+        }
+        
+        let coordinator = RoomImagePacksScreenCoordinator(parameters: .init(packs: packs, mediaProvider: userSession.mediaProvider))
+        coordinator.actionsPublisher
+            .sink { [weak self] action in
+                switch action {
+                case .selectPack(let pack):
+                    self?.stateMachine.tryEvent(.presentImagePackDetails(pack))
+                }
+            }
+            .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator) { [weak self] in
+            self?.stateMachine.tryEvent(.dismissImagePacks)
+        }
+    }
+    
+    private func presentImagePackDetails(_ pack: ImagePack) {
+        let coordinator = ImagePackScreenCoordinator(parameters: .init(pack: pack, mediaProvider: userSession.mediaProvider))
+        navigationStackCoordinator.push(coordinator) { [weak self] in
+            self?.stateMachine.tryEvent(.dismissImagePackDetails)
         }
     }
     

@@ -16,13 +16,14 @@ import OrderedCollections
 /// to its callbacks, rather than changing accounts themselves. Flows only receive the `UserSessionDetails` of its sessions.
 final class UserSessionManager: UserSessionManagerProtocol {
     private let userSessionStore: UserSessionStoreProtocol
-    private let appSettings: AppSettings
     private let notificationManager: NotificationManagerProtocol
     private let liveLocationManager: LiveLocationManagerProtocol
     private let elementCallManager: ElementCallManagerProtocol
+    private let sessionVerificationManager: SessionVerificationManagerProtocol
     private let userSessionMigrator: UserSessionMigratorProtocol
     private let signposter: Signposter
     
+    private let userIDsSubject: CurrentValueSubject<[String], Never>
     private let sessionsSubject = CurrentValueSubject<[UserSessionProtocol], Never>([])
     private let callbacksSubject = PassthroughSubject<UserSessionManagerCallback, Never>()
     private var authErrorsCancellable: AnyCancellable?
@@ -43,6 +44,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
     /// Assigning `nil` removes an account rather than clearing its session.
     private var accounts: OrderedDictionary<String, UserSessionProtocol?> = [:] {
         didSet {
+            userIDsSubject.send(Array(accounts.keys))
             sessionsSubject.send(accounts.values.compactMap { $0 })
             if accounts.isEmpty {
                 loadingStateCancellable = nil
@@ -70,23 +72,21 @@ final class UserSessionManager: UserSessionManagerProtocol {
         userSessionStore.clientSessionDelegate
     }
     
-    /// Whether an account has a session that's live and up to date (its caches weren't cleared).
-    private var hasLiveSession: Bool {
-        accounts.contains { userID, userSession in userSession != nil && !clearedUserIDs.contains(userID) }
-    }
-    
     init(userSessionStore: UserSessionStoreProtocol,
+         userIDsSubject: CurrentValueSubject<[String], Never>,
          appSettings: AppSettings,
          notificationManager: NotificationManagerProtocol,
          liveLocationManager: LiveLocationManagerProtocol,
          elementCallManager: ElementCallManagerProtocol,
+         sessionVerificationManager: SessionVerificationManagerProtocol,
          userSessionMigrator: UserSessionMigratorProtocol,
          signposter: Signposter) {
         self.userSessionStore = userSessionStore
-        self.appSettings = appSettings
+        self.userIDsSubject = userIDsSubject
         self.notificationManager = notificationManager
         self.liveLocationManager = liveLocationManager
         self.elementCallManager = elementCallManager
+        self.sessionVerificationManager = sessionVerificationManager
         self.userSessionMigrator = userSessionMigrator
         self.signposter = signposter
         
@@ -103,23 +103,28 @@ final class UserSessionManager: UserSessionManagerProtocol {
             }
             .map(\.userID)
         accounts = OrderedDictionary(uniqueKeysWithValues: userIDs.map { ($0, UserSessionProtocol?.none) })
+        userIDsSubject.send(userIDs) // Manually run `accounts`'s didSet for userIDs.
         
         authErrorsCancellable = sessionsSubject
             .map { userSessions in
                 Publishers.MergeMany(userSessions.map { userSession in
-                    let userID = userSession.clientProxy.userID
-                    return userSession.callbacks.map { callback in
+                    userSession.callbacks.map { callback in
                         switch callback {
-                        case .didReceiveAuthError: userID
+                        case .didReceiveAuthError: userSession
                         }
                     }
                 })
             }
             .switchToLatest()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] userID in
+            .sink { [weak self] userSession in
                 guard let self else { return }
-                Task { await self.logout(userID: userID, error: .remoteLogout) }
+                
+                Task {
+                    // Load the account details before deleting the cache.
+                    let details = await UserSessionDetails(remoteLogoutClientProxy: userSession.clientProxy)
+                    await self.logout(userID: userSession.clientProxy.userID, error: .remoteLogout(details))
+                }
             }
     }
     
@@ -154,8 +159,6 @@ final class UserSessionManager: UserSessionManagerProtocol {
     
     private func restoreAccounts() async {
         for userID in accounts.keys where session(for: userID) == nil || clearedUserIDs.contains(userID) {
-            // Every live session syncs, so without multi-account only one account is ever made live.
-            guard appSettings.multiAccountEnabled || !hasLiveSession else { return }
             // Skip any account that was removed while restoring those before it.
             guard accounts.keys.contains(userID), let userSession = await restoreUserSession(userID: userID) else { continue }
             
@@ -191,7 +194,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
         }
     }
     
-    func selectAccount(userID: String) {
+    func selectAccount(userID: String, animated: Bool) {
         guard let userSession = session(for: userID) else {
             fatalError("Tried to select \(userID), which doesn't have a live session.")
         }
@@ -206,7 +209,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
         accounts.updateValue(userSession, forKey: userID, insertingAt: 0)
         self.accounts = accounts
         
-        callbacksSubject.send(.didSelectAccount(userID: userID))
+        callbacksSubject.send(.didSelectAccount(userID: userID, animated: animated))
     }
     
     func logout(userID: String) async {
@@ -263,7 +266,8 @@ final class UserSessionManager: UserSessionManagerProtocol {
         }
     }
     
-    func remove(userID: String) {
+    /// Deletes an account's credentials and data, and forgets its session.
+    private func remove(userID: String) {
         guard accounts.keys.contains(userID) else {
             MXLog.error("Tried to remove \(userID), which isn't signed in.")
             return
@@ -276,6 +280,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
         notificationManager.remove(userID: userID)
         liveLocationManager.remove(userID: userID)
         elementCallManager.remove(userID: userID)
+        sessionVerificationManager.remove(userID: userID)
     }
     
     func reset() {
@@ -283,6 +288,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
         for userID in removedUserIDs {
             notificationManager.remove(userID: userID)
             liveLocationManager.remove(userID: userID)
+            sessionVerificationManager.remove(userID: userID)
         }
         userSessionStore.reset()
         clearedUserIDs.removeAll()
@@ -366,6 +372,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
             notificationManager.remove(userID: userID)
             liveLocationManager.remove(userID: userID)
             elementCallManager.remove(userID: userID)
+            sessionVerificationManager.remove(userID: userID)
             callbacksSubject.send(.didRemoveAccount(userID: userID, error: .failedRestoringSession))
             return nil
         }
@@ -388,6 +395,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
         notificationManager.add(userSession.notificationService)
         liveLocationManager.add(userSession.liveLocationService)
         elementCallManager.add(userSession.elementCallService)
+        sessionVerificationManager.add(userSession)
         
         sessionChangeCancellables[userID] = userSession.clientProxy.userProfilePublisher.removeDuplicates()
             .combineLatest(userSession.notificationService.badgeCountPublisher.removeDuplicates())

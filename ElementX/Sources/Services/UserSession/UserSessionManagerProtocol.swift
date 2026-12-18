@@ -13,14 +13,14 @@ enum UserSessionManagerCallback: Equatable {
     /// An account's session was restored and is now live.
     case didRestoreSession(userID: String)
     /// An account with a live session was selected and is now the active one.
-    case didSelectAccount(userID: String)
+    case didSelectAccount(userID: String, animated: Bool)
     /// An account was removed along with all of its data, with an error when the user didn't ask for it.
     case didRemoveAccount(userID: String, error: UserSessionManagerError?)
 }
 
 enum UserSessionManagerError: Error, Equatable {
     /// The server logged the account out.
-    case remoteLogout
+    case remoteLogout(UserSessionDetails)
     /// The account's session couldn't be restored.
     case failedRestoringSession
 }
@@ -45,7 +45,7 @@ protocol UserSessionManagerProtocol: AnyObject {
     /// Restores every account that isn't live, or whose caches were cleared, most recently selected first and one after the other.
     ///
     /// Each session is migrated, added, reported with `didRestoreSession`, then resumed if the services are running.
-    /// An account that fails is removed (the store deletes its data). Without `multiAccountEnabled` only one account is ever live.
+    /// An account that fails is removed (the store deletes its data).
     func restoreSessions() async
     /// Clears an account's caches, then restores it to replace its session
     ///
@@ -61,13 +61,11 @@ protocol UserSessionManagerProtocol: AnyObject {
     /// Makes an account with a live session the active one, reported with `didSelectAccount`.
     ///
     /// Callers must check the account has a live session first, wait for `didRestoreSession` when it doesn't.
-    func selectAccount(userID: String)
+    func selectAccount(userID: String, animated: Bool)
     /// Logs an account out of the server, then removes it.
     func logout(userID: String) async
     /// Logs out every account.
     func logoutAll() async
-    /// Deletes an account's credentials and data, and forgets its session.
-    func remove(userID: String)
     /// Deletes every account's credentials and data.
     func reset()
     

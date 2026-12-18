@@ -22,6 +22,7 @@ struct ClientProxyMockConfiguration {
     var roomPreviews: [RoomPreviewProxyProtocol]?
     var defaultRoomMembers: [RoomMemberProxyMock] = .allMembers
     var roomDirectorySearchProxy: RoomDirectorySearchProxyProtocol?
+    var homeserverReachability: HomeserverReachability = .reachable
     var overrides = Overrides()
     
     var recoveryState: SecureBackupRecoveryState = .enabled
@@ -62,6 +63,7 @@ extension ClientProxyMock {
         
         roomSummaryProvider = configuration.roomSummaryProvider
         alternateRoomSummaryProvider = RoomSummaryProviderMock(.init())
+        globalSearchSummaryProvider = RoomSummaryProviderMock(.init())
         staticRoomSummaryProvider = RoomSummaryProviderMock(.init())
         
         let searchService = SearchServiceProxyMock()
@@ -74,7 +76,7 @@ extension ClientProxyMock {
         actionsPublisher = PassthroughSubject<ClientProxyAction, Never>().eraseToAnyPublisher()
         loadingStatePublisher = .init(.notLoading)
         verificationStatePublisher = .init(.unknown)
-        homeserverReachabilityPublisher = .init(.reachable)
+        homeserverReachabilityPublisher = .init(configuration.homeserverReachability)
         
         userProfilePublisher = .init(UserProfile(userID: configuration.userID,
                                                  displayName: configuration.displayName,
@@ -98,6 +100,7 @@ extension ClientProxyMock {
             return .success(())
         }
         joinRoomAliasReturnValue = .success(())
+        hasJoinedRoomClosure = { roomID in configuration.overrides.joinedRoomIDs.contains(roomID) }
         uploadMediaReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         loadUserProfileIfNeededReturnValue = .success(())
         setUserDisplayNameReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
@@ -127,6 +130,7 @@ extension ClientProxyMock {
         
         spaceService = SpaceServiceProxyMock(configuration.spaceServiceConfiguration)
         linkNewDeviceServiceReturnValue = LinkNewDeviceServiceMock(.init())
+        urlPreviewForReturnValue = .success(.init(siteName: "Element", title: "Element", description: "Secure collaboration and messaging", imageURL: nil))
         
         let capabilities = HomeserverCapabilitiesProxyMock()
         capabilities.canChangeAvatarReturnValue = configuration.canChangeAvatar
@@ -183,5 +187,7 @@ extension ClientProxyMock {
         storeSizesReturnValue = .success(.init(cryptoStore: 1, stateStore: 9, eventCacheStore: 8, mediaStore: 6, searchIndex: 5))
         
         configurePresenceSendImmediatelyReturnValue = .success(())
+        
+        fetchRetentionConfigurationReturnValue = .success(())
     }
 }

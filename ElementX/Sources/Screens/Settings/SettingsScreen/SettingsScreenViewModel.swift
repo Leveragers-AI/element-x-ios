@@ -33,7 +33,8 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         super.init(initialViewState: .init(deviceID: userSession.clientProxy.deviceID,
                                            userProfile: userSession.clientProxy.userProfilePublisher.value,
                                            showLinkNewDeviceButton: userSettings.app.linkNewDeviceEnabled,
-                                           showSwitchAccountsSection: userSettings.app.multiAccountEnabled,
+                                           isMultiAccountEnabled: userSettings.app.multiAccountEnabled,
+                                           multiAccountUserSessionLimit: userSettings.app.multiAccountUserSessionLimit,
                                            showAccountDeactivation: userSession.clientProxy.canDeactivateAccount,
                                            showDeveloperOptions: userSettings.app.developerOptionsEnabled && !userSettings.app.hasSimplifiedSettings,
                                            showAnalyticsSettings: userSettings.app.canPromptForAnalytics,
@@ -57,7 +58,7 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             .store(in: &cancellables)
         
         userSettings.app.multiAccountEnabledPublisher
-            .weakAssign(to: \.state.showSwitchAccountsSection, on: self)
+            .weakAssign(to: \.state.isMultiAccountEnabled, on: self)
             .store(in: &cancellables)
         
         let userID = userSession.clientProxy.userID
@@ -143,7 +144,7 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.reportBug)
             
         case .logout:
-            actionsSubject.send(.logout)
+            Task { await logout() }
         case .deactivateAccount:
             actionsSubject.send(.deactivateAccount)
             
@@ -172,11 +173,11 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
     
     private var pickCustomEmojiCancellable: AnyCancellable?
     private func pickCustomEmoji() {
-        let (stream, continuation) = AsyncStream<String>.makeStream()
-        actionsSubject.send(.userStatusEmojiPicker(continuation))
+        let (stream, continuation) = AsyncStream<ExpressionPickerItem>.makeStream()
+        actionsSubject.send(.userStatusExpressionPicker(continuation))
         
         pickCustomEmojiCancellable = Task { [weak self] in
-            for await emoji in stream {
+            for await case let .emoji(emoji) in stream {
                 self?.state.bindings.customStatusEmoji = Character(emoji)
             }
         }
@@ -208,7 +209,23 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         }
     }
     
+    private func logout() async {
+        showLoadingIndicator(delay: .milliseconds(200))
+        defer { hideLoadingIndicator() }
+        
+        guard case let .success(hasOtherVerifiedDevice) = await clientProxy.hasDevicesToVerifyAgainst() else {
+            userIndicatorController.submitIndicator(.init(title: L10n.errorUnknown))
+            return
+        }
+        
+        actionsSubject.send(.logout(hasOtherVerifiedDevice: hasOtherVerifiedDevice))
+    }
+    
     // MARK: - Indicators
+    
+    private static var loadingIndicatorID: String {
+        "\(Self.self)-Loading"
+    }
     
     private static var savingIndicatorID: String {
         "\(Self.self)-Saving"
@@ -216,6 +233,18 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
     
     private static var failureIndicatorID: String {
         "\(Self.self)-Failure"
+    }
+    
+    private func showLoadingIndicator(delay: Duration? = nil) {
+        userIndicatorController.submitIndicator(UserIndicator(id: Self.loadingIndicatorID,
+                                                              type: .modal,
+                                                              title: L10n.commonLoading,
+                                                              persistent: true),
+                                                delay: delay)
+    }
+    
+    private func hideLoadingIndicator() {
+        userIndicatorController.retractIndicatorWithId(Self.loadingIndicatorID)
     }
     
     private func showSavingIndicator() {

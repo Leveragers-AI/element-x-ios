@@ -50,6 +50,10 @@ nonisolated struct RoomInfoProxy: RoomInfoProxyProtocol {
         roomInfo.encryptionState == .encrypted
     }
     
+    var isKnownUnencrypted: Bool {
+        roomInfo.encryptionState == .notEncrypted
+    }
+    
     var isDirect: Bool {
         roomInfo.isDirect
     }
@@ -165,10 +169,6 @@ nonisolated struct RoomInfoProxy: RoomInfoProxyProtocol {
     
     var unreadMentionsCount: UInt {
         UInt(roomInfo.numUnreadMentions)
-    }
-    
-    var fullyReadEventID: String? {
-        roomInfo.fullyReadEventId
     }
     
     var pinnedEventIDs: Set<String> {

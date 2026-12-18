@@ -24,11 +24,9 @@ import Synchronization
 //      terminated
 //
 // Note that the NSE does *not* always spawn a new process to
-// handle a new notification and will also try and process notifications
-// in parallel. `didReceive` could be called twice for the same process,
-// but it will always be called on different threads. It may or may not be
-// called on the same instance of `NotificationService` as a previous
-// notification.
+// handle a new notification. `didReceive` could be called twice for
+// the same process, and it may or may not be called on the same
+// instance of `NotificationService` as a previous notification.
 
 final nonisolated class NotificationServiceExtension: UNNotificationServiceExtension {
     let actor: NotificationServiceExtensionActor
@@ -119,7 +117,7 @@ actor NotificationServiceExtensionActor {
                 return contentHandler(request.content)
             } else {
                 await MainActor.run { Self.hasHandledFirstNotificationSinceBoot = true }
-                deliverReceivedWhileOfflineNotification(for: request)
+                deliverReceivedWhileOfflineNotification()
                 return contentHandler(.init())
             }
         }
@@ -128,43 +126,31 @@ actor NotificationServiceExtensionActor {
         Self.targetConfiguration.withLock { $0?.context.update() }
         
         guard await !shouldDeliverReceivedWhileOfflineNotification() else {
-            // Don't log until the app hooks have been run:
-            // swiftlint:disable:next print_deprecation
-            print("Device is unlocked but may have missed notifications while offline.")
-            deliverReceivedWhileOfflineNotification(for: request)
+            MXLog.info("Device is unlocked but may have missed notifications while offline.")
+            deliverReceivedWhileOfflineNotification()
             return contentHandler(.init())
         }
         
         guard let roomID = request.content.roomID else {
-            // Don't log until the app hooks have been run:
-            // swiftlint:disable:next print_deprecation
-            print("Missing roomID, bailing out.")
+            MXLog.error("Missing roomID, bailing out.")
             return contentHandler(request.content)
         }
         
         guard let eventID = request.content.eventID else {
-            // Don't log until the app hooks have been run:
-            // swiftlint:disable:next print_deprecation
-            print("Missing eventID, bailing out.")
+            MXLog.error("Missing eventID, bailing out.")
             return contentHandler(request.content)
         }
         
         guard let clientID = request.content.pusherNotificationClientIdentifier else {
-            // Don't log until the app hooks have been run:
-            // swiftlint:disable:next print_deprecation
-            print("Missing clientID, bailing out.")
+            MXLog.error("Missing clientID, bailing out.")
             return contentHandler(request.content)
         }
         
-        guard let credentials = keychainController.restorationTokens().first(where: { $0.restorationToken.pusherNotificationClientIdentifier == clientID }) else {
-            // Don't log until the app hooks have been run:
-            // swiftlint:disable:next print_deprecation
-            print("Credentials not found, bailing out.")
+        let allCredentials = keychainController.restorationTokens()
+        guard let credentials = allCredentials.first(where: { $0.restorationToken.pusherNotificationClientIdentifier == clientID }) else {
+            MXLog.error("Credentials not found, bailing out.")
             return contentHandler(request.content)
         }
-        
-        let homeserverURL = credentials.restorationToken.session.homeserverUrl
-        await appHooks.remoteSettingsHook.loadCache(forHomeserver: homeserverURL, applyingTo: appSettings)
         
         guard let mutableContent = request.content.mutableCopy() as? UNMutableNotificationContent else {
             return contentHandler(request.content)
@@ -176,6 +162,13 @@ actor NotificationServiceExtensionActor {
         
         MXLog.info("\(tag) Received payload: \(request.content.userInfo)")
         
+        #warning("We shouldn't call appSettings.userSettings(for:), they must only come from a user session.")
+        // Only the receiver's session is restored, so the other accounts' rooms come from what the app saved for them.
+        let isRoomJoinedByOtherAccounts = allCredentials.contains { otherCredentials in
+            otherCredentials.userID != credentials.userID && appSettings.userSettings(for: otherCredentials.userID).account.nseJoinedRoomIDsSnapshot.contains(roomID)
+        }
+        MXLog.info("\(tag) Room joined by other accounts: \(isRoomJoinedByOtherAccounts)")
+        
         do {
             let userSession = try await NSEUserSession(credentials: credentials,
                                                        roomID: roomID,
@@ -186,6 +179,7 @@ actor NotificationServiceExtensionActor {
             notificationHandler = NotificationHandler(userSession: userSession,
                                                       contentHandler: contentHandler,
                                                       notificationContent: mutableContent,
+                                                      isRoomJoinedByOtherAccounts: isRoomJoinedByOtherAccounts,
                                                       tag: tag)
             
             ExtensionLogger.logMemory(with: tag)
@@ -194,6 +188,7 @@ actor NotificationServiceExtensionActor {
             await notificationHandler?.processEvent(eventID, roomID: roomID)
         } catch {
             MXLog.error("Failed creating user session with error: \(error)")
+            contentHandler(request.content)
         }
     }
     
@@ -253,8 +248,8 @@ actor NotificationServiceExtensionActor {
     ///
     /// Note: it is safe to call this method multiple times as it simply replaces any existing instance of the notification
     /// with a fresh copy, meaning it won't queue multiple copies but will still re-play the notification sound.
-    private func deliverReceivedWhileOfflineNotification(for originalRequest: UNNotificationRequest) {
-        // This is intended to be called before the app hooks have been run, so don't log:
+    private func deliverReceivedWhileOfflineNotification() {
+        // This can be called before the target has been configured, so don't log:
         // swiftlint:disable:next print_deprecation
         print("Delivering the 'received while offline' notification.")
         

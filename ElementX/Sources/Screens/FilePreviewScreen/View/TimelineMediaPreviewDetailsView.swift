@@ -184,6 +184,7 @@ struct TimelineMediaPreviewDetailsView_Previews: PreviewProvider, TestablePrevie
     static let unknownTypeViewModel = makeViewModel()
     static let presentedOnRoomViewModel = makeViewModel(isPresentedOnRoomScreen: true)
     
+    // periphery:ignore - property wrappers generate false positives
     @State static var sheetHeight: CGFloat = .zero
     
     static var previews: some View {
@@ -224,8 +225,8 @@ struct TimelineMediaPreviewDetailsView_Previews: PreviewProvider, TestablePrevie
                                                        displayName: "Alice",
                                                        avatarURL: .mockMXCUserAvatar),
                                          content: .init(filename: "Amazing Image.jpeg",
-                                                        imageInfo: .mockImage,
-                                                        thumbnailInfo: .mockThumbnail,
+                                                        source: .mockImage,
+                                                        imageInfo: .mockImage(),
                                                         contentType: contentType))
         
         let timelineKind = TimelineKind.media(isPresentedOnRoomScreen ? .roomScreenLive : .mediaFilesScreen)

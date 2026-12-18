@@ -8,18 +8,25 @@
 
 import AnalyticsEvents
 import Combine
+import ElementCall
 import PostHog
 
 class AnalyticsService: AnalyticsServiceProtocol {
     /// The analytics client to send events with.
     private let client: AnalyticsClientProtocol
     private let appSettings: AppSettings
+    private let nativeCallAnalytics: NativeCallAnalytics?
     
     let signpost = Signposter()
     
-    init(client: AnalyticsClientProtocol, appSettings: AppSettings) {
+    var callAnalytics: ElementCallAnalyticsProtocol? {
+        nativeCallAnalytics
+    }
+    
+    init(client: AnalyticsClientProtocol, appSettings: AppSettings, callAnalytics: NativeCallAnalytics? = nil) {
         self.client = client
         self.appSettings = appSettings
+        nativeCallAnalytics = callAnalytics
     }
     
     var shouldShowAnalyticsPrompt: Bool {
@@ -42,12 +49,19 @@ class AnalyticsService: AnalyticsServiceProtocol {
         // The order is important here. PostHog ignores the reset if stopped.
         reset()
         client.stop()
+        nativeCallAnalytics?.setConsent(false)
         
         MXLog.info("Stopped.")
     }
     
     func startIfEnabled() {
-        guard isEnabled, !client.isRunning, let configuration = appSettings.analyticsConfiguration else { return }
+        // A nil configuration is how a fork disables analytics, so it disables the call's too.
+        guard isEnabled, let configuration = appSettings.analyticsConfiguration else { return }
+        
+        // Its own PostHog project, so independent of whether the app's client is already running.
+        nativeCallAnalytics?.setConsent(true)
+        
+        guard !client.isRunning else { return }
         
         client.start(analyticsConfiguration: configuration)
         
@@ -116,8 +130,8 @@ extension AnalyticsService {
                                             wasVisibleToUser: wasVisibleToUser))
     }
     
-    func trackCreatedRoom(isDM: Bool) {
-        capture(event: AnalyticsEvent.CreatedRoom(isDM: isDM))
+    func trackCreatedRoom(isDM: Bool, joinRule: AnalyticsEvent.CreatedRoom.JoinRule) {
+        capture(event: AnalyticsEvent.CreatedRoom(isDM: isDM, joinRule: joinRule))
     }
     
     func trackComposer(inThread: Bool,

@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import ElementCall
 import Foundation
 import MatrixRustSDK
 
@@ -17,11 +18,6 @@ class UserSessionStore: UserSessionStoreProtocol {
     private let appHooks: AppHooks
     private let networkMonitor: NetworkMonitorProtocol
     private let targetContext: Target.Context
-    
-    /// Whether or not there are sessions in the store.
-    var hasSessions: Bool {
-        !keychainController.restorationTokens().isEmpty
-    }
     
     /// All the user IDs managed by the store.
     var userIDs: [String] {
@@ -139,7 +135,11 @@ class UserSessionStore: UserSessionStoreProtocol {
                            voiceMessageMediaManager: voiceMessageMediaManager,
                            liveLocationService: liveLocationService,
                            notificationService: notificationService,
-                           elementCallService: ElementCallService(clientProxy: clientProxy, mediaProvider: mediaProvider, userSettings: userSettings))
+                           elementCallService: ElementCallService(clientProxy: clientProxy,
+                                                                  mediaProvider: mediaProvider,
+                                                                  userSettings: userSettings,
+                                                                  nativeCallPermissions: ElementCallSystemMediaPermissions(),
+                                                                  nativeCallAnalytics: analyticsService.callAnalytics))
     }
     
     private func restorePreviousLogin(_ credentials: KeychainCredentials, userSettings: UserSettings) async -> Result<ClientProxyProtocol, UserSessionStoreError> {
@@ -147,8 +147,6 @@ class UserSessionStore: UserSessionStoreProtocol {
             MXLog.error("Failed restoring login, missing non-transient user data")
             return .failure(.failedRestoringLogin)
         }
-        
-        appHooks.remoteSettingsHook.loadCache(forHomeserver: credentials.restorationToken.session.homeserverUrl, applyingTo: appSettings)
         
         do {
             let client = try await clientFactory.makeAppClient(credentials: credentials,
@@ -159,7 +157,7 @@ class UserSessionStore: UserSessionStoreProtocol {
             MXLog.info("Set up session for user \(credentials.userID) at: \(credentials.restorationToken.sessionDirectories)")
             
             Task(priority: .low) {
-                await appHooks.remoteSettingsHook.updateCache(using: client)
+                await appHooks.userSessionHook.updateRestoredClient(client)
                 targetContext.update()
             }
             

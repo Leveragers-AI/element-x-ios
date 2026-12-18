@@ -8,12 +8,12 @@
 
 import SwiftUI
 
-enum AuthenticationStartScreenViewModelAction: Equatable {
+enum AuthenticationStartScreenViewModelAction {
     case loginWithQR
     case login
     case register
     
-    case loginDirectlyWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow)
+    case loginDirectlyWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow, continuation: OAuthAuthenticationPresenter.Continuation)
     case loginDirectlyWithPassword(loginHint: String?)
     
     case cancelAddingAccount
@@ -99,6 +99,7 @@ struct AuthenticationStartScreenViewStateBindings {
 
 enum AuthenticationStartScreenAlertType {
     case genericError
+    case accountAlreadyLoggedIn
 }
 
 enum AuthenticationStartScreenViewAction {

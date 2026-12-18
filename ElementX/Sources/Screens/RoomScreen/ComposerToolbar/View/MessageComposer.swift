@@ -291,8 +291,8 @@ struct MessageComposer_Previews: PreviewProvider, TestablePreview {
                 eventID: "123",
                 eventContent: .message(.image(.init(filename: "head.png",
                                                     caption: "Image: Pushead",
-                                                    imageInfo: .mockImage,
-                                                    thumbnailInfo: .mockThumbnail)))),
+                                                    source: .mockImage,
+                                                    imageInfo: .mockImage())))),
         .loaded(sender: .init(id: "Jason"),
                 eventID: "123",
                 eventContent: .message(.notice(.init(body: "Notice: Too far gone?")))),
@@ -304,6 +304,7 @@ struct MessageComposer_Previews: PreviewProvider, TestablePreview {
                 eventContent: .message(.video(.init(filename: "never.mov",
                                                     caption: "Video: Through the never",
                                                     videoInfo: .mockVideo,
+                                                    thumbnailSource: .mockVideoThumbnail,
                                                     thumbnailInfo: .mockVideoThumbnail)))),
         .loading(eventID: "")
     ]

@@ -68,13 +68,13 @@ enum UserAvatarSizeOnScreen {
     case settings
     case settingsOtherAccount
     case settingsOtherAccountsStack
+    case accountInfoCard
     case roomDetails
     case roomMembersList
-    case roomChangeRoles
     case dmDetails
     case startChat
     case memberDetails
-    case inviteUsers
+    case selectedItemsCarousel
     case readReceipt
     case readReceiptSheet
     case editUserDetails
@@ -86,7 +86,6 @@ enum UserAvatarSizeOnScreen {
     case knockingUserList
     case mediaPreviewDetails
     case sendInviteConfirmation
-    case sessionVerification
     case threadList
     case threadSummary
     case map
@@ -109,7 +108,7 @@ enum UserAvatarSizeOnScreen {
             24
         case .knockingUsersBannerStack:
             28
-        case .chatsCompact, .spacesCompact, .map,
+        case .chatsCompact, .spacesCompact, .accountInfoCard, .map,
              .timeline, .readReceiptSheet, .completionSuggestions,
              .blockedUsers, .roomMembersList, .knockingUserBanner, .settingsOtherAccount:
             32
@@ -119,11 +118,9 @@ enum UserAvatarSizeOnScreen {
             40
         case .roomDetails:
             44
-        case .inviteUsers, .knockingUserList, .sessionVerification,
-             .settings, .threadList, .mediaPreviewDetails, .search:
+        case .settings, .selectedItemsCarousel, .knockingUserList,
+             .threadList, .mediaPreviewDetails, .search:
             52
-        case .roomChangeRoles:
-            56
         case .sendInviteConfirmation:
             64
         case .dmDetails:
@@ -156,7 +153,7 @@ enum RoomAvatarSizeOnScreen {
     case spaceHeader
     case editSpaceDetails
     case spaceAddRooms
-    case spaceAddRoomsSelected
+    case selectedItemsCarousel
     case completionSuggestions
     case createRoomSelectSpace
     
@@ -164,15 +161,14 @@ enum RoomAvatarSizeOnScreen {
         switch self {
         case .timeline, .leaveSpace, .notificationSettings, .roomDirectorySearch,
              .completionSuggestions, .authorizedSpaces, .createRoomSelectSpace,
-             .spaceFilters, .searchHistory:
+             .spaceFilters, .searchHistory, .roomSelection:
             32
-        case .messageForwarding, .roomSelection,
-             .spaceAddRooms:
+        case .messageForwarding, .spaceAddRooms:
             36
         case .chats: // Leveragers: room list.
             48
         case .spaces, .spaceSettings,
-             .spaceAddRoomsSelected, .search:
+             .selectedItemsCarousel, .search:
             52
         case .joinRoom, .spaceHeader, .editSpaceDetails:
             64

@@ -19,7 +19,6 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     private let stateMachine: AppCoordinatorStateMachine
     private let navigationRootCoordinator: NavigationRootCoordinator
     private let userSessionManager: UserSessionManagerProtocol
-    // periphery:ignore - retaining purpose
     private let targetConfiguration: Target.ConfigurationResult
     private let appMediator: AppMediator
     private let appSettings: AppSettings
@@ -27,7 +26,6 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let appDelegate: AppDelegate
-    private let appHooks: AppHooks
     private let bugReportService: BugReportServiceProtocol
     private let elementCallManager: ElementCallManagerProtocol
     
@@ -42,8 +40,6 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     
     private let rootFlowCoordinator: RootFlowCoordinator
     private let appLockFlowCoordinator: AppLockFlowCoordinator
-    // periphery:ignore - used to avoid deallocation
-    private var appLockSetupFlowCoordinator: AppLockSetupFlowCoordinator?
     
     private var appDelegateObserver: AnyCancellable?
     /// Becomes `true` once the app is no longer waiting on a session restore, whatever the outcome.
@@ -66,8 +62,8 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
         let appHooks = AppHooks()
         appHooks.setUp()
         
-        // Override colours before we start building any UI components.
-        appHooks.compoundHook.override(colors: Color.compound, uiColors: UIColor.compound)
+        // Let the hook do its thing before we start building any components.
+        appHooks.appCoordinatorHook.configure()
         
         windowManager = WindowManager(appDelegate: appDelegate)
         let networkMonitor = NetworkMonitor()
@@ -108,13 +104,19 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
         let previousVersion = appSettings.lastVersionLaunched.flatMap(Version.init)
         
         self.appDelegate = appDelegate
-        self.appHooks = appHooks
         
         appRouteURLParser = AppRouteURLParser(appSettings: appSettings)
         
         let posthogAnalyticsClient = PostHogAnalyticsClient()
         posthogAnalyticsClient.updateSuperProperties(AnalyticsEvent.SuperProperties(appPlatform: .EXI, cryptoSDK: .Rust, cryptoSDKVersion: sdkGitSha()))
-        analyticsService = AnalyticsService(client: posthogAnalyticsClient, appSettings: appSettings)
+        
+        // The same PostHog project as the embedded call.
+        let callAnalyticsConfiguration = AnalyticsConfiguration(host: appSettings.elementCallPosthogAPIHost,
+                                                                apiKey: appSettings.elementCallPosthogAPIKey)
+        let callAnalytics = NativeCallAnalytics {
+            PostHogNativeCallAnalyticsClient(configuration: callAnalyticsConfiguration)
+        }
+        analyticsService = AnalyticsService(client: posthogAnalyticsClient, appSettings: appSettings, callAnalytics: callAnalytics)
         
         userIndicatorController = UserIndicatorController()
         
@@ -132,13 +134,19 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                                                 appHooks: appHooks,
                                                 networkMonitor: networkMonitor,
                                                 targetContext: targetConfiguration.context)
-        notificationManager = NotificationManager(notificationCenter: UNUserNotificationCenter.current(), appSettings: appSettings)
+        let userIDsSubject = CurrentValueSubject<[String], Never>([])
+        notificationManager = NotificationManager(notificationCenter: UNUserNotificationCenter.current(),
+                                                  userIDsPublisher: userIDsSubject.asCurrentValuePublisher(),
+                                                  appSettings: appSettings)
+        let sessionVerificationManager = SessionVerificationManager()
         userSessionManager = UserSessionManager(userSessionStore: userSessionStore,
+                                                userIDsSubject: userIDsSubject,
                                                 appSettings: appSettings,
                                                 notificationManager: notificationManager,
                                                 liveLocationManager: LiveLocationManager(appSettings: appSettings),
                                                 elementCallManager: elementCallManager,
-                                                userSessionMigrator: UserSessionMigrator(newVersion: currentVersion, oldAppVersion: previousVersion, appSettings: appSettings, appMediator: appMediator),
+                                                sessionVerificationManager: sessionVerificationManager,
+                                                userSessionMigrator: UserSessionMigrator(newVersion: currentVersion, oldAppVersion: previousVersion, appSettings: appSettings),
                                                 signposter: analyticsService.signpost)
         
         let appLockService = AppLockService(keychainController: keychainController, appSettings: appSettings)
@@ -154,6 +162,7 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
         rootFlowCoordinator = RootFlowCoordinator(navigationRootCoordinator: navigationRootCoordinator,
                                                   userSessionManager: userSessionManager,
                                                   elementCallManager: elementCallManager,
+                                                  sessionVerificationManager: sessionVerificationManager,
                                                   appLockService: appLockService,
                                                   bugReportService: bugReportService,
                                                   appMediator: appMediator,
@@ -327,8 +336,10 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                 }
                 
                 do {
-                    try handleAppRoute(.share(payload.withDefaultTemporaryDirectory()),
-                                       windowType: windowType)
+                    let shareRoute = try AppRoute.share(payload.withDefaultTemporaryDirectory())
+                    let animated = appMediator.appState == .active
+                    // A share made from a suggestion goes to the account its room was used with.
+                    Task { await handleAppRoute(shareRoute, userID: payload.userID, awaitsRoom: false, windowType: windowType, animated: animated) }
                 } catch {
                     MXLog.error("Failed moving payload out of the app group container: \(error)")
                 }
@@ -407,7 +418,7 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
         }
         
         let animated = appMediator.appState == .active
-        Task { await handleAppRoute(appRoute, userID: receiverID, awaitsRoom: isInvite, windowType: nil, animated: animated) }
+        Task { await handleAppRoute(appRoute, userID: receiverID, awaitsRoom: true, windowType: nil, animated: animated) }
     }
     
     func handleInlineReply(_ service: NotificationManagerProtocol, content: UNNotificationContent, replyText: String) async {
@@ -465,6 +476,11 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                     MXLog.error("Failed moving custom notification sounds: \(error)")
                 }
             }
+        }
+        
+        if oldVersion < Version(26, 11, 3) {
+            MXLog.info("Migrating to version 26.11.3, carrying the link previews setting over.")
+            appSettings.migrateLinkPreviewsSetting()
         }
     }
     
@@ -667,13 +683,6 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     }
     
     private func handleAccountRemoval() {
-        #warning("Make sure to test this but it may well move.")
-        if let activeSession = userSessionManager.activeSession {
-            appHooks.remoteSettingsHook.loadCache(forHomeserver: activeSession.clientProxy.homeserver, applyingTo: appSettings)
-        } else {
-            appHooks.remoteSettingsHook.reset(appSettings)
-        }
-        
         // Signed in accounts that aren't live yet still count.
         guard userSessionManager.userIDs.isEmpty else { return }
         

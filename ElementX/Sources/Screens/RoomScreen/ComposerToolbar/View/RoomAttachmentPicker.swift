@@ -39,6 +39,15 @@ struct RoomAttachmentPicker: View {
             
             // Leveragers: no polls, like our Element Web (its poll button is hidden too).
             
+            if context.viewState.hasStickerPacks {
+                Button {
+                    context.send(viewAction: .attach(.sticker))
+                } label: {
+                    Label(L10n.commonSticker, icon: \.sticker)
+                }
+                .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerSticker)
+            }
+            
             if context.viewState.isLocationSharingEnabled {
                 Button {
                     context.send(viewAction: .attach(.location))

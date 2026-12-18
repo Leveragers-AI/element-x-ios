@@ -47,36 +47,39 @@ private struct TimelineItemBubbleBackgroundModifier: ViewModifier {
             }
     }
     
-    // Leveragers: generous corners, and softly rounded joints between the bubbles of a group.
+    // Leveragers: generous corners (20 instead of Element's 12), and softly rounded joints (6, square in Element)
+    // between the bubbles of a group.
     private var bubbleShape: UnevenRoundedRectangle {
-        let corners = roundedCorners
-        func radius(_ corner: UIRectCorner) -> CGFloat {
-            corners.contains(corner) ? 20 : 6
+        let radii = cornerRadii
+        func radius(_ elementRadius: CGFloat) -> CGFloat {
+            elementRadius > 0 ? 20 : 6
         }
-        return UnevenRoundedRectangle(topLeadingRadius: radius(.topLeft),
-                                      bottomLeadingRadius: radius(.bottomLeft),
-                                      bottomTrailingRadius: radius(.bottomRight),
-                                      topTrailingRadius: radius(.topRight),
+        return UnevenRoundedRectangle(topLeadingRadius: radius(radii.topLeading),
+                                      bottomLeadingRadius: radius(radii.bottomLeading),
+                                      bottomTrailingRadius: radius(radii.bottomTrailing),
+                                      topTrailingRadius: radius(radii.topTrailing),
                                       style: .continuous)
     }
     
-    private var roundedCorners: UIRectCorner {
+    private var cornerRadii: RectangleCornerRadii {
+        let radius: CGFloat = 12
+        
         switch timelineGroupStyle {
         case .single:
-            return .allCorners
+            return .init(topLeading: radius, bottomLeading: radius, bottomTrailing: radius, topTrailing: radius)
         case .first:
             if isOutgoing {
-                return [.topLeft, .topRight, .bottomLeft]
+                return .init(topLeading: radius, bottomLeading: radius, topTrailing: radius)
             } else {
-                return [.topLeft, .topRight, .bottomRight]
+                return .init(topLeading: radius, bottomTrailing: radius, topTrailing: radius)
             }
         case .middle:
-            return isOutgoing ? [.topLeft, .bottomLeft] : [.topRight, .bottomRight]
+            return isOutgoing ? .init(topLeading: radius, bottomLeading: radius) : .init(bottomTrailing: radius, topTrailing: radius)
         case .last:
             if isOutgoing {
-                return [.topLeft, .bottomLeft, .bottomRight]
+                return .init(topLeading: radius, bottomLeading: radius, bottomTrailing: radius)
             } else {
-                return [.topRight, .bottomLeft, .bottomRight]
+                return .init(bottomLeading: radius, bottomTrailing: radius, topTrailing: radius)
             }
         }
     }

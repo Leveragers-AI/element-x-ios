@@ -12,7 +12,7 @@ import OrderedCollections
 import SwiftUI
 
 enum TimelineViewModelAction {
-    case displayEmojiPicker(selectedEmojis: Set<String>, continuation: EmojiPickerScreenContinuation)
+    case displayExpressionPicker(mode: ExpressionPickerScreenMode, selectedEmojis: Set<String>, continuation: ExpressionPickerScreenContinuation)
     case displayReportContent(itemID: TimelineItemIdentifier, senderID: String)
     case displayCameraPicker
     case displayMediaPicker
@@ -79,7 +79,7 @@ enum TimelineViewAction {
     /// Leveragers: the user tapped inline code in a message, to copy it.
     case copyInlineCode(String)
     case displayReactionSummary(itemID: TimelineItemIdentifier, key: String)
-    case displayEmojiPicker(itemID: TimelineItemIdentifier)
+    case displayExpressionPicker(itemID: TimelineItemIdentifier)
     case displayReadReceipts(itemID: TimelineItemIdentifier)
     case displayThread(itemID: TimelineItemIdentifier)
     
@@ -136,7 +136,7 @@ struct TimelineViewState: BindableState {
     
     var isViewSourceEnabled: Bool
     var areThreadsEnabled: Bool
-    var linkPreviewsEnabled: Bool
+    var linkPreviewsMode = LinkPreviewMode.off
     var jumpToReadMarkerEnabled: Bool
     
     var messageSelection = TimelineMessageSelectionState()
@@ -338,9 +338,9 @@ struct TimelineState {
     /// Recomputed by ``recomputeReadMarkerUniqueID()`` whenever ``itemsDictionary`` changes.
     private(set) var readMarkerUniqueID: TimelineItemIdentifier.UniqueID?
     
-    /// The user's `m.fully_read` event ID, pushed from `RoomInfo`. Used as a fallback
-    /// signal when ``readMarkerUniqueID`` is nil because the marker event isn't paginated
-    /// into the loaded timeline window.
+    /// The active timeline's ``TimelineProxyProtocol/fullyReadEventID``. Used as a fallback signal
+    /// when ``readMarkerUniqueID`` is nil because the marker event isn't paginated into the loaded
+    /// timeline window.
     var fullyReadEventID: String?
     
     /// Recomputes ``readMarkerUniqueID`` from ``itemsDictionary``. Call after assigning a new

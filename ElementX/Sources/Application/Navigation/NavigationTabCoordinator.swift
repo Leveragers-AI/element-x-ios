@@ -247,12 +247,12 @@ extension EnvironmentValues {
 
 private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// The edge the system places bars on (e.g. iPhone Duo), so we can keep the default tab bar there.
+    @Environment(\.backportToolbarVerticalEdge) private var toolbarVerticalEdge
     
     @Bindable var navigationTabCoordinator: NavigationTabCoordinator<Tag>
     
     @State private var standardAppearance = UITabBarAppearance()
-    @State private var window: UIWindow?
-    @State private var isFullScreen = true
     @State private var railBackgroundColor: Color = .compound.bgCanvasDefault
     
     var body: some View {
@@ -270,7 +270,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
     
     @ViewBuilder
     var tabView: some View {
-        if horizontalSizeClass == .regular, #available(iOS 26, *) {
+        if horizontalSizeClass == .regular, toolbarVerticalEdge == nil, #available(iOS 26, *) {
             tabRailLayout
         } else {
             tabViewLayout
@@ -284,7 +284,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         HStack(spacing: 0) {
             // Leveragers: no rail for a single tab, like the hidden tab bar on iPhone.
             if navigationTabCoordinator.tabModules.count > 1 {
-                TabRailView(navigationTabCoordinator: navigationTabCoordinator, isFullScreen: isFullScreen)
+                TabRailView(navigationTabCoordinator: navigationTabCoordinator)
                     .background(railBackgroundColor.ignoresSafeArea())
                     .animation(.easeInOut(duration: 0.4).disabledDuringTests(), value: railBackgroundColor)
                     .overlay(alignment: .trailing) { NavigationSidebarDivider() }
@@ -300,23 +300,6 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         .onPreferenceChange(CompoundBackgroundPreferenceKey.self) { background in
             guard #unavailable(iOS 27) else { return } // The background is only necessary for iOS 26's inset sidebar.
             railBackgroundColor = background?.colorValue ?? .compound.bgCanvasDefault
-        }
-        .introspect(.window, on: .supportedVersions) { window in
-            guard self.window !== window else { return }
-            
-            DispatchQueue.main.async {
-                self.window = window
-                isFullScreen = window.isFullScreen
-            }
-        }
-        .onGeometryChange(for: CGSize.self) { geometry in
-            geometry.size // We don't need the size, but it's a signal to re-compute.
-        } action: { _ in
-            guard let newValue = window?.isFullScreen else { return }
-            
-            if newValue != isFullScreen {
-                isFullScreen = newValue
-            }
         }
     }
     
@@ -354,12 +337,6 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
 
 struct TabRailView<Tag: Hashable>: View {
     let navigationTabCoordinator: NavigationTabCoordinator<Tag>
-    let isFullScreen: Bool
-    
-    var topPadding: CGFloat {
-        // Add additional top padding on iPad when the traffic light buttons are shown.
-        isFullScreen || ProcessInfo.processInfo.isiOSAppOnMac ? 0 : 48
-    }
     
     var body: some View {
         ScrollView {
@@ -387,10 +364,10 @@ struct TabRailView<Tag: Hashable>: View {
                 }
             }
             .padding(.horizontal, 8)
-            .padding(.top, topPadding)
             .padding(.bottom)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .backportContainerCornerOffset(.top, sizeToFit: true)
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
@@ -418,11 +395,5 @@ struct TabRailView<Tag: Hashable>: View {
                 .clear
             }
         }
-    }
-}
-
-private extension UIWindow {
-    var isFullScreen: Bool {
-        frame.size == windowScene?.screen.bounds.size
     }
 }

@@ -29,7 +29,6 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
         let builder = makeBaseBuilder(httpProxy: appSettings.websiteURL.globalProxy,
                                       discoverSlidingSync: true,
                                       sessionDelegate: clientSessionDelegate,
-                                      appHooks: appHooks,
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
             .enableAutomaticBackPagination(enableAutomaticBackPagination: true)
@@ -49,7 +48,6 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
         let builder = makeBaseBuilder(httpProxy: appSettings.websiteURL.globalProxy,
                                       discoverSlidingSync: true,
                                       sessionDelegate: clientSessionDelegate,
-                                      appHooks: appHooks,
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
             .inMemoryStore()
@@ -69,7 +67,6 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
         let builder = makeBaseBuilder(httpProxy: URL(string: homeserverURL)?.globalProxy,
                                       discoverSlidingSync: false,
                                       sessionDelegate: clientSessionDelegate,
-                                      appHooks: appHooks,
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
             .enableAutomaticBackPagination(enableAutomaticBackPagination: true)
@@ -95,7 +92,6 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                                       httpProxy: URL(string: homeserverURL)?.globalProxy,
                                       discoverSlidingSync: false,
                                       sessionDelegate: clientSessionDelegate,
-                                      appHooks: appHooks,
                                       enableOnlySignedDeviceIsolationMode: userSettings.app.enableOnlySignedDeviceIsolationMode,
                                       requestTimeout: 15000,
                                       maxRequestRetryTime: 5000,
@@ -116,7 +112,6 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                                  httpProxy: String? = nil,
                                  discoverSlidingSync: Bool,
                                  sessionDelegate: ClientSessionDelegate,
-                                 appHooks: AppHooks,
                                  enableOnlySignedDeviceIsolationMode: Bool,
                                  requestTimeout: UInt64? = 30000,
                                  maxRequestRetryTime: UInt64? = nil,
@@ -124,7 +119,7 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
         var builder = clientBuilderFactory.makeBuilder()
             .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: InfoPlistReader.main.bundleIdentifier))
             .setSessionDelegate(sessionDelegate: sessionDelegate)
-            .userAgent(userAgent: UserAgentBuilder.makeASCIIUserAgent())
+            .httpSettings(settings: .init(proxy: httpProxy, userAgent: UserAgentBuilder.makeASCIIUserAgent()))
             .threadsEnabled(enabled: threadsEnabled, threadSubscriptions: threadsEnabled)
             .requestConfig(config: .init(retryLimit: 3, // Must be non-zero for the SDK to retry API calls when rate-limited.
                                          timeout: requestTimeout,
@@ -133,7 +128,7 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
             .dmRoomDefinition(dmRoomDefinition: .twoMembers)
         
         if discoverSlidingSync {
-            builder = builder.slidingSyncVersionBuilder(versionBuilder: .discoverNative)
+            builder = builder.slidingSyncVersionBuilder(versionBuilder: .discoverUnstable)
         }
         
         if setupEncryption {
@@ -155,10 +150,6 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
             builder = builder
                 .roomKeyRecipientStrategy(strategy: .errorOnVerifiedUserProblem)
                 .decryptionSettings(decryptionSettings: .init(senderDeviceTrustRequirement: .untrusted))
-        }
-        
-        if let httpProxy {
-            builder = builder.proxy(url: httpProxy)
         }
         
         return builder

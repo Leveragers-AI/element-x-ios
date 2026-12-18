@@ -90,8 +90,11 @@ struct MessageText: UIViewRepresentable {
     /// The inputs the text view's text was built from. Compared instead of the text itself, which UIKit
     /// normalises and which gets a new trailing spacer attachment on every build, so it never matches.
     fileprivate struct TextInputs: Equatable {
+        // periphery:ignore - used via the synthesized Equatable conformance
         let attributedString: AttributedString
+        // periphery:ignore - used via the synthesized Equatable conformance
         let trailingReservedSize: CGSize
+        // periphery:ignore - used via the synthesized Equatable conformance
         let layoutDirection: LayoutDirection
     }
     
@@ -333,7 +336,7 @@ struct MessageText_Previews: PreviewProvider, TestablePreview {
     
     private static let htmlStringWithList = "<p>This is a list</p>\n<ul><li>One</li>\n<li>Two</li>\n<li>And number 3</li>\n</ul>\n"
     
-    private static let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+    private static let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
     
     static var attachmentPreview: some View {
         MessageText(attributedString: attributedStringWithAttachment)
