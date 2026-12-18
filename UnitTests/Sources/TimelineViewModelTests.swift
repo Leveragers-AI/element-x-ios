@@ -947,6 +947,7 @@ final class TimelineViewModelTests {
     // MARK: - Reaction effects
     
     @Test("Adding a celebration reaction plays its effect from the reaction",
+          .enabled(if: AppSettings.playsReactionEffects, "Leveragers plays no reaction effects"),
           arguments: [("🎉", ParticleEmitterType.confetti), ("🎉\u{FE0F}", .confetti), ("🎊", .confetti), ("🥳", .confetti),
                       ("❤️", .hearts(colors: [.systemRed, .systemPink])), ("❤", .hearts(colors: [.systemRed, .systemPink])),
                       ("♥️", .hearts(colors: [.systemRed, .systemPink])),
@@ -1000,7 +1001,7 @@ final class TimelineViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test(.enabled(if: AppSettings.playsReactionEffects, "Leveragers plays no reaction effects"))
     func discardUnshownPendingReactionEffect() async throws {
         let item = TextRoomTimelineItem(text: "Message", sender: "bob")
         let viewModel = makeReactionEffectsViewModel(item: item)
@@ -1015,7 +1016,7 @@ final class TimelineViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test(.enabled(if: AppSettings.playsReactionEffects, "Leveragers plays no reaction effects"))
     func playEffectForTadaReactionAddedFromTheItemMenu() async throws {
         let item = TextRoomTimelineItem(text: "Message", sender: "bob")
         let viewModel = makeReactionEffectsViewModel(item: item)
@@ -1029,7 +1030,7 @@ final class TimelineViewModelTests {
         #expect(viewModel.state.pendingReactionEffect?.itemID == item.id)
     }
     
-    @Test
+    @Test(.enabled(if: AppSettings.playsReactionEffects, "Leveragers plays no reaction effects"))
     func skipReactionEffectOfHiddenReaction() async throws {
         let item = TextRoomTimelineItem(text: "Message", sender: "bob")
         let viewModel = makeReactionEffectsViewModel(item: item)
@@ -1045,7 +1046,7 @@ final class TimelineViewModelTests {
         #expect(viewModel.state.particleEffect == nil)
     }
     
-    @Test
+    @Test(.enabled(if: AppSettings.playsReactionEffects, "Leveragers plays no reaction effects"))
     func playEffectForIncomingTadaReactionOnce() async throws {
         let item = TextRoomTimelineItem(text: "Message", sender: "alice")
         let timelineController = TimelineControllerMock(.init(timelineItems: [item]))

@@ -324,7 +324,7 @@ final class MediaUploadPreviewScreenViewModelTests {
         #expect(sentRoomCount == 1)
     }
     
-    @Test("Only still pictures can be drawn on")
+    @Test("Only still pictures can be drawn on", .enabled(if: AppSettings.allowsDrawingOnMedia, "Leveragers hides drawing on pictures"))
     func drawableMedia() {
         // Given a still picture, an animated GIF, a video and a PDF.
         let urls = [assertResourceURL(filename: "test_image.png"), imageURL, videoURL, fileURL]

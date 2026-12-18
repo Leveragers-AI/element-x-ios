@@ -1260,7 +1260,8 @@ private extension TimelineViewModel {
     }
     
     func prepareReactionEffect(for key: String, on itemID: TimelineItemIdentifier) {
-        guard !UIAccessibility.isReduceMotionEnabled,
+        guard AppSettings.playsReactionEffects, // Leveragers: off, as before Element X 26.12.
+              !UIAccessibility.isReduceMotionEnabled,
               !ProcessInfo.processInfo.isLowPowerModeEnabled,
               let type = reactionEffectType(for: key) else {
             return

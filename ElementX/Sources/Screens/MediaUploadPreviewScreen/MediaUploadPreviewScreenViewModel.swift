@@ -49,7 +49,8 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
         // Start processing the media whilst the user is reviewing it/adding a caption.
         processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
         
-        let drawableMediaIndices = ProcessInfo.processInfo.isiOSAppOnMac ? [] : Set(mediaURLs.indices.filter { Self.canDraw(onMediaAt: mediaURLs[$0]) })
+        // Leveragers: no drawing, as before Element X 26.12 (AppSettings.allowsDrawingOnMedia).
+        let drawableMediaIndices = !AppSettings.allowsDrawingOnMedia || ProcessInfo.processInfo.isiOSAppOnMac ? [] : Set(mediaURLs.indices.filter { Self.canDraw(onMediaAt: mediaURLs[$0]) })
         
         super.init(initialViewState: MediaUploadPreviewScreenViewState(mediaURLs: mediaURLs,
                                                                        title: title,

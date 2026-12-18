@@ -194,6 +194,12 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Leveragers: on iPad, a file opens beside the conversation as on Element Web's document mode, the room list hidden,
     /// rather than over it. Images, videos and audio, and narrow screens, keep the full-screen preview.
     static let hasDocumentMode = true
+    /// Leveragers: whether some reactions (🎉, hearts, weather…) play a particle effect over the timeline. Element X 26.12
+    /// plays them for everyone (its flag was off in App Store builds): kept off, as before. True: Element X's behaviour.
+    static let playsReactionEffects = false
+    /// Leveragers: whether the media upload preview offers to draw on a picture (pencil next to crop). Element X 26.12
+    /// offers it to everyone (its flag was off): kept off, as before. True: Element X's behaviour.
+    static let allowsDrawingOnMedia = false
     /// Leveragers: the P-256 public key (uncompressed point, base64url) that a copy of every new recovery key is sealed to,
     /// whose private half only Leveragers holds. Empty: no copy and no silent recovery setup, as in Element X.
     static let leveragersRecoveryKeyRecipient = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
