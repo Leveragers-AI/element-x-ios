@@ -50,16 +50,19 @@ struct IdentityConfirmationScreen: View {
                          subtitle: L10n.screenIdentityConfirmationSubtitle,
                          icon: \.lockSolid,
                          iconStyle: .defaultSolid,
-                         // Leveragers: no link to Element's help.
-                         button: AppSettings.showsElementHelpLinks ? TitleAndIcon.ButtonDetails(title: L10n.actionLearnMore) {
-                             UIApplication.shared.open(context.viewState.learnMoreURL)
-                         } : nil)
-                         .padding(.horizontal, 8)
-                         .padding(.bottom, 24)
+                         button: learnMoreButton)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 24)
             
             AccountInfoCardView(userProfile: context.viewState.userProfile,
                                 mediaProvider: context.mediaProvider)
         }
+    }
+    
+    private var learnMoreButton: TitleAndIcon.ButtonDetails? {
+        // Leveragers: no link to Element's help pages, see AppSettings.showsElementHelpLinks.
+        guard AppSettings.showsElementHelpLinks else { return nil }
+        return .init(title: L10n.actionLearnMore) { UIApplication.shared.open(context.viewState.learnMoreURL) }
     }
     
     private var actionButtons: some View {
