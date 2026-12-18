@@ -236,32 +236,22 @@ struct FormattedBodyText: View {
         }
         
         /// Leveragers: a white card with a fine border, as on Element Web, its lines wrapping rather than scrolling sideways.
-        /// Code keeps its monospaced font with the language and a copy button above it; a draft (an email, a message)
-        /// reads in the message's font with the copy button below it.
+        /// Code keeps its monospaced font with its language above it; a draft (an email, a message) reads in the message's font.
+        /// Every card ends with its copy button at the bottom right.
         private var card: some View {
             VStack(alignment: .leading, spacing: 8) {
-                if !isDraft {
-                    HStack(spacing: 12) {
-                        if let language {
-                            Text(language)
-                                .font(.compound.bodyXSSemibold)
-                                .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
-                        }
-                        if mode == .rendering {
-                            Spacer(minLength: 0)
-                        }
-                        copyButton
-                    }
+                if !isDraft, let language {
+                    Text(language)
+                        .font(.compound.bodyXSSemibold)
+                        .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
                 }
                 
                 MessageText(attributedString: attributedString)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: mode == .rendering ? .infinity : nil, alignment: .leading)
                 
-                if isDraft {
-                    copyButton
-                        .frame(maxWidth: mode == .rendering ? .infinity : nil, alignment: .trailing)
-                }
+                copyButton
+                    .frame(maxWidth: mode == .rendering ? .infinity : nil, alignment: .trailing)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -282,18 +272,15 @@ struct FormattedBodyText: View {
                     isCopied = false
                 }
             } label: {
-                HStack(spacing: 4) {
-                    CompoundIcon(isCopied ? \.check : \.copy, size: .xSmall, relativeTo: .compound.bodyXSSemibold)
-                    Text(isCopied ? LeveragersL10n.codeBlockCopied : L10n.actionCopy)
-                }
-                .font(.compound.bodyXSSemibold)
-                .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
-                // A larger target than the label, without moving it.
-                .padding(8)
-                .contentShape(Rectangle())
-                .padding(-8)
+                CompoundIcon(isCopied ? \.check : \.copy, size: .small, relativeTo: .compound.bodyMD)
+                    .foregroundStyle(Color(uiColor: LeveragersMessageFormatting.codeBlockLabel))
+                    // A larger target than the icon, without moving it.
+                    .padding(8)
+                    .contentShape(Rectangle())
+                    .padding(-8)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isCopied ? LeveragersL10n.codeBlockCopied : L10n.actionCopy)
             .disabled(mode == .layout)
         }
         
@@ -426,6 +413,10 @@ struct FormattedBodyText_Previews: PreviewProvider, TestablePreview {
         singleColumnComponents
             .previewLayout(.sizeThatFits)
             .previewDisplayName("singleColumnComponents")
+        
+        codeBlocks
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("codeBlocks")
     }
     
     static var basicText: some View {
@@ -458,6 +449,25 @@ struct FormattedBodyText_Previews: PreviewProvider, TestablePreview {
                 .bubbleBackground()
                 .padding(4.0)
         }
+    }
+    
+    /// Leveragers: each kind of code block card, its copy button below its text.
+    static var codeBlocks: some View {
+        let longCode = (1...20).map { "print(\"Line \($0)\")" }.joined(separator: "\n")
+        let htmls = ["<pre><code class=\"language-text\">Hi Claire,\n\nThanks for your time today. I'll send the proposal by Friday.\n\nBest,\nArnaud</code></pre>",
+                     "<pre><code class=\"language-python\">print(\"Hello, world!\")</code></pre>",
+                     "<pre><code>let answer = 42;</code></pre>",
+                     "<pre><code class=\"language-python\">\(longCode)</code></pre>"]
+        
+        return VStack(alignment: .leading, spacing: 4.0) {
+            ForEach(htmls, id: \.self) { html in
+                if let attributedString = attributedStringBuilder.fromHTML(html) {
+                    FormattedBodyText(attributedString: attributedString)
+                        .bubbleBackground()
+                }
+            }
+        }
+        .padding()
     }
     
     @ViewBuilder
