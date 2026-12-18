@@ -220,7 +220,7 @@ struct HomeScreen: View {
     /// Leveragers: the same settings icon as Element Web.
     private var brandSettingsButton: some View {
         Button {
-            context.send(viewAction: .showSettings)
+            context.send(viewAction: .avatarAction(.showSettings))
         } label: {
             CompoundIcon(\.settingsSolid, size: .small, relativeTo: .compound.bodyLG)
         }
