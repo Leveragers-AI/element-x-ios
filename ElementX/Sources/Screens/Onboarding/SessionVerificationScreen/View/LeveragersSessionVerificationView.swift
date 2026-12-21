@@ -12,6 +12,12 @@ import SwiftUI
 /// person accepts it on the other device (step 1) and compares the symbols (step 2).
 struct LeveragersSessionVerificationView: View {
     @ObservedObject var context: SessionVerificationScreenViewModel.Context
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    // Fewer columns at accessibility sizes, so the symbol names stay whole.
+    private var emojiColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
+    }
     
     var body: some View {
         LeveragersIdentityPage {
@@ -79,7 +85,7 @@ struct LeveragersSessionVerificationView: View {
             title(LeveragersL10n.sessionVerificationCompareTitle,
                   subtitle: LeveragersL10n.sessionVerificationCompareSubtitle)
             
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            LazyVGrid(columns: emojiColumns, spacing: 8) {
                 // By position: the same symbol can come twice.
                 ForEach(Array(emojis.enumerated()), id: \.offset) { _, emoji in
                     LeveragersEmojiTile(emoji: emoji)
@@ -158,8 +164,9 @@ private struct LeveragersEmojiTile: View {
                 .font(.compound.bodyXS)
                 .foregroundStyle(.compound.textSecondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+                // One line, shrunk rather than cut mid-word, so every tile has the same height.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 10)
