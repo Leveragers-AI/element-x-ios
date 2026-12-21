@@ -19,6 +19,10 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     
     private var actionsSubject: PassthroughSubject<SessionVerificationScreenViewModelAction, Never> = .init()
     
+    /// Leveragers: how long the request waits for the other device before the screen offers to send it again.
+    private let unansweredRequestDelay: Duration
+    private var unansweredRequestTask: Task<Void, Never>?
+    
     var actions: AnyPublisher<SessionVerificationScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
@@ -26,9 +30,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     init(sessionVerificationControllerProxy: SessionVerificationControllerProxyProtocol,
          flow: SessionVerificationScreenFlow,
          userSession: UserSessionProtocol,
-         verificationState: SessionVerificationScreenStateMachine.State = .initial) {
+         verificationState: SessionVerificationScreenStateMachine.State = .initial,
+         unansweredRequestDelay: Duration = .seconds(45)) {
         self.sessionVerificationControllerProxy = sessionVerificationControllerProxy
         self.flow = flow
+        self.unansweredRequestDelay = unansweredRequestDelay
         
         stateMachine = SessionVerificationScreenStateMachine(state: verificationState)
         
@@ -39,6 +45,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                    mediaProvider: userSession.mediaProvider)
         
         setupStateMachine()
+        
+        // Leveragers: as on Element Web, choosing the other device sends the request, no extra tap needed.
+        if state.isBranded, verificationState == .initial {
+            stateMachine.processEvent(.requestVerification)
+        }
         
         sessionVerificationControllerProxy.actions
             .receive(on: DispatchQueue.main)
@@ -103,6 +114,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             actionsSubject.send(.finished)
         case .done:
             actionsSubject.send(.finished)
+        case .resendRequest:
+            state.isResendingRequest = true
+            stateMachine.processEvent(.cancel)
         }
     }
     
@@ -122,6 +136,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             guard let self else { return }
             
             state.verificationState = context.toState
+            if state.isBranded {
+                watchForUnansweredRequest()
+            }
             
             switch (context.fromState, context.event, context.toState) {
             case (.initial, .acceptVerificationRequest, .acceptingVerificationRequest):
@@ -148,6 +165,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                 cancelVerification()
             case (_, _, .verified):
                 actionsSubject.send(.finished)
+            case (.cancelled, .restart, .initial) where state.isBranded:
+                // A new transition can't start from within this handler.
+                Task { self.stateMachine.processEvent(.requestVerification) }
+            case (_, _, .cancelled) where state.isResendingRequest:
+                Task { self.stateMachine.processEvent(.restart) }
             case (.initial, _, .cancelled):
                 switch flow {
                 case .deviceResponder, .userResponder:
@@ -162,6 +184,27 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         
         stateMachine.addErrorHandler { context in
             MXLog.error("Failed transition with context: \(context)")
+        }
+    }
+    
+    /// Leveragers: says so once the other device leaves the request unanswered for a while.
+    private func watchForUnansweredRequest() {
+        if state.verificationState == .requestingVerification {
+            state.isResendingRequest = false
+        }
+        guard state.verificationState == .requestingVerification else {
+            unansweredRequestTask?.cancel()
+            unansweredRequestTask = nil
+            state.isRequestUnanswered = false
+            return
+        }
+        guard unansweredRequestTask == nil else { return }
+        
+        unansweredRequestTask = Task { [weak self] in
+            guard let delay = self?.unansweredRequestDelay else { return }
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, state.verificationState == .requestingVerification else { return }
+            state.isRequestUnanswered = true
         }
     }
     

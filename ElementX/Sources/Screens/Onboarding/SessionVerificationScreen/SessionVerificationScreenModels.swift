@@ -22,6 +22,8 @@ enum SessionVerificationScreenViewAction {
     case decline
     case cancel
     case done
+    /// Leveragers: cancels the unanswered request and sends a new one.
+    case resendRequest
 }
 
 struct SessionVerificationScreenViewState: BindableState {
@@ -30,6 +32,16 @@ struct SessionVerificationScreenViewState: BindableState {
     var ownProfile: UserProfile
     
     var verificationState: SessionVerificationScreenStateMachine.State
+    /// Leveragers: whether the other device hasn't answered the request for a while.
+    var isRequestUnanswered = false
+    /// Leveragers: whether the unanswered request is being cancelled to send a new one.
+    var isResendingRequest = false
+    
+    /// Leveragers: whether the screen looks like on Element Web, for the confirmation of this device by another one.
+    var isBranded: Bool {
+        guard case .deviceInitiator = flow else { return false }
+        return LeveragersTheme.hasBrandedIdentityConfirmation
+    }
     
     var headerIcon: (keyPath: KeyPath<CompoundIcons, Image>, style: BigIcon.Style) {
         switch verificationState {

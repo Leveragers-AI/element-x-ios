@@ -16,6 +16,8 @@ enum LeveragersTheme {
     static let hasTranslucentRoomBars = true
     /// Whether the sign-in screen shows the brand lockup above an email field rather than Element's start screen.
     static let hasBrandedSignIn = true
+    /// Whether the identity confirmation of a new device looks like on Element Web rather than Element's screens.
+    static let hasBrandedIdentityConfirmation = true
     
     /// Overrides the Compound colours with the Leveragers palette in light appearance.
     static func apply() {

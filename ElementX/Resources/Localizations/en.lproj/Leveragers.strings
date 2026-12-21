@@ -39,3 +39,67 @@
 
 /* Banner at the top of the screen when the homeserver can't be reached while the phone is on Wi-Fi (often a Wi-Fi that no longer reaches the internet). Elsewhere, Element's "Server unreachable". */
 "common_server_unreachable" = "Server unreachable, try turning off Wi-Fi";
+
+/* Identity confirmation of a new device, as on Element Web: title of the choice screen. */
+"screen_identity_confirmation_leveragers_title" = "Confirm it's you";
+/* Identity confirmation: under the title, when another device can confirm this one. */
+"screen_identity_confirmation_leveragers_subtitle" = "To protect your conversations, each new device is confirmed once. It takes less than a minute.";
+/* Identity confirmation: under the title, when no other device is signed in. */
+"screen_identity_confirmation_leveragers_subtitle_alone" = "No other device is signed in to your account. Open Agents on your computer or another phone, then come back here.";
+/* Identity confirmation: title of the option confirming with another device. */
+"screen_identity_confirmation_leveragers_device_title" = "With another device";
+/* Identity confirmation: description of the option confirming with another device. */
+"screen_identity_confirmation_leveragers_device_description" = "A computer or phone where Agents is already open.";
+/* Identity confirmation: description of the option when no other device is signed in. */
+"screen_identity_confirmation_leveragers_device_none" = "No other device is signed in to your account.";
+/* Identity confirmation: button or link to type the recovery key. */
+"screen_identity_confirmation_leveragers_use_recovery_key" = "Use a recovery key";
+/* Identity confirmation: tip when no other device is signed in but the account has a recovery key. */
+"screen_identity_confirmation_leveragers_alone_tip" = "Don't use Agents anywhere else? Use your recovery key. Don't have it? Contact the Leveragers team.";
+/* Identity confirmation: when there is neither another device nor a recovery key. The identity can't be reset in the app. */
+"screen_identity_confirmation_leveragers_contact" = "Contact the Leveragers team: they will help you confirm this device.";
+/* Identity confirmed: title. */
+"screen_identity_confirmed_leveragers_title" = "You're all set";
+/* Identity confirmed: under the title. */
+"screen_identity_confirmed_leveragers_subtitle" = "This device can now read all your conversations.";
+/* Identity confirmation with another device: step shown above the title. */
+"screen_session_verification_leveragers_step" = "Step %1$d of 2";
+/* Identity confirmation with another device: title while the request waits on the other device. */
+"screen_session_verification_leveragers_waiting_title" = "Accept the request on your other device";
+/* Identity confirmation with another device: under the title while the request waits. */
+"screen_session_verification_leveragers_waiting_subtitle" = "Open Agents on your computer or other phone: a confirmation request just arrived there.";
+/* Identity confirmation with another device: status next to a pulsing dot, also on the button once the symbols match. */
+"screen_session_verification_leveragers_waiting_status" = "Waiting for your other device…";
+/* Identity confirmation with another device: title of the notification drawn on the other device (illustration). */
+"screen_session_verification_leveragers_notification_title" = "New sign-in to confirm";
+/* Identity confirmation with another device: buttons of the notification drawn on the other device (illustration). */
+"screen_session_verification_leveragers_notification_decline" = "Decline";
+"screen_session_verification_leveragers_notification_accept" = "Accept";
+/* Identity confirmation with another device: title when the other device hasn't answered for a while. */
+"screen_session_verification_leveragers_silent_title" = "Nothing on your other device?";
+/* Identity confirmation with another device: under the title when the other device hasn't answered. */
+"screen_session_verification_leveragers_silent_subtitle" = "Check that Agents is open on that device and online, then send the request again.";
+/* Identity confirmation with another device: button sending the request again. */
+"screen_session_verification_leveragers_resend" = "Send the request again";
+/* Identity confirmation with another device: title once the request was cancelled. */
+"screen_session_verification_leveragers_cancelled_title" = "The request was cancelled";
+/* Identity confirmation with another device: under the title once the request was cancelled. */
+"screen_session_verification_leveragers_cancelled_subtitle" = "You can send it again.";
+/* Identity confirmation with another device: title above the symbols to compare. */
+"screen_session_verification_leveragers_compare_title" = "Do the symbols match?";
+/* Identity confirmation with another device: under the title, above the symbols to compare. */
+"screen_session_verification_leveragers_compare_subtitle" = "Compare them with the ones on your other device, in the same order.";
+/* Identity confirmation with another device: the symbols match. */
+"screen_session_verification_leveragers_match" = "Yes, they match";
+/* Identity confirmation with another device: the symbols don't match. */
+"screen_session_verification_leveragers_no_match" = "No, they're different";
+/* Identity confirmation with the recovery key: title. */
+"screen_recovery_key_confirm_leveragers_title" = "Enter your recovery key";
+/* Identity confirmation with the recovery key: under the title. */
+"screen_recovery_key_confirm_leveragers_subtitle" = "48 characters, in groups of 4.";
+/* Identity confirmation with the recovery key: label of the field. */
+"screen_recovery_key_confirm_leveragers_label" = "Recovery key";
+/* Identity confirmation with the recovery key: under the field when the key is wrong. */
+"screen_recovery_key_confirm_leveragers_wrong" = "This key doesn't match. Check each group of characters.";
+/* Identity confirmation with the recovery key: below the button. */
+"screen_recovery_key_confirm_leveragers_help" = "Don't have your key? Ask the Leveragers team for it.";
