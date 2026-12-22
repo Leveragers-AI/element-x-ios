@@ -11,20 +11,16 @@ typealias ChatMessage = CallModel.ChatMessage
 /// One message of the thread.
 struct ChatMessageRow: View {
     let message: ChatMessage
-    var agentName: String
-    var agentAvatar: UIImage?
-    var showSender = false
     var downloadingFilePath: String?
     var onOpenFile: ((ChatMessage) -> Void)?
-
+    
     var body: some View {
         switch message.role {
         case .user:
             // Someone else writing in the room during the call: their name over the bubble.
-            UserBubble(text: message.text, time: message.time, senderName: message.sender)
+            UserBubble(text: message.text, senderName: message.sender)
         case .assistant:
-            AssistantBubble(text: message.text, time: message.time,
-                            agentName: showSender ? agentName : nil, agentAvatar: agentAvatar)
+            AssistantBubble(text: message.text)
         case .tool:
             ToolRow(message: message)
         case .file:
@@ -53,7 +49,7 @@ struct AgentAvatar: View {
     let name: String
     var image: UIImage?
     var size: CGFloat = 32
-
+    
     var body: some View {
         Group {
             if let image {
@@ -63,7 +59,7 @@ struct AgentAvatar: View {
                     .aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
-                    Circle().fill(VoiceBrand.ink)
+                    Circle().fill(VoiceBrand.navy)
                     Text(VoiceBrand.initial(for: name))
                         .font(.system(size: size * 0.44, weight: .bold))
                         .foregroundStyle(.white)
@@ -78,12 +74,11 @@ struct AgentAvatar: View {
 
 // MARK: - Bubbles
 
-/// My words, on the right, navy with white ink.
+/// My words, on the right, in pale indigo. No time: the call's timer is on screen.
 struct UserBubble: View {
     let text: String
-    var time: Date?
     var senderName: String?
-
+    
     var body: some View {
         HStack {
             Spacer(minLength: 48)
@@ -95,83 +90,41 @@ struct UserBubble: View {
                         .foregroundStyle(VoiceBrand.onOutgoingSecondary)
                         .lineLimit(1)
                 }
-                BubbleText(text: text, time: time,
-                           timeColor: VoiceBrand.onOutgoingSecondary,
-                           textColor: VoiceBrand.onOutgoing,
-                           linkColor: .white)
+                BubbleText(text: text, color: VoiceBrand.onOutgoing)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(VoiceBrand.outgoingBubble, in: BubbleShape(tail: .right))
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, 6)
     }
 }
 
 /// The agent's words: a reading block rather than a bubble, so long answers get the screen's
-/// width (a bubble left 35 characters per line). Name and time on one line at the top.
+/// width. No name nor picture: the agent is the only one there, right above.
 struct AssistantBubble: View {
     let text: String
-    var time: Date?
-    /// Shown at the head of a group only.
-    var agentName: String?
-    var agentAvatar: UIImage?
-
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 7) {
-                if let agentName, !agentName.isEmpty {
-                    AgentAvatar(name: agentName, image: agentAvatar, size: 20)
-                    Text(agentName)
-                        .font(VoiceFont.display(13, .semibold, relativeTo: .footnote))
-                        .foregroundStyle(VoiceBrand.inkSecondary)
-                }
-                let stamp = timeLabel(time)
-                if !stamp.isEmpty {
-                    Text(stamp)
-                        .font(.caption2)
-                        .foregroundStyle(VoiceBrand.inkFaint)
-                        .monospacedDigit()
-                }
-                Spacer(minLength: 0)
-            }
-            BubbleText(text: text, time: nil, timeColor: VoiceBrand.inkSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
+        BubbleText(text: text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
     }
 }
 
-/// Bubble text with the time under it, aligned right.
 private struct BubbleText: View {
     let text: String
-    let time: Date?
-    var timeColor: Color
-    var textColor: Color = VoiceBrand.ink
-    var linkColor: Color = VoiceBrand.ink
-
+    var color: Color = VoiceBrand.ink
+    
     var body: some View {
-        let stamp = timeLabel(time)
-        VStack(alignment: .trailing, spacing: 0) {
-            Text(Self.markdown(text))
-                .foregroundStyle(textColor)
-                .font(.body)
-                .lineSpacing(4)
-                .tint(linkColor)
-                .fixedSize(horizontal: false, vertical: true)
-            if !stamp.isEmpty {
-                Text(stamp)
-                    .font(.caption2)
-                    .foregroundStyle(timeColor)
-                    .monospacedDigit()
-                    .padding(.top, 1)
-            }
-        }
+        Text(Self.markdown(text))
+            .foregroundStyle(color)
+            .font(.body)
+            .lineSpacing(4)
+            .tint(color)
+            .fixedSize(horizontal: false, vertical: true)
     }
-
+    
     /// Inline markdown keeping line breaks; plain text when parsing fails.
     static func markdown(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
@@ -185,13 +138,13 @@ struct BubbleShape: InsettableShape {
     var tail: Tail
     var radius: CGFloat = 14
     var inset: CGFloat = 0
-
+    
     func inset(by amount: CGFloat) -> some InsettableShape {
         var shape = self
         shape.inset += amount
         return shape
     }
-
+    
     func path(in rect: CGRect) -> Path {
         let r = rect.insetBy(dx: inset, dy: inset)
         let small: CGFloat = 4
@@ -204,60 +157,44 @@ struct BubbleShape: InsettableShape {
 
 // MARK: - Tool row
 
-/// A tool call: a spinner then a check, the plain summary in full, and the duration. The
+/// A tool call, one discreet line: a spinner then a check, and the plain summary in full. The
 /// technical tool name is never shown: until the summary arrives, three dots.
 struct ToolRow: View {
     let message: ChatMessage
-
+    
     private var label: String? {
         if let summary = message.toolSummary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return summary
         }
         return message.toolRunning ? nil : tr("Outil terminé", "Tool finished", "Herramienta terminada")
     }
-
+    
     var body: some View {
-        let accent = message.toolRunning ? VoiceBrand.toolAccent : VoiceBrand.success
-        return HStack(alignment: .top, spacing: 8) {
-            Color.clear.frame(width: 10, height: 1)
-            HStack(alignment: .top, spacing: 8) {
-                Group {
-                    if message.toolRunning {
-                        ProgressView().controlSize(.mini).tint(VoiceBrand.toolAccent)
-                            .frame(width: 14, height: 14)
-                    } else {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(VoiceBrand.success)
-                            .font(.caption)
-                    }
-                }
-                .padding(.top, 1)
-                if let label {
-                    Text(label)
-                        .font(.caption)
-                        .foregroundStyle(VoiceBrand.ink.opacity(0.78))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.opacity)
+        HStack(alignment: label == nil ? .center : .firstTextBaseline, spacing: 8) {
+            Group {
+                if message.toolRunning {
+                    ProgressView().controlSize(.mini).tint(VoiceBrand.toolAccent)
                 } else {
-                    TypingDots(dot: 5, color: VoiceBrand.toolAccent.opacity(0.8))
-                        .padding(.vertical, 4)
-                        .accessibilityLabel(tr("Un outil tourne", "A tool is running", "Una herramienta está en marcha"))
-                }
-                if let ms = message.toolDurationMs, !message.toolRunning {
-                    Text(ms < 1000 ? "\(ms) ms" : String(format: "%.1f s", Double(ms) / 1000))
-                        .font(.caption2)
-                        .foregroundStyle(VoiceBrand.inkSecondary.opacity(0.7))
-                        .monospacedDigit()
-                        .padding(.top, 1)
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(VoiceBrand.toolAccent)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(accent.opacity(0.22), lineWidth: 1))
-            Spacer(minLength: 40)
+            .frame(width: 14)
+            .accessibilityHidden(true)
+            if let label {
+                Text(label)
+                    .font(.footnote)
+                    .foregroundStyle(VoiceBrand.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+            } else {
+                TypingDots(dot: 5, color: VoiceBrand.toolAccent.opacity(0.8))
+                    .accessibilityLabel(tr("Un outil tourne", "A tool is running", "Una herramienta está en marcha"))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
         .animation(.easeInOut(duration: 0.3), value: message.toolRunning)
         .animation(.easeInOut(duration: 0.3), value: message.toolSummary)
     }
@@ -268,7 +205,7 @@ struct TypingDots: View {
     var dot: CGFloat = 7
     var color: Color = VoiceBrand.inkSecondary
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+    
     var body: some View {
         if reduceMotion {
             row(active: -1)
@@ -278,7 +215,7 @@ struct TypingDots: View {
             }
         }
     }
-
+    
     private func row(active: Int) -> some View {
         HStack(spacing: dot * 0.7) {
             ForEach(0..<3, id: \.self) { i in
@@ -300,9 +237,11 @@ struct TypingDots: View {
 struct TopicReplyCard: View {
     let message: ChatMessage
     @State private var expanded = false
-
-    private var collapsible: Bool { message.text.count > 280 }
-
+    
+    private var collapsible: Bool {
+        message.text.count > 280
+    }
+    
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
@@ -356,31 +295,52 @@ struct FileBubble: View {
     let message: ChatMessage
     var isDownloading = false
     var onOpen: ((ChatMessage) -> Void)?
-
-    private var isMine: Bool { message.fileSender != .assistant }
-    private var name: String { message.fileName ?? message.text }
-    private var openable: Bool { onOpen != nil && !message.fileUploading && message.filePath?.isEmpty == false }
-
+    
+    private var isMine: Bool {
+        message.fileSender != .assistant
+    }
+    
+    private var name: String {
+        message.fileName ?? message.text
+    }
+    
+    private var openable: Bool {
+        onOpen != nil && !message.fileUploading && message.filePath?.isEmpty == false
+    }
+    
     var body: some View {
         HStack(spacing: 6) {
-            if isMine { Spacer(minLength: 48) }
-            Button { if openable { onOpen?(message) } } label: { bubble }
+            if isMine {
+                Spacer(minLength: 48)
+            }
+            Button {
+                if openable {
+                    onOpen?(message)
+                }
+            } label: { bubble }
                 .buttonStyle(.plain)
                 .disabled(!openable)
-            if !isMine { Spacer(minLength: 48) }
+            if !isMine {
+                Spacer(minLength: 48)
+            }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .padding(.horizontal, 6)
     }
-
-    private var ink: Color { isMine ? VoiceBrand.onOutgoing : VoiceBrand.ink }
-    private var inkSecondary: Color { isMine ? VoiceBrand.onOutgoingSecondary : VoiceBrand.inkSecondary }
-
+    
+    private var ink: Color {
+        isMine ? VoiceBrand.onOutgoing : VoiceBrand.ink
+    }
+    
+    private var inkSecondary: Color {
+        isMine ? VoiceBrand.onOutgoingSecondary : VoiceBrand.inkSecondary
+    }
+    
     private var bubble: some View {
         HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(isMine ? Color.white.opacity(0.20) : VoiceBrand.turquoise.opacity(0.22))
+                    .fill(isMine ? VoiceBrand.orbOpen.opacity(0.18) : VoiceBrand.turquoise.opacity(0.22))
                     .frame(width: 34, height: 34)
                 if message.fileUploading || isDownloading {
                     ProgressView().controlSize(.small).tint(ink)
@@ -400,7 +360,7 @@ struct FileBubble: View {
                     .font(.caption2)
                     .foregroundStyle(inkSecondary)
             }
-            if openable && !isDownloading {
+            if openable, !isDownloading {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 16))
                     .foregroundStyle(inkSecondary)
@@ -413,10 +373,14 @@ struct FileBubble: View {
         .overlay(isMine ? nil : BubbleShape(tail: .left).strokeBorder(VoiceBrand.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
-
+    
     private var subtitle: String {
-        if message.fileUploading { return tr("Envoi en cours…", "Sending…", "Enviando…") }
-        if isDownloading { return tr("Téléchargement…", "Downloading…", "Descargando…") }
+        if message.fileUploading {
+            return tr("Envoi en cours…", "Sending…", "Enviando…")
+        }
+        if isDownloading {
+            return tr("Téléchargement…", "Downloading…", "Descargando…")
+        }
         switch ext {
         case "jpg", "jpeg", "png", "gif", "webp", "heic": return tr("Image", "Image", "Imagen")
         case "mp4", "mov", "m4v", "avi", "webm": return tr("Vidéo", "Video", "Vídeo")
@@ -426,7 +390,7 @@ struct FileBubble: View {
         default: return ext.uppercased()
         }
     }
-
+    
     private var iconName: String {
         switch ext {
         case "jpg", "jpeg", "png", "gif", "webp", "heic": return "photo"
@@ -437,8 +401,10 @@ struct FileBubble: View {
         default: return "doc"
         }
     }
-
-    private var ext: String { (name as NSString).pathExtension.lowercased() }
+    
+    private var ext: String {
+        (name as NSString).pathExtension.lowercased()
+    }
 }
 
 // MARK: - Thread
@@ -446,61 +412,45 @@ struct FileBubble: View {
 /// The call's scrolling thread. It always follows the bottom: the thread is a few centimetres
 /// tall under the orb, the conversation starts empty and unfolds under the eyes, so there is no
 /// history to protect from a jump.
-struct ChatThread<Empty: View>: View {
+struct ChatThread: View {
     let messages: [ChatMessage]
-    var agentName: String
-    var agentAvatar: UIImage?
     var downloadingFilePath: String?
     var onOpenFile: ((ChatMessage) -> Void)?
-    @ViewBuilder var emptyPlaceholder: () -> Empty
-
+    /// The height of all the messages, scrolled out or not.
+    var onHeightChange: (CGFloat) -> Void = { _ in }
+    
     private let bottomID = "chat-bottom-sentinel"
-
+    
     var body: some View {
-        if messages.isEmpty {
-            emptyPlaceholder()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 6) {
-                        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-                            ChatMessageRow(message: message,
-                                           agentName: agentName,
-                                           agentAvatar: agentAvatar,
-                                           showSender: showsSender(at: index),
-                                           downloadingFilePath: downloadingFilePath,
-                                           onOpenFile: onOpenFile)
-                                .id(message.id)
-                                .padding(.top, showsSender(at: index) && index > 0 ? 6 : 0)
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        }
-                        Color.clear.frame(height: 1).id(bottomID)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(messages) { message in
+                        ChatMessageRow(message: message,
+                                       downloadingFilePath: downloadingFilePath,
+                                       onOpenFile: onOpenFile)
+                            .id(message.id)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
-                    .padding(.top, 16)
-                    .padding(.bottom, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(height: 1).id(bottomID)
                 }
-                .defaultScrollAnchor(.bottom)
-                .scrollIndicators(.hidden)
-                .softTopEdge()
-                .onChange(of: messages.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
-                }
-                // The reply being written: the count does not move, the last message grows. A
-                // plain scroll, often, is the smooth motion; an animation per chunk would stutter.
-                .onChange(of: messages.last?.text.count ?? 0) { _, _ in
-                    proxy.scrollTo(bottomID, anchor: .bottom)
-                }
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
+            }
+            .defaultScrollAnchor(.bottom)
+            .scrollIndicators(.hidden)
+            .softTopEdge()
+            .onChange(of: messages.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+            }
+            // The reply being written: the count does not move, the last message grows. A
+            // plain scroll, often, is the smooth motion; an animation per chunk would stutter.
+            .onChange(of: messages.last?.text.count ?? 0) { _, _ in
+                proxy.scrollTo(bottomID, anchor: .bottom)
             }
         }
-    }
-
-    /// The agent's name opens each group of its messages.
-    private func showsSender(at index: Int) -> Bool {
-        guard messages[index].role == .assistant else { return false }
-        guard index > 0 else { return true }
-        return messages[index - 1].role != .assistant
     }
 }
 

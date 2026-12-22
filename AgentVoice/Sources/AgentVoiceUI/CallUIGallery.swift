@@ -13,7 +13,10 @@ import SwiftUI
 public struct CallUIGallery: View {
     public enum Surface: String, CaseIterable, Identifiable, Sendable {
         case call, pill, liveActivity
-        public var id: String { rawValue }
+        public var id: String {
+            rawValue
+        }
+        
         var title: String {
             switch self {
             case .call: return "Appel"
@@ -22,7 +25,7 @@ public struct CallUIGallery: View {
             }
         }
     }
-
+    
     private let agentName: String
     private let agentAvatar: UIImage?
     @State private var surface: Surface
@@ -30,7 +33,7 @@ public struct CallUIGallery: View {
     @State private var showsPortrait = true
     @State private var model = PreviewCallModel()
     @Environment(\.dismiss) private var dismiss
-
+    
     /// - Parameters:
     ///   - agentName: the name shown in every state.
     ///   - agentAvatar: a picture to show (e.g. a room's avatar); `nil` shows the cloudy orb.
@@ -39,10 +42,15 @@ public struct CallUIGallery: View {
         self.agentAvatar = agentAvatar
         _surface = State(initialValue: surface)
     }
-
-    private var scenario: GalleryScenario { GalleryScenario.all[index] }
-    private var avatar: UIImage? { showsPortrait ? agentAvatar : nil }
-
+    
+    private var scenario: GalleryScenario {
+        GalleryScenario.all[index]
+    }
+    
+    private var avatar: UIImage? {
+        showsPortrait ? agentAvatar : nil
+    }
+    
     public var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -73,7 +81,7 @@ public struct CallUIGallery: View {
         .task { scenario.apply(to: model) }
         .onChange(of: index) { _, _ in scenario.apply(to: model) }
     }
-
+    
     private var picker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker("Surface", selection: $surface) {
@@ -81,7 +89,7 @@ public struct CallUIGallery: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
-
+            
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(Array(GalleryScenario.all.enumerated()), id: \.offset) { i, scenario in
@@ -100,7 +108,7 @@ public struct CallUIGallery: View {
                 .padding(.horizontal, 16)
             }
             .scrollIndicators(.hidden)
-
+            
             Text(scenario.note)
                 .font(.caption)
                 .foregroundStyle(VoiceBrand.inkFaint)
@@ -124,15 +132,15 @@ struct GalleryStage: View {
     var startedAt = Date().addingTimeInterval(-754)
     /// Off for still renders: the levels are then the scenario's fixed ones.
     var animatesVoice = true
-    var onMinimize: () -> Void = {}
-    var onExpand: () -> Void = {}
-
+    var onMinimize: () -> Void = { }
+    var onExpand: () -> Void = { }
+    
     var body: some View {
         switch surface {
         case .call:
             voiceDriver {
                 CallScreen(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                           onMinimize: onMinimize, onHangUp: {})
+                           onMinimize: onMinimize, onHangUp: { })
             }
         case .pill:
             voiceDriver {
@@ -140,7 +148,7 @@ struct GalleryStage: View {
                     FakeRoom(agentName: agentName)
                     FloatingPill(edge: .constant(.top)) {
                         PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                                    onExpand: onExpand, onHangUp: {})
+                                    onExpand: onExpand, onHangUp: { })
                     }
                 }
             }
@@ -152,12 +160,12 @@ struct GalleryStage: View {
                                            startedAt: scenario.input.sessionReady ? startedAt : nil))
         }
     }
-
+    
     /// Plays a voice in the fake call, at the two time scales of real speech (syllables and
     /// sentences), so the orb shows a behaviour and not a pose.
     @ViewBuilder private func voiceDriver<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         let view = content()
-        if animatesVoice && scenario.voice != .silent {
+        if animatesVoice, scenario.voice != .silent {
             TimelineView(.animation) { ctx in
                 view
                     .onChange(of: ctx.date) { _, date in
@@ -173,7 +181,7 @@ struct GalleryStage: View {
             view
         }
     }
-
+    
     static func envelope(_ t: TimeInterval) -> Float {
         let syllables = abs(sin(t * 5.3)) * 0.62 + abs(sin(t * 8.1)) * 0.38
         let phrase = max(0, sin(t * 0.42))
@@ -184,7 +192,7 @@ struct GalleryStage: View {
 /// A stand-in for an Element room behind the pill.
 private struct FakeRoom: View {
     let agentName: String
-
+    
     var body: some View {
         ZStack(alignment: .top) {
             VoiceBrand.canvas.ignoresSafeArea()
@@ -196,11 +204,15 @@ private struct FakeRoom: View {
                     .padding(.top, 84)
                 ForEach(0..<6) { i in
                     HStack {
-                        if i.isMultiple(of: 2) { Spacer(minLength: 60) }
+                        if i.isMultiple(of: 2) {
+                            Spacer(minLength: 60)
+                        }
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(i.isMultiple(of: 2) ? Color(voiceHex: 0xE7EDF6) : Color(voiceHex: 0xF1EDE6))
                             .frame(height: CGFloat(44 + (i * 17) % 50))
-                        if !i.isMultiple(of: 2) { Spacer(minLength: 60) }
+                        if !i.isMultiple(of: 2) {
+                            Spacer(minLength: 60)
+                        }
                     }
                 }
                 Spacer()
@@ -217,7 +229,7 @@ private struct FakeRoom: View {
 struct LiveActivityBoard: View {
     let attributes: CallActivityAttributes
     let state: CallActivityAttributes.ContentState
-
+    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -281,7 +293,7 @@ struct LiveActivityBoard: View {
         // Inspection only: a tap on the card's buttons would run the real intents.
         .allowsHitTesting(false)
     }
-
+    
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
@@ -291,7 +303,7 @@ struct LiveActivityBoard: View {
             content()
         }
     }
-
+    
     private static let wallpaper = LinearGradient(colors: [Color(voiceHex: 0x9FB6CC), Color(voiceHex: 0xE8C79A), Color(voiceHex: 0xC98F63)],
                                                   startPoint: .top, endPoint: .bottom)
 }
@@ -309,29 +321,60 @@ final class PreviewCallModel: CallScreenModel {
     var downloadingFilePath: String?
     var previewURL: URL?
     var downloadError: String?
-
-    var visualInput: CallModel.VisualInput { input }
-    var isConnected: Bool { input.connection == .connected }
-    var micMuted: Bool { input.micMuted }
-    var listening: Bool { input.listening }
-    var introWaiting: Bool { input.introWaiting }
-    var pushToTalk: Bool { input.pushToTalk }
-    var assistantSpeaking: Bool { input.assistantSpeaking }
+    
+    var visualInput: CallModel.VisualInput {
+        input
+    }
+    
+    var isConnected: Bool {
+        input.connection == .connected
+    }
+    
+    var micMuted: Bool {
+        input.micMuted
+    }
+    
+    var listening: Bool {
+        input.listening
+    }
+    
+    var introWaiting: Bool {
+        input.introWaiting
+    }
+    
+    var pushToTalk: Bool {
+        input.pushToTalk
+    }
+    
+    var assistantSpeaking: Bool {
+        input.assistantSpeaking
+    }
+    
     var acceptsSpeech: Bool {
         isConnected && input.sessionReady && input.listening && !input.micMuted && !input.tooling && !input.introWaiting
     }
-
-    func toggleMicMuted() { input.micMuted.toggle() }
-    func startListening() { input.listening = true; input.micFailure = nil }
-    func pttBegin() {}
-    func pttEnd() {}
-    func openAttachment(_ message: CallModel.ChatMessage) {}
+    
+    func toggleMicMuted() {
+        input.micMuted.toggle()
+    }
+    
+    func redial() {
+        input = .init(connection: .connecting, listening: false, sessionReady: false); messages = []
+    }
+    
+    func startListening() {
+        input.listening = true; input.micFailure = nil
+    }
+    
+    func pttBegin() { }
+    func pttEnd() { }
+    func openAttachment(_ message: CallModel.ChatMessage) { }
 }
 
 /// One state of a call.
 struct GalleryScenario {
     enum Voice { case silent, mic, output }
-
+    
     let title: String
     let note: String
     var input = CallModel.VisualInput()
@@ -344,7 +387,7 @@ struct GalleryScenario {
         case .mic, .output: return 0.7
         }
     }
-
+    
     @MainActor
     func apply(to model: PreviewCallModel) {
         model.input = input
@@ -352,17 +395,17 @@ struct GalleryScenario {
         model.micLevel = voice == .mic ? stillLevel : 0
         model.outputLevel = voice == .output ? stillLevel : 0
     }
-
+    
     static let sampleThread: [CallModel.ChatMessage] = [
         .init(role: .user, text: "Où en est le dossier de financement ?", time: Date()),
         .init(role: .tool, text: "", time: Date(), toolSummary: "Je relis le dossier dans le Drive", toolRunning: false, toolDurationMs: 1840),
         .init(role: .assistant, text: "Il est complet côté juridique. Il manque le **prévisionnel à 18 mois** : je te le prépare ?", time: Date())
     ]
-
+    
     static let all: [GalleryScenario] = [
         .init(title: "À l'écoute", note: "Micro ouvert, personne ne parle. L'orbe indigo : la parole est à moi."),
         .init(title: "Je parle", note: "Ma voix ne travaille que le halo ; le portrait ne bouge pas, aucun anneau.", voice: .mic),
-        .init(title: "Il réfléchit", note: "J'ai fini de parler, il calcule : anneau conique, respiration ample, ambre.",
+        .init(title: "Il réfléchit", note: "J'ai fini de parler, il calcule : anneau conique, respiration ample, turquoise.",
               input: .init(awaitingReply: true)),
         .init(title: "Il répond", note: "Du son sort : anneaux qui s'échappent. Barge-in armé, la phrase le dit.",
               input: .init(assistantSpeaking: true, bargeInArmed: true, assistantAudible: true), voice: .output),
@@ -371,9 +414,9 @@ struct GalleryScenario {
         .init(title: "Outil", note: "Non interruptible pendant ce temps.",
               input: .init(tooling: true),
               messages: sampleThread + [.init(role: .tool, text: "", time: Date(), toolSummary: nil, toolRunning: true)]),
-        .init(title: "Micro coupé", note: "L'orbe reste indigo : couper mon micro ne change pas à qui est la parole. La pastille et le bouton le disent.",
+        .init(title: "Micro coupé", note: "L'orbe reste indigo : couper mon micro ne change pas à qui est la parole. La phrase et le bouton le disent.",
               input: .init(micMuted: true)),
-        .init(title: "Coupé · il parle", note: "« Ton micro est coupé, je ne t'entends plus ».",
+        .init(title: "Coupé · il parle", note: "« Micro coupé, je ne t'entends plus ».",
               input: .init(micMuted: true, assistantSpeaking: true, assistantAudible: true), voice: .output),
         .init(title: "Fil vide", note: "L'appel vient de démarrer, rien n'a encore été dit.", messages: []),
         .init(title: "Connexion", note: "Le WebSocket n'est pas encore ouvert.",
