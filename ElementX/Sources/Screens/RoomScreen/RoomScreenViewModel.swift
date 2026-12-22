@@ -21,6 +21,7 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
     private let elementCallService: ElementCallServiceProtocol
     private let analyticsService: AnalyticsServiceProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let voiceCallState: VoiceCallState
     
     private var initialSelectedPinnedEventID: String?
     private let pinnedEventStringBuilder: RoomEventStringBuilder
@@ -55,13 +56,15 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
          roomProxy: JoinedRoomProxyProtocol,
          initialSelectedPinnedEventID: String?,
          analyticsService: AnalyticsServiceProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         voiceCallState: VoiceCallState = .shared) {
         clientProxy = userSession.clientProxy
         self.roomProxy = roomProxy
         userSettings = userSession.userSettings
         elementCallService = userSession.elementCallService
         self.analyticsService = analyticsService
         self.userIndicatorController = userIndicatorController
+        self.voiceCallState = voiceCallState
         
         self.initialSelectedPinnedEventID = initialSelectedPinnedEventID
         pinnedEventStringBuilder = .pinnedEventStringBuilder(userID: roomProxy.ownUserID, permalinkBuilder: PermalinkBuilder(userSettings: userSettings))
@@ -78,6 +81,7 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         
         updateRoomInfo(roomProxy.infoPublisher.value)
         setupSubscriptions(ongoingCallRoomIDPublisher: elementCallService.ongoingCallRoomIDPublisher)
+        setupVoiceCallButton()
         
         Task {
             await updateVerificationBadge()
@@ -120,6 +124,9 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
             actionsSubject.send(.stopLiveLocationSharing)
         case .tappedOpenLiveLocation:
             actionsSubject.send(.displayLiveLocation)
+        case .voiceCall:
+            actionsSubject.send(.removeComposerFocus)
+            voiceCallState.requestCall(roomID: roomProxy.id)
         }
     }
     
@@ -164,6 +171,20 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
     }
     
     // MARK: - Private
+    
+    /// Leveragers Voice: the call button shows in the rooms that can be called (none while calls are off).
+    private func setupVoiceCallButton() {
+        let roomID = roomProxy.id
+        voiceCallState.callableRoomIDsPublisher
+            .combineLatest(voiceCallState.openCallRoomIDPublisher)
+            .map { callableRoomIDs, openCallRoomID in
+                VoiceCallButtonState(roomID: roomID, callableRoomIDs: callableRoomIDs, openCallRoomID: openCallRoomID)
+            }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .weakAssign(to: \.state.voiceCallButton, on: self)
+            .store(in: &cancellables)
+    }
     
     private func setupSubscriptions(ongoingCallRoomIDPublisher: CurrentValuePublisher<String?, Never>) {
         userSettings.app.threadsEnabledPublisher

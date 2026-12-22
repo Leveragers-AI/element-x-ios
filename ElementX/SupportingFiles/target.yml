@@ -88,6 +88,9 @@ targets:
         ]
         NSCameraUsageDescription: To take pictures or videos and send them as a message $(APP_DISPLAY_NAME) needs access to the camera.
         NSMicrophoneUsageDescription: To record and send messages with audio, $(APP_DISPLAY_NAME) needs to access the microphone.
+        # Leveragers Voice: asked when a call starts, never before.
+        NSSpeechRecognitionUsageDescription: $(APP_DISPLAY_NAME) transcribes what you say in calls on this device, so that your agents understand you.
+        NSSupportsLiveActivities: true
         NSPhotoLibraryAddUsageDescription: This lets you save images and videos to your photo library.
         NSFaceIDUsageDescription: Face ID is used to access your app.
         UIBackgroundModes: [
@@ -232,6 +235,14 @@ targets:
     dependencies:
     - target: NSE
     - target: ShareExtension
+    # Leveragers Voice
+    - target: CallActivity
+    - package: AgentVoice
+      product: AgentVoiceCore
+    - package: AgentVoice
+      product: AgentVoiceUI
+    - package: AgentVoice
+      product: AgentVoiceActivity
     - target: MatrixRustSDKMocks
     - package: MatrixRustSDK
       embed: true

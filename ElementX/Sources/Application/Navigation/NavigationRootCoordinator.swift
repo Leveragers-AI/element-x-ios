@@ -8,6 +8,12 @@
 
 import SwiftUI
 
+/// Leveragers: an overlay coordinator that shows a view of its own while minimized, over the root, e.g. Voice's call
+/// pill (`VoiceCallOverlayCoordinator`). Only what that view draws takes touches; the root stays usable around it.
+protocol MinimizedOverlayProviding: AnyObject {
+    func toMinimizedPresentable() -> AnyView
+}
+
 @Observable class NavigationRootCoordinator: CoordinatorProtocol, CustomStringConvertible {
     fileprivate var rootModule: NavigationModule? {
         didSet {
@@ -249,6 +255,12 @@ private struct NavigationRootCoordinatorView: View {
                     coordinator.toPresentable()
                         .opacity(rootCoordinator.overlayPresentationMode == .minimized ? 0 : 1)
                         .transition(.opacity)
+                    
+                    // Leveragers: while minimized, an overlay can show something of its own over the root (Voice's call pill).
+                    if rootCoordinator.overlayPresentationMode == .minimized,
+                       let minimizable = coordinator as? MinimizedOverlayProviding {
+                        minimizable.toMinimizedPresentable()
+                    }
                 }
             }
             .animation(.elementDefault, value: rootCoordinator.overlayPresentationMode)

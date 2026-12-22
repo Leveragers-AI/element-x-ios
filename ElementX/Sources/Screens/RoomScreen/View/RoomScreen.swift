@@ -314,6 +314,7 @@ struct RoomScreen: View {
     
     private var hasTrailingToolbarItems: Bool {
         isMessageSelectionActive || context.viewState.shouldShowCallButton || context.viewState.roomThreadListEnabled
+            || context.viewState.voiceCallButton != .hidden // Leveragers Voice
     }
     
     @ToolbarContentBuilder
@@ -343,6 +344,16 @@ struct RoomScreen: View {
     
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
+        // Leveragers Voice: the call with the room's agent, apart from Element's call controls.
+        if context.viewState.voiceCallButton != .hidden {
+            ToolbarItem(placement: .primaryAction) {
+                VoiceCallToolbarButton(state: context.viewState.voiceCallButton, agentName: context.viewState.roomTitle) {
+                    context.send(viewAction: .voiceCall)
+                }
+            }
+            .backportSharedBackgroundVisibility(.hidden)
+        }
+        
         if !ProcessInfo.processInfo.isiOSAppOnMac || context.viewState.isNativeCallingEnabled {
             if context.viewState.shouldShowCallButton {
                 RoomCallControlsToolbar(viewState: context.viewState) { isVoiceCall in

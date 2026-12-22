@@ -325,6 +325,7 @@ struct ComposerToolbar: View {
         } stopRecording: {
             context.send(viewAction: .voiceMessage(.stopRecording))
         }
+        .unavailableDuringVoiceCall(mode == .idle) // Leveragers Voice
     }
     
     private var voiceMessageTrashButton: some View {
@@ -344,6 +345,7 @@ struct ComposerToolbar: View {
         } onScrubbing: { isScrubbing in
             context.send(viewAction: .voiceMessage(.scrubPlayback(scrubbing: isScrubbing)))
         }
+        .unavailableDuringVoiceCall() // Leveragers Voice
     }
 }
 

@@ -907,6 +907,14 @@ class MockScreen: Identifiable {
             // Use a sheet on top the the placeholder so we can test the dismissal.
             navigationRootCoordinator.setSheetCoordinator(navigationStackCoordinator)
             return PlaceholderScreenCoordinator(hideBrandChrome: false)
+        case .voiceRoom:
+            return VoiceUITestsScreens.room(navigationRootCoordinator: navigationRootCoordinator,
+                                            windowManager: windowManager,
+                                            appSettings: appSettings,
+                                            analytics: analytics,
+                                            userIndicatorController: userIndicatorController)
+        case .voiceCallGallery:
+            return VoiceUITestsScreens.gallery(navigationRootCoordinator: navigationRootCoordinator)
         case .autoUpdatingTimeline:
             let userID = "@mock:client.com"
             let userSettings = appSettings.userSettings(for: userID)

@@ -88,6 +88,7 @@ extension ClientProxyMock {
         roomsToAwait = []
         
         webRoomListSectionsSkippingReturnValue = .success(.empty)
+        leveragersVoiceEnabledInSpacesReturnValue = false
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"

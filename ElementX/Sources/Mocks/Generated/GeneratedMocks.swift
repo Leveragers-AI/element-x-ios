@@ -4313,6 +4313,48 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return webRoomListSectionsSkippingReturnValue
         }
     }
+    //MARK: - leveragersVoiceEnabled
+
+    private let leveragersVoiceEnabledInSpacesCallsCountLock = NSLock()
+    private nonisolated(unsafe) var leveragersVoiceEnabledInSpacesUnderlyingCallsCount = 0
+    var leveragersVoiceEnabledInSpacesCallsCount: Int {
+        get { leveragersVoiceEnabledInSpacesCallsCountLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingCallsCount } }
+        set { leveragersVoiceEnabledInSpacesCallsCountLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingCallsCount = newValue } }
+    }
+    var leveragersVoiceEnabledInSpacesCalled: Bool {
+        return leveragersVoiceEnabledInSpacesCallsCount > 0
+    }
+    private let leveragersVoiceEnabledInSpacesReceivedSpaceIDsLock = NSLock()
+    private nonisolated(unsafe) var leveragersVoiceEnabledInSpacesUnderlyingReceivedSpaceIDs: [String]?
+    var leveragersVoiceEnabledInSpacesReceivedSpaceIDs: [String]? {
+        get { leveragersVoiceEnabledInSpacesReceivedSpaceIDsLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReceivedSpaceIDs } }
+        set { leveragersVoiceEnabledInSpacesReceivedSpaceIDsLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReceivedSpaceIDs = newValue } }
+    }
+    private let leveragersVoiceEnabledInSpacesReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var leveragersVoiceEnabledInSpacesUnderlyingReceivedInvocations: [[String]] = []
+    var leveragersVoiceEnabledInSpacesReceivedInvocations: [[String]] {
+        get { leveragersVoiceEnabledInSpacesReceivedInvocationsLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReceivedInvocations } }
+        set { leveragersVoiceEnabledInSpacesReceivedInvocationsLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let leveragersVoiceEnabledInSpacesReturnValueLock = NSLock()
+    private nonisolated(unsafe) var leveragersVoiceEnabledInSpacesUnderlyingReturnValue: Bool?
+    var leveragersVoiceEnabledInSpacesReturnValue: Bool? {
+        get { leveragersVoiceEnabledInSpacesReturnValueLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReturnValue } }
+        set { leveragersVoiceEnabledInSpacesReturnValueLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var leveragersVoiceEnabledInSpacesClosure: (([String]) async -> Bool?)?
+
+    @concurrent func leveragersVoiceEnabled(inSpaces spaceIDs: [String]) async -> Bool? {
+        leveragersVoiceEnabledInSpacesCallsCountLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingCallsCount += 1 }
+        leveragersVoiceEnabledInSpacesReceivedSpaceIDs = spaceIDs
+        leveragersVoiceEnabledInSpacesReceivedInvocationsLock.withLock { leveragersVoiceEnabledInSpacesUnderlyingReceivedInvocations.append(spaceIDs) }
+        if let leveragersVoiceEnabledInSpacesClosure = leveragersVoiceEnabledInSpacesClosure {
+            return await leveragersVoiceEnabledInSpacesClosure(spaceIDs)
+        } else {
+            return leveragersVoiceEnabledInSpacesReturnValue
+        }
+    }
     //MARK: - ignoreUser
 
     private let ignoreUserCallsCountLock = NSLock()

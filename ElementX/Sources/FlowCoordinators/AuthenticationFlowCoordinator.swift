@@ -477,6 +477,9 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     // MARK: - Completion
     
     private func userHasSignedIn(userSession: UserSessionProtocol) {
+        // Leveragers Voice: the email domain typed on the start screen stays with the account.
+        LeveragersVoiceAccount(accountSettings: userSession.userSettings.account).rememberSignIn(withInput: appSettings.lastSignInEmail)
+        
         actionsSubject.send(.signInComplete(userSession: userSession))
         
         let newAccountProvider = authenticationService.homeserver.value.accountProvider
