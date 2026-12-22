@@ -8,7 +8,7 @@
 import Foundation
 
 nonisolated enum LeveragersVoice {
-    /// The defaults of the app group, shared with the call card's extension.
+    /// The defaults of the app group.
     static var sharedDefaults: UserDefaults {
         UserDefaults(suiteName: InfoPlistReader.main.appGroupIdentifier) ?? .standard
     }

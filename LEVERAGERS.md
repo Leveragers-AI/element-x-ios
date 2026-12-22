@@ -88,14 +88,14 @@ retape son adresse.
 ## Construction
 
 `.github/workflows/leveragers-testflight.yml`, sur l'étiquette de machine `xcode-27` de GitHub : `xcodegen`, puis
-`xcodebuild archive` et `-exportArchive` en signature **manuelle** (configuration Release des trois cibles :
+`xcodebuild archive` et `-exportArchive` en signature **manuelle** (configuration Release des quatre cibles :
 certificat Apple Distribution, profils App Store « Agents by Leveragers App Store », « … NSE App Store »,
-« … Share App Store »), puis envoi sur TestFlight par `altool` (ou Transporter) avec la clé API App Store Connect.
+« … Share App Store », « … Call Activity App Store »), puis envoi sur TestFlight par `altool` (ou Transporter) avec la clé API App Store Connect.
 La signature automatique de Xcode avec la clé API a été refusée par Apple (401) au premier essai ; les appels
 classiques à l'API avec la même clé passent. Certificat et profils créés par l'API depuis hub2 (clé privée sur hub2
 seulement). Numéro de build = numéro d'exécution du workflow ; version = `MARKETING_VERSION` de `project.yml`.
 Secrets du dépôt : `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `SIGNING_DIST_P12_BASE64`, `SIGNING_P12_PASSWORD`,
-`PROFILE_APP_BASE64`, `PROFILE_NSE_BASE64`, `PROFILE_SHARE_BASE64`. Les profils se recréent quand une capacité de
+`PROFILE_APP_BASE64`, `PROFILE_NSE_BASE64`, `PROFILE_SHARE_BASE64`, `PROFILE_CALL_BASE64`. Les profils se recréent quand une capacité de
 l'identifiant change. Lancé à la main avec `unit_tests=true`, le workflow passe aussi le lint SwiftFormat et les tests unitaires d'Element (sans les aperçus ni les tests d'interface). Le `ElementX.xcodeproj` du dépôt n'est pas tenu à jour de nos fichiers neufs : chaque construction lance `xcodegen`, qui les reprend des dossiers listés dans les `target.yml`. Depuis Element 26.12, ce projet est au nouveau format JSON de Xcode (`project.xcproj`, `projectFileFormat: xcproj` dans `project.yml`) à la place de `project.pbxproj`. Chaque build part ensuite au test ouvert (groupe externe « Test ouvert », lien public) : la tâche `open-test`, sur une machine Linux, attend le traitement d'Apple, pose « À tester » (« Corrections et améliorations » / « Fixes and improvements »), ajoute le build au groupe et le soumet à la revue bêta d'Apple (`.github/scripts/testflight_open_test.py`). Cache entre les passages (comme la CI d'Element) : cache de compilation de Xcode (`COMPILATION_CACHE_ENABLE_CACHING`) et paquets Swift (`-clonedSourcePackagesDirPath ~/SourcePackages`), jeté au-delà de 6 Go.
 
 **Construction et publication automatiques en pause depuis le 30/11/2026 (Ashad)** : un push sur `leveragers` ne lance plus le workflow, et un passage lancé à la main n'envoie au test ouvert qu'avec `open_test=true` (défaut `false`). Les builds iOS se font sur le Mac d'Ashad. Reprise : remettre le déclencheur `push` (branche `leveragers`, `paths-ignore: LEVERAGERS.md`) et `open_test` à `true` par défaut.

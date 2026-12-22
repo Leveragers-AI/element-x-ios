@@ -18,12 +18,6 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
-    entitlements:
-      path: SupportingFiles/CallActivity.entitlements
-      properties:
-        com.apple.security.application-groups:
-        - $(APP_GROUP_IDENTIFIER)
-
     settings:
       configs:
         Release:
