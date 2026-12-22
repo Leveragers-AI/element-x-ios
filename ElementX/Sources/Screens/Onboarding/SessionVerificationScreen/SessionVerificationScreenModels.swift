@@ -22,7 +22,7 @@ enum SessionVerificationScreenViewAction {
     case decline
     case cancel
     case done
-    /// Leveragers: cancels the unanswered request and sends a new one.
+    /// Leveragers: sends a new request, after cancelling the previous one if needed.
     case resendRequest
 }
 
@@ -34,8 +34,10 @@ struct SessionVerificationScreenViewState: BindableState {
     var verificationState: SessionVerificationScreenStateMachine.State
     /// Leveragers: whether the other device hasn't answered the request for a while.
     var isRequestUnanswered = false
-    /// Leveragers: whether the unanswered request is being cancelled to send a new one.
+    /// Leveragers: whether a new request is about to leave, once the previous one is over.
     var isResendingRequest = false
+    /// Leveragers: whether the request couldn't be sent, or the previous one couldn't be cancelled to send it.
+    var hasRequestFailed = false
     
     /// Leveragers: whether the screen looks like on Element Web, for the confirmation of this device by another one.
     var isBranded: Bool {

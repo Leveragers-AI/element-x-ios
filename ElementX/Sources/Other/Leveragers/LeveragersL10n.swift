@@ -190,6 +190,16 @@ nonisolated enum LeveragersL10n {
         tr("screen_session_verification_leveragers_resend")
     }
     
+    /// The request couldn't be sent
+    static var sessionVerificationFailedTitle: String {
+        tr("screen_session_verification_leveragers_failed_title")
+    }
+    
+    /// Check your internet connection, then send the request again.
+    static var sessionVerificationFailedSubtitle: String {
+        tr("screen_session_verification_leveragers_failed_subtitle")
+    }
+    
     /// The request was cancelled
     static var sessionVerificationCancelledTitle: String {
         tr("screen_session_verification_leveragers_cancelled_title")

@@ -38,10 +38,12 @@ struct LeveragersSessionVerificationView: View {
             waiting
         case .showingChallenge(let emojis), .acceptingChallenge(let emojis), .decliningChallenge(let emojis):
             challenge(emojis: emojis)
+        case _ where context.viewState.hasRequestFailed:
+            retry(title: LeveragersL10n.sessionVerificationFailedTitle,
+                  subtitle: LeveragersL10n.sessionVerificationFailedSubtitle)
         case .cancelled:
             retry(title: LeveragersL10n.sessionVerificationCancelledTitle,
-                  subtitle: LeveragersL10n.sessionVerificationCancelledSubtitle,
-                  action: .restart)
+                  subtitle: LeveragersL10n.sessionVerificationCancelledSubtitle)
         case .verified:
             // The same as the confirmed screen that the flow shows next.
             LeveragersIdentityHeader(icon: \.check,
@@ -51,8 +53,7 @@ struct LeveragersSessionVerificationView: View {
                                      titleAccessibilityIdentifier: A11yIdentifiers.sessionVerificationScreen.verificationComplete)
         case _ where context.viewState.isRequestUnanswered:
             retry(title: LeveragersL10n.sessionVerificationSilentTitle,
-                  subtitle: LeveragersL10n.sessionVerificationSilentSubtitle,
-                  action: .resendRequest)
+                  subtitle: LeveragersL10n.sessionVerificationSilentSubtitle)
         default:
             waiting
         }
@@ -114,12 +115,12 @@ struct LeveragersSessionVerificationView: View {
         }
     }
     
-    private func retry(title: String, subtitle: String, action: SessionVerificationScreenViewAction) -> some View {
+    private func retry(title: String, subtitle: String) -> some View {
         VStack(spacing: 0) {
             LeveragersIdentityHeader(icon: \.devices, title: title, subtitle: subtitle)
             
             Button(LeveragersL10n.sessionVerificationResend) {
-                context.send(viewAction: action)
+                context.send(viewAction: .resendRequest)
             }
             .buttonStyle(.leveragersPrimary)
             .disabled(context.viewState.verificationState == .cancelling)
