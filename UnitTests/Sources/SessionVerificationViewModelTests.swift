@@ -83,7 +83,7 @@ struct SessionVerificationViewModelTests {
         try await setupUnansweredRequest()
         let (cancellation, endCancellation) = AsyncStream<Void>.makeStream()
         sessionVerificationController.cancelVerificationClosure = {
-            for await _ in cancellation {}
+            for await _ in cancellation { }
             return .success(())
         }
         
@@ -167,7 +167,7 @@ struct SessionVerificationViewModelTests {
         // The request leaves in a task, so after this setup.
         let (departure, endDeparture) = AsyncStream<Void>.makeStream()
         sessionVerificationController.requestDeviceVerificationClosure = {
-            for await _ in departure {}
+            for await _ in departure { }
             return .success(())
         }
         let unanswered = deferFulfillment(context.$viewState) { $0.isRequestUnanswered }
@@ -251,7 +251,7 @@ struct SessionVerificationViewModelTests {
         let actions = sessionVerificationController.actions
         sessionVerificationController.declineVerificationClosure = {
             actions.send(.cancelled)
-            for await _ in decline {}
+            for await _ in decline { }
             return .success(())
         }
         let cancelled = deferFulfillment(context.$viewState) { $0.verificationState == .cancelled }
