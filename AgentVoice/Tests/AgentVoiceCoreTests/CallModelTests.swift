@@ -154,8 +154,8 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.reconnecting)
     }
     
-    func testCallStartIsTheFirstReadyAndSurvivesAReconnect() async {
-        model.startCall(roomID: "!room:x", agentName: "Atlas")
+    func testCallStartAndVoiceSurviveAReconnect() async throws {
+        model.startCall(roomID: "!room:x", agentName: "Atlas", voice: .male)
         XCTAssertNil(model.callStartedAt)
         await waitUntil { self.transport.requests.count == 1 }
         transport.yield(.connected)
@@ -170,6 +170,9 @@ final class CallModelTests: XCTestCase {
         transport.yield(.ready(chatID: "2", intro: false))
         await waitUntil { self.model.sessionReady }
         XCTAssertEqual(model.callStartedAt, start)
+        for request in transport.requests {
+            XCTAssertTrue(try XCTUnwrap(request.url).absoluteString.contains("voice=male"))
+        }
     }
     
     func testForbiddenStopsWithoutRetry() async {

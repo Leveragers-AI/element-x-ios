@@ -94,11 +94,12 @@ public final class CallModel {
     @ObservationIgnored private var terminalNotice: CallNotice?
     private var serverClosing = false
     
-    public func startCall(roomID: String, agentName: String) {
+    public func startCall(roomID: String, agentName: String, voice: SpokenVoice = .female) {
         guard !callPresented, connection == .disconnected, !roomID.isEmpty else { return }
         callPresented = true
         self.roomID = roomID
         self.agentName = agentName
+        self.voice = voice
         Self.clearAttachments()
         callStartedAt = nil
         endReason = .user
@@ -162,9 +163,10 @@ public final class CallModel {
         attemptReconnect()
     }
     
-    public func prewarm(roomID: String) {
+    /// Only a call with the same voice can use what this prepares.
+    public func prewarm(roomID: String, voice: SpokenVoice = .female) {
         guard connection == .disconnected, !roomID.isEmpty else { return }
-        let url = configuration.prewarmURL(roomID: roomID, language: AppLocale.shared.language)
+        let url = configuration.prewarmURL(roomID: roomID, language: AppLocale.shared.language, voice: voice)
         let fetch = fetch
         Task {
             guard let token = try? await tokens.accessToken() else { return }
@@ -174,6 +176,8 @@ public final class CallModel {
     
     // MARK: - Connexion WS (moteur de l'appel)
     
+    /// Set when the call starts: the agent keeps its voice through a reconnection.
+    @ObservationIgnored private var voice = SpokenVoice.female
     @ObservationIgnored private var audio: VoiceAudio?
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
     @ObservationIgnored private var keepaliveTask: Task<Void, Never>?
@@ -526,7 +530,7 @@ public final class CallModel {
         setupAudio()
         
         let url = configuration.webSocketURL(roomID: roomID ?? "", language: AppLocale.shared.language,
-                                             streamASR: streamASR, resume: resume)
+                                             voice: voice, streamASR: streamASR, resume: resume)
         for await event in client.connect(webSocketRequest(url: url, token: token)) {
             handle(event)
         }

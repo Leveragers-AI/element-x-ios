@@ -179,6 +179,7 @@ final class VoiceService {
     
     private static func forgetPerson(in defaults: UserDefaults) {
         defaults.removeObject(forKey: signInEmailKey)
+        VoiceSettingsStore.shared.forgetVoice()
         VoiceAgentRoomsCache.clear(defaults)
     }
     
@@ -305,7 +306,7 @@ final class VoiceService {
         NotificationCenter.default.post(name: .leveragersVoiceCallWillOpen, object: nil)
         
         presentation.reset(agentName: name)
-        model.startCall(roomID: roomID, agentName: name)
+        model.startCall(roomID: roomID, agentName: name, voice: settingsStore.voice)
         guard model.callPresented else {
             MXLog.error("Leveragers Voice: the call didn't open.")
             return

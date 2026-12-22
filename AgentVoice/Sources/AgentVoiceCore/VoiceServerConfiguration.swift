@@ -77,11 +77,12 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         return c.url!
     }
     
-    public func webSocketURL(roomID: String, language: AppLanguage, streamASR: Bool, resume: Bool) -> URL {
+    public func webSocketURL(roomID: String, language: AppLanguage, voice: SpokenVoice, streamASR: Bool, resume: Bool) -> URL {
         var items = [
             URLQueryItem(name: "topic", value: roomID),
             URLQueryItem(name: "device_id", value: "ios"),
-            URLQueryItem(name: "lang", value: language.rawValue)
+            URLQueryItem(name: "lang", value: language.rawValue),
+            URLQueryItem(name: "voice", value: voice.rawValue)
         ]
         if streamASR {
             items.append(URLQueryItem(name: "asr", value: "stream"))
@@ -97,9 +98,10 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         url("topics")
     }
     
-    public func prewarmURL(roomID: String, language: AppLanguage) -> URL {
+    public func prewarmURL(roomID: String, language: AppLanguage, voice: SpokenVoice) -> URL {
         url("prewarm", [URLQueryItem(name: "topic", value: roomID),
-                        URLQueryItem(name: "lang", value: language.rawValue)])
+                        URLQueryItem(name: "lang", value: language.rawValue),
+                        URLQueryItem(name: "voice", value: voice.rawValue)])
     }
     
     public var eouURL: URL {

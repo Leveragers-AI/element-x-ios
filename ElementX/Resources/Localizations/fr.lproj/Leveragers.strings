@@ -50,6 +50,11 @@
 "voice_call_card_duration_minutes" = "%1$d min";
 /* Voice: button of the call card, calling the agent again. */
 "voice_call_card_call_again" = "Rappeler";
+/* Voice settings: which voice the agents speak with, then its two choices and the note under them. */
+"voice_settings_agent_voice" = "Voix des agents";
+"voice_settings_agent_voice_female" = "Féminine";
+"voice_settings_agent_voice_male" = "Masculine";
+"voice_settings_agent_voice_footer" = "La voix choisie s'applique à votre prochain appel.";
 /* Voice settings: signs out of Voice only, not of Agents. */
 "voice_settings_sign_out" = "Se déconnecter de Voice";
 /* Voice: settings row shown while not signed in to Voice. */
