@@ -12,6 +12,7 @@ public struct CallOverlayView: View {
     private let agentName: String
     private let agentAvatar: UIImage?
     private let startedAt: Date?
+    private let portraitNamespace: Namespace.ID?
     private let onMinimize: () -> Void
     private let onHangUp: () -> Void
     
@@ -20,21 +21,24 @@ public struct CallOverlayView: View {
     ///   - agentName: the agent's display name, from the room's agent member.
     ///   - agentAvatar: the agent's picture, `nil` for the cloudy orb.
     ///   - startedAt: when the conversation started, for the timer; `nil` hides it.
+    ///   - portraitNamespace: shared with the pill, so the portrait glides between the two.
     ///   - onMinimize: the person minimized the call (chevron or swipe down): show the pill.
     ///   - onHangUp: the person hung up; the app calls `model.endCall()`.
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
+                portraitNamespace: Namespace.ID? = nil,
                 onMinimize: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
         self.agentAvatar = agentAvatar
         self.startedAt = startedAt
+        self.portraitNamespace = portraitNamespace
         self.onMinimize = onMinimize
         self.onHangUp = onHangUp
     }
     
     public var body: some View {
         CallScreen(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                   onMinimize: onMinimize, onHangUp: onHangUp)
+                   portraitNamespace: portraitNamespace, onMinimize: onMinimize, onHangUp: onHangUp)
     }
 }
 
@@ -44,6 +48,7 @@ struct CallScreen<Model: CallScreenModel>: View {
     let agentName: String
     let agentAvatar: UIImage?
     let startedAt: Date?
+    var portraitNamespace: Namespace.ID?
     let onMinimize: () -> Void
     let onHangUp: () -> Void
     
@@ -177,23 +182,19 @@ struct CallScreen<Model: CallScreenModel>: View {
     }
     
     private func orb(diameter: CGFloat) -> some View {
-        // Drawn at one size and scaled: its layers redraw on their own clock and would not follow
-        // an animated diameter together.
-        let drawn = AgentOrb.coreDiameter
-        return AgentOrb(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
-                        diameter: drawn, level: model.speakerLevel)
+        CallPortrait(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
+                     level: model.speakerLevel, diameter: diameter, namespace: portraitNamespace)
             .scaleEffect(pressing ? 0.94 : 1)
             .animation(.spring(duration: 0.2), value: pressing)
-            // Hit area reduced to the visible sphere: the transparent crown must not mute.
-            .contentShape(Circle().inset(by: AgentOrb.haloInset(for: drawn)))
+            // Only the visible sphere: the halo around it must not mute.
+            .contentShape(Circle())
             .modifier(OrbGestures(model: model, pressing: $pressing))
             .allowsHitTesting(model.isConnected)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(model.pushToTalk
                 ? tr("Maintenez pour parler", "Hold to talk", "Mantén pulsado para hablar")
                 : tr("Touchez pour couper ou rouvrir le micro", "Tap to mute or unmute the mic", "Toca para silenciar o activar el micrófono"))
-            .scaleEffect(diameter / drawn)
-            .frame(width: diameter * 1.3, height: diameter * 1.3)
+            .padding(diameter * 0.15)
     }
     
     private var minimizeButton: some View {
@@ -288,11 +289,9 @@ struct CallScreen<Model: CallScreenModel>: View {
             .onEnded { value in
                 let predicted = value.predictedEndTranslation.height
                 if value.translation.height > 140 || predicted > 420 {
+                    // No reset: the screen leaves from where the finger let it go, and the next
+                    // expansion makes a new one.
                     onMinimize()
-                    // The coordinator hides this screen; reset for the next expansion.
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { dragOffset = 0 }
                 } else {
                     withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.25)) {
                         dragOffset = 0

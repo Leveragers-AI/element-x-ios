@@ -45,17 +45,19 @@ public struct CallPillOverlay: View {
     private let agentName: String
     private let agentAvatar: UIImage?
     private let startedAt: Date?
+    private let portraitNamespace: Namespace.ID?
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
     @State private var edge: VerticalEdge
     
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
-                initialEdge: VerticalEdge = .top,
+                initialEdge: VerticalEdge = .top, portraitNamespace: Namespace.ID? = nil,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
         self.agentAvatar = agentAvatar
         self.startedAt = startedAt
+        self.portraitNamespace = portraitNamespace
         self.onExpand = onExpand
         self.onHangUp = onHangUp
         _edge = State(initialValue: initialEdge)
@@ -64,7 +66,7 @@ public struct CallPillOverlay: View {
     public var body: some View {
         FloatingPill(edge: $edge) {
             PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                        onExpand: onExpand, onHangUp: onHangUp)
+                        portraitNamespace: portraitNamespace, onExpand: onExpand, onHangUp: onHangUp)
         }
     }
 }
@@ -126,6 +128,7 @@ struct PillContent<Model: CallScreenModel>: View {
     let agentName: String
     let agentAvatar: UIImage?
     let startedAt: Date?
+    var portraitNamespace: Namespace.ID?
     let onExpand: () -> Void
     let onHangUp: () -> Void
     
@@ -169,7 +172,8 @@ struct PillContent<Model: CallScreenModel>: View {
     /// Orb, name and status: the part that expands the call.
     private var summary: some View {
         HStack(spacing: 10) {
-            AgentOrb(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar, diameter: 40, level: model.speakerLevel)
+            CallPortrait(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
+                         level: model.speakerLevel, diameter: 40, namespace: portraitNamespace)
                 .frame(width: 48, height: 48)
             
             VStack(alignment: .leading, spacing: 2) {
