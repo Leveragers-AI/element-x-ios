@@ -9,7 +9,7 @@ import Foundation
 
 nonisolated struct VoiceCallRecap: Hashable {
     static let contentKey = "com.leveragers.voice_call"
-    static let maxDurationSeconds = 86_400
+    static let maxDurationSeconds = 86400
     
     let durationSeconds: Int
     let callID: String

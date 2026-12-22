@@ -8,11 +8,11 @@ enum AudioSession {
                           options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
         try s.setActive(true, options: [])
     }
-
+    
     static func deactivate() {
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
     }
-
+    
     static func requestMicPermission() async -> Bool {
         await withCheckedContinuation { cont in
             AVAudioApplication.requestRecordPermission { granted in

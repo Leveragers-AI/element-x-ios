@@ -2,7 +2,7 @@ import Foundation
 
 enum DeviceChip {
     static let seuilA14 = 13
-
+    
     static var aUnASROnDeviceFiable: Bool {
         guard let m = identifiantMateriel(),
               m.hasPrefix("iPhone"),
@@ -10,7 +10,7 @@ enum DeviceChip {
         else { return true }
         return majeur >= seuilA14
     }
-
+    
     static func identifiantMateriel() -> String? {
         var taille = 0
         guard sysctlbyname("hw.machine", nil, &taille, nil, 0) == 0, taille > 0 else { return nil }

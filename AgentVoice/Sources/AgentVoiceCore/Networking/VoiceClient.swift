@@ -27,17 +27,17 @@ func webSocketRequest(url: URL, token: String) -> URLRequest {
 private final class SocketOpenWatcher: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var handlers: [Int: @Sendable () -> Void] = [:]
-
+    
     func onOpen(of task: URLSessionWebSocketTask, run handler: @escaping @Sendable () -> Void) {
         lock.lock(); defer { lock.unlock() }
         handlers[task.taskIdentifier] = handler
     }
-
+    
     func forget(_ task: URLSessionWebSocketTask) {
         lock.lock(); defer { lock.unlock() }
         handlers[task.taskIdentifier] = nil
     }
-
+    
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didOpenWithProtocol proto: String?) {
         lock.lock()
@@ -57,7 +57,7 @@ final class VoiceClient: VoiceCallTransport {
         cfg.timeoutIntervalForRequest = 30
         return URLSession(configuration: cfg, delegate: opener, delegateQueue: nil)
     }()
-
+    
     func connect(_ request: URLRequest) -> AsyncStream<VoiceTransportEvent> {
         AsyncStream { continuation in
             log.info("Connexion WS → \(request.url?.host ?? "?", privacy: .public)")
@@ -76,7 +76,7 @@ final class VoiceClient: VoiceCallTransport {
             }
         }
     }
-
+    
     private func receiveLoop(task: URLSessionWebSocketTask,
                              continuation: AsyncStream<VoiceTransportEvent>.Continuation) async {
         do {
@@ -113,7 +113,7 @@ final class VoiceClient: VoiceCallTransport {
             continuation.finish()
         }
     }
-
+    
     func send(_ frame: ClientFrame) async throws {
         guard let task else { throw URLError(.notConnectedToInternet) }
         switch frame.encoded {
@@ -121,7 +121,7 @@ final class VoiceClient: VoiceCallTransport {
         case .string(let s): try await task.send(.string(s))
         }
     }
-
+    
     func close() {
         task?.cancel(with: .goingAway, reason: nil)
         task = nil

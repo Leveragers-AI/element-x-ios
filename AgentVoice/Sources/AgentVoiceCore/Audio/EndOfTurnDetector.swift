@@ -7,13 +7,13 @@ final class EndOfTurnDetector: @unchecked Sendable {
     private let url: URL
     private let token: @Sendable () async -> String?
     private let timeout: TimeInterval = 3.0
-
+    
     init(url: URL, token: @escaping @Sendable () async -> String?) {
         self.url = url
         self.token = token
         log.info("Fin de tour — endpoint=\(url.path, privacy: .public)")
     }
-
+    
     func endOfTurnProbability(int16 pcm: [Int16]) async -> Float? {
         let maxSamples = 8 * 16000
         let start = max(0, pcm.count - maxSamples)
@@ -25,13 +25,13 @@ final class EndOfTurnDetector: @unchecked Sendable {
                 dst.baseAddress!.copyMemory(from: UnsafeRawPointer(s), byteCount: n * 2)
             }
         }
-
+        
         guard let token = await token() else { return nil }
-
+        
         var req = VoiceHTTP.authorizedRequest(url, token: token, method: "POST", timeout: timeout)
         req.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
         req.httpBody = body
-
+        
         let t0 = Date()
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
@@ -53,7 +53,7 @@ final class EndOfTurnDetector: @unchecked Sendable {
             return nil
         }
     }
-
+    
     private struct EOUResponse: Decodable {
         let prob: Double
         let finalize: Bool

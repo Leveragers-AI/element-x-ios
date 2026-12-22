@@ -10,12 +10,14 @@ import Foundation
 /// raw value. A separate type because this target must not depend on `AgentVoiceCore`.
 public enum CallActivityLanguage: String, Codable, Hashable, Sendable, CaseIterable {
     case fr, en, es
-
+    
     /// The phone's language if the app speaks it, French otherwise.
     public static var system: CallActivityLanguage {
         for id in Locale.preferredLanguages {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
-            if let language = CallActivityLanguage(rawValue: base.lowercased()) { return language }
+            if let language = CallActivityLanguage(rawValue: base.lowercased()) {
+                return language
+            }
         }
         return .fr
     }

@@ -16,24 +16,24 @@ import WidgetKit
 public struct CallActivityCard: View {
     public let attributes: CallActivityAttributes
     public let state: CallActivityAttributes.ContentState
-
+    
     public init(attributes: CallActivityAttributes, state: CallActivityAttributes.ContentState) {
         self.attributes = attributes
         self.state = state
     }
-
+    
     public var body: some View {
         VStack(spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 CallAgentBadge(initial: attributes.initial, portrait: attributes.portrait,
                                tone: state.tone, size: 44)
-
+                
                 VStack(alignment: .leading, spacing: 3) {
                     Text(attributes.agentName)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-
+                    
                     // State and duration on one line: they answer the same question.
                     HStack(spacing: 7) {
                         // The dot says the muted microphone, the ring does not.
@@ -49,9 +49,9 @@ public struct CallActivityCard: View {
                     }
                     .font(.system(size: 13.5))
                 }
-
+                
                 Spacer(minLength: 6)
-
+                
                 // iOS puts no app header on a Live Activity: without the logo the card belongs to
                 // no one. Fixed width: an image with only a height takes all the row's width.
                 Image("LeveragersLogo", bundle: .module)
@@ -62,7 +62,7 @@ public struct CallActivityCard: View {
                     .opacity(0.85)
                     .accessibilityLabel("Leveragers")
             }
-
+            
             CallActivityControls(micMuted: state.micMuted, language: attributes.language)
         }
         .padding(.horizontal, 16)
@@ -80,7 +80,7 @@ public struct CallAgentBadge: View {
     public var portrait: Data?
     public var tone: CallActivityAttributes.ContentState.Tone
     public var size: CGFloat
-
+    
     public init(initial: String, portrait: Data? = nil,
                 tone: CallActivityAttributes.ContentState.Tone = .open, size: CGFloat = 44) {
         self.initial = initial
@@ -88,9 +88,11 @@ public struct CallAgentBadge: View {
         self.tone = tone
         self.size = size
     }
-
-    private var image: UIImage? { portrait.flatMap(UIImage.init(data:)) }
-
+    
+    private var image: UIImage? {
+        portrait.flatMap(UIImage.init(data:))
+    }
+    
     public var body: some View {
         ZStack {
             Circle()
@@ -124,15 +126,17 @@ public struct CallOrbGlyph: View {
     /// Muted microphone: the glyph says it, the avatar's ring never does.
     public var muted: Bool
     public var size: CGFloat
-
+    
     public init(tone: CallActivityAttributes.ContentState.Tone, muted: Bool = false, size: CGFloat = 7) {
         self.tone = tone
         self.muted = muted
         self.size = size
     }
-
-    private var hue: Color { muted ? VoiceBrand.nightAlert : tone.nightColor }
-
+    
+    private var hue: Color {
+        muted ? VoiceBrand.nightAlert : tone.nightColor
+    }
+    
     public var body: some View {
         Circle()
             .fill(RadialGradient(colors: [hue, hue.opacity(0.68)],
@@ -159,9 +163,11 @@ public struct CallOrbGlyph: View {
 /// "1:12:36" in monospaced digits; a Live Activity lives at most eight hours.
 public struct CallTimer: View {
     public let since: Date
-
-    public init(since: Date) { self.since = since }
-
+    
+    public init(since: Date) {
+        self.since = since
+    }
+    
     public var body: some View {
         Text(since, style: .timer)
             .monospacedDigit()
@@ -177,12 +183,12 @@ public struct CallTimer: View {
 public struct CallActivityControls: View {
     public let micMuted: Bool
     public var language: CallActivityLanguage
-
+    
     public init(micMuted: Bool, language: CallActivityLanguage = .fr) {
         self.micMuted = micMuted
         self.language = language
     }
-
+    
     public var body: some View {
         HStack(spacing: 10) {
             Button(intent: ToggleMicIntent()) {
@@ -200,7 +206,7 @@ public struct CallActivityControls: View {
             .accessibilityLabel(micMuted
                 ? tr("Rouvrir le micro", "Unmute", "Activar micrófono", in: language)
                 : tr("Couper le micro", "Mute", "Silenciar micrófono", in: language))
-
+            
             Button(intent: EndCallIntent()) {
                 pill("phone.down.fill", tr("Raccrocher", "Hang up", "Colgar", in: language))
                     .foregroundStyle(.white)
@@ -209,9 +215,11 @@ public struct CallActivityControls: View {
             .buttonStyle(.plain)
         }
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14, style: .continuous) }
-
+    
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+    }
+    
     private func pill(_ symbol: String, _ title: String) -> some View {
         HStack(spacing: 7) {
             Image(systemName: symbol)

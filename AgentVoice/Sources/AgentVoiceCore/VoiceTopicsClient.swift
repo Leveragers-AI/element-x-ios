@@ -11,9 +11,11 @@ public struct VoiceTopic: Codable, Hashable, Identifiable, Sendable {
     public let iconKind: String?
     public let icon: String?
     public let lastActivityAt: Date?
-
-    public var id: String { roomID }
-
+    
+    public var id: String {
+        roomID
+    }
+    
     public init(roomID: String, name: String, agentID: String? = nil, agentName: String? = nil,
                 iconKind: String? = nil, icon: String? = nil, lastActivityAt: Date? = nil) {
         self.roomID = roomID
@@ -24,11 +26,11 @@ public struct VoiceTopic: Codable, Hashable, Identifiable, Sendable {
         self.icon = icon
         self.lastActivityAt = lastActivityAt
     }
-
+    
     private enum CodingKeys: String, CodingKey {
         case label, roomId, name, agent, agentName, iconKind, icon, lastTs
     }
-
+    
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let room = try c.decodeIfPresent(String.self, forKey: .label) ?? c.decodeIfPresent(String.self, forKey: .roomId),
@@ -44,7 +46,7 @@ public struct VoiceTopic: Codable, Hashable, Identifiable, Sendable {
         let ts = try c.decodeIfPresent(Double.self, forKey: .lastTs) ?? 0
         lastActivityAt = ts > 0 ? Date(timeIntervalSince1970: ts / 1000) : nil
     }
-
+    
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(roomID, forKey: .label)
@@ -55,11 +57,13 @@ public struct VoiceTopic: Codable, Hashable, Identifiable, Sendable {
         try c.encodeIfPresent(icon, forKey: .icon)
         try c.encode((lastActivityAt?.timeIntervalSince1970 ?? 0) * 1000, forKey: .lastTs)
     }
-
+    
     public static func decodeList(_ data: Data) throws -> [VoiceTopic] {
         struct Lenient: Decodable {
             let topic: VoiceTopic?
-            init(from decoder: Decoder) throws { topic = try? VoiceTopic(from: decoder) }
+            init(from decoder: Decoder) throws {
+                topic = try? VoiceTopic(from: decoder)
+            }
         }
         struct Response: Decodable { let topics: [Lenient] }
         return try JSONDecoder().decode(Response.self, from: data).topics.compactMap(\.topic)
@@ -72,22 +76,26 @@ public final class VoiceTopicsClient {
     private let tokens: VoiceAccessTokenProviding
     private let fetch: VoiceFetch
     private var inFlight: Task<[VoiceTopic], Error>?
-
+    
     public private(set) var cached: [VoiceTopic]?
-
+    
     public init(configuration: VoiceServerConfiguration, tokens: VoiceAccessTokenProviding,
                 fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
         self.configuration = configuration
         self.tokens = tokens
         self.fetch = fetch
     }
-
+    
     public func topics(forceRefresh: Bool = false) async throws -> [VoiceTopic] {
-        if !forceRefresh, let cached { return cached }
-        if let inFlight { return try await inFlight.value }
+        if !forceRefresh, let cached {
+            return cached
+        }
+        if let inFlight {
+            return try await inFlight.value
+        }
         let url = configuration.topicsURL
-        let fetch = self.fetch
-        let tokens = self.tokens
+        let fetch = fetch
+        let tokens = tokens
         let task = Task<[VoiceTopic], Error> { @MainActor in
             let token: String
             do { token = try await tokens.accessToken() } catch { throw VoiceHTTP.error(for: error) }
@@ -106,11 +114,11 @@ public final class VoiceTopicsClient {
             throw VoiceRequestError.signInRequired
         }
     }
-
+    
     public func isCallable(roomID: String) -> Bool {
         cached?.contains { $0.roomID == roomID } ?? false
     }
-
+    
     public func invalidate() {
         cached = nil
     }

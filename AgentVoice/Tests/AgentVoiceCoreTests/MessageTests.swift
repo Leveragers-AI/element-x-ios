@@ -1,9 +1,11 @@
-import XCTest
 @testable import AgentVoiceCore
+import XCTest
 
 final class ServerMessageTests: XCTestCase {
-    private func decode(_ json: String) -> ServerMessage? { ServerMessage(json: Data(json.utf8)) }
-
+    private func decode(_ json: String) -> ServerMessage? {
+        ServerMessage(json: Data(json.utf8))
+    }
+    
     func testSessionFrames() {
         XCTAssertEqual(decode(#"{"type":"ready","chat_id":"12","intro":true}"#), .ready(chatID: "12", intro: true))
         XCTAssertEqual(decode(#"{"type":"ready","chat_id":"3","intro":false}"#), .ready(chatID: "3", intro: false))
@@ -11,12 +13,12 @@ final class ServerMessageTests: XCTestCase {
         XCTAssertEqual(decode(#"{"type":"hangup"}"#), .hangup)
         XCTAssertEqual(decode(#"{"type":"pong"}"#), .pong)
     }
-
+    
     func testTranscriptFrames() {
         XCTAssertEqual(decode(#"{"type":"transcript","text":"Bonjour"}"#), .transcript(text: "Bonjour"))
         XCTAssertEqual(decode(#"{"type":"transcript_partial","text":"Bonj"}"#), .transcriptPartial(text: "Bonj"))
     }
-
+    
     func testReplyFrames() {
         let start = decode(#"{"type":"reply_start","text":"Salut Jane","turn":2,"audio":{"format":"pcm_s16le","rate":24000,"channels":1}}"#)
         XCTAssertEqual(start, .replyStart(text: "Salut Jane", audio: ReplyAudioFormat(format: "pcm_s16le", rate: 24000, channels: 1), turn: 2))
@@ -26,7 +28,7 @@ final class ServerMessageTests: XCTestCase {
         XCTAssertEqual(decode(#"{"type":"state","state":"tooling"}"#), .state(state: "tooling"))
         XCTAssertEqual(decode(#"{"type":"state","state":"responding"}"#), .state(state: "responding"))
     }
-
+    
     func testToolFrames() {
         XCTAssertEqual(decode(#"{"type":"tool","id":"t1","name":"WebSearch","phase":"start"}"#),
                        .tool(id: "t1", name: "WebSearch", phase: "start", summary: nil, durationMs: nil))
@@ -35,12 +37,12 @@ final class ServerMessageTests: XCTestCase {
         XCTAssertEqual(decode(#"{"type":"tool","id":"t1","phase":"end","durationMs":420}"#),
                        .tool(id: "t1", name: nil, phase: "end", summary: nil, durationMs: 420))
     }
-
+    
     func testResyncFrames() {
         XCTAssertEqual(decode(#"{"type":"resync","ok":false,"error":"no_topic"}"#), .resync(ok: false, topic: nil, error: "no_topic"))
         XCTAssertEqual(decode(#"{"type":"resync","ok":true,"topic":"!r:x"}"#), .resync(ok: true, topic: "!r:x", error: nil))
     }
-
+    
     func testTopicActivity() {
         let json = #"{"type":"topic_activity","entries":[{"kind":"file","role":"assistant","text":"rapport.pdf","ts":"2026-12-04T10:00:00.000Z","fileName":"rapport.pdf","filePath":"/out/rapport.pdf","source":"app"},{"kind":"message","role":"assistant","text":"C'est fait."}]}"#
         guard case .topicActivity(let entries)? = decode(json) else { return XCTFail("not decoded") }
@@ -49,7 +51,7 @@ final class ServerMessageTests: XCTestCase {
         XCTAssertEqual(entries[0].role, "assistant")
         XCTAssertNil(entries[1].fileName)
     }
-
+    
     func testErrorFrames() {
         XCTAssertEqual(decode(#"{"type":"error","error":"turn_stalled","turn":4}"#), .error(code: "turn_stalled", turn: 4))
         XCTAssertEqual(decode(#"{"type":"error","error":"tts_failed"}"#), .error(code: "tts_failed", turn: nil))
@@ -57,14 +59,14 @@ final class ServerMessageTests: XCTestCase {
             XCTAssertEqual(decode(#"{"type":"error","error":"\#(code)"}"#), .error(code: code, turn: nil))
         }
     }
-
+    
     func testUnknownAndGarbage() {
         XCTAssertEqual(decode(#"{"type":"meeting_state","active":false}"#), .unknown(type: "meeting_state"))
         XCTAssertNil(decode("not json"))
         XCTAssertNil(decode(#"{"no":"type"}"#))
         XCTAssertNil(ServerMessage(json: Data([0x00, 0x01, 0x02])), "PCM is not a message")
     }
-
+    
     func testServerErrorsBecomeNotices() {
         XCTAssertEqual(CallModel.CallNotice(serverError: "busy"), .busy)
         XCTAssertEqual(CallModel.CallNotice(serverError: "turn_stalled"), .agentSilent)
