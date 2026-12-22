@@ -251,7 +251,7 @@ struct LiveActivityBoard: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if let startedAt = state.startedAt {
-                                CallTimer(since: startedAt)
+                                CallTimer(since: startedAt, alignment: .trailing)
                                     .font(.system(size: 15, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.62))
                             }
@@ -263,28 +263,25 @@ struct LiveActivityBoard: View {
                 }
                 HStack(spacing: 24) {
                     section("Compacte") {
-                        HStack(spacing: 0) {
-                            CallOrbGlyph(tone: state.tone, muted: state.micMuted, size: 12)
-                            Spacer().frame(width: 78)
-                            if let startedAt = state.startedAt {
-                                CallTimer(since: startedAt)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.72))
-                            } else {
-                                Image(systemName: "phone.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(VoiceBrand.turquoise)
-                                    .frame(width: 52, alignment: .leading)
-                            }
+                        HStack(spacing: 78) {
+                            CallAgentBadge(initial: attributes.initial, portrait: attributes.portrait, tone: state.tone, size: 22)
+                            CompactCallStatus(state: state)
+                                .frame(width: 52, alignment: .trailing)
                         }
-                        .padding(.horizontal, 13)
+                        .padding(.horizontal, 10)
                         .frame(height: 37)
                         .background(.black, in: Capsule())
                     }
                     section("Minimale") {
-                        CallOrbGlyph(tone: state.tone, muted: state.micMuted, size: 12)
-                            .frame(width: 37, height: 37)
-                            .background(.black, in: Circle())
+                        Group {
+                            if state.micMuted {
+                                MutedGlyph()
+                            } else {
+                                CallAgentBadge(initial: attributes.initial, portrait: attributes.portrait, tone: state.tone, size: 22)
+                            }
+                        }
+                        .frame(width: 37, height: 37)
+                        .background(.black, in: Circle())
                     }
                 }
             }

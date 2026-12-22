@@ -24,43 +24,45 @@ public struct CallActivityCard: View {
     
     public var body: some View {
         VStack(spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(spacing: 12) {
                 CallAgentBadge(initial: attributes.initial, portrait: attributes.portrait,
-                               tone: state.tone, size: 44)
+                               tone: state.tone, size: 48)
                 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(attributes.agentName)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    
-                    // State and duration on one line: they answer the same question.
-                    HStack(spacing: 7) {
-                        // The dot says the muted microphone, the ring does not.
-                        CallOrbGlyph(tone: state.tone, muted: state.micMuted)
-                        Text(state.status)
-                            .foregroundStyle(.white.opacity(0.62))
+                // Two full-width lines: beside the logo, the status was cut short.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(attributes.agentName)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
+                        
+                        Spacer(minLength: 0)
+                        
+                        // iOS puts no app header on a Live Activity: without the logo the card
+                        // belongs to no one. Fixed width: an image with only a height takes all
+                        // the row's width.
+                        Image("LeveragersLogo", bundle: .module)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 62, height: 12)
+                            .opacity(0.85)
+                            .accessibilityLabel("Leveragers")
+                    }
+                    
+                    HStack(spacing: 8) {
+                        Text(state.status)
+                            .lineLimit(1)
+                        
+                        Spacer(minLength: 0)
+                        
                         if let startedAt = state.startedAt {
-                            Text("·").foregroundStyle(.white.opacity(0.34))
-                            CallTimer(since: startedAt)
-                                .foregroundStyle(.white.opacity(0.62))
+                            CallTimer(since: startedAt, alignment: .trailing)
                         }
                     }
-                    .font(.system(size: 13.5))
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white.opacity(0.7))
                 }
-                
-                Spacer(minLength: 6)
-                
-                // iOS puts no app header on a Live Activity: without the logo the card belongs to
-                // no one. Fixed width: an image with only a height takes all the row's width.
-                Image("LeveragersLogo", bundle: .module)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 62, height: 12)
-                    .opacity(0.85)
-                    .accessibilityLabel("Leveragers")
             }
             
             CallActivityControls(micMuted: state.micMuted, language: attributes.language)
@@ -73,7 +75,7 @@ public struct CallActivityCard: View {
 // MARK: - The avatar and its ring
 
 /// The state is a glowing ring around the agent, the orb of the app at lock-screen scale: indigo
-/// when the floor is mine, amber when it is the agent's, grey when there is no conversation.
+/// when the floor is mine, turquoise when it is the agent's, grey when there is no conversation.
 public struct CallAgentBadge: View {
     public let initial: String
     /// The JPEG carried in the attributes. `nil` or unreadable: the initial.
@@ -119,42 +121,6 @@ public struct CallAgentBadge: View {
     }
 }
 
-/// The orb reduced to a glyph: a small lit sphere (13 pt in the Dynamic Island) or a glowing dot
-/// (7 pt in the card's status line).
-public struct CallOrbGlyph: View {
-    public let tone: CallActivityAttributes.ContentState.Tone
-    /// Muted microphone: the glyph says it, the avatar's ring never does.
-    public var muted: Bool
-    public var size: CGFloat
-    
-    public init(tone: CallActivityAttributes.ContentState.Tone, muted: Bool = false, size: CGFloat = 7) {
-        self.tone = tone
-        self.muted = muted
-        self.size = size
-    }
-    
-    private var hue: Color {
-        muted ? VoiceBrand.nightAlert : tone.nightColor
-    }
-    
-    public var body: some View {
-        Circle()
-            .fill(RadialGradient(colors: [hue, hue.opacity(0.68)],
-                                 center: UnitPoint(x: 0.34, y: 0.28),
-                                 startRadius: 0, endRadius: size * 0.78))
-            // A plain disc, not a blur: blur is not guaranteed in a WidgetKit extension.
-            .overlay(alignment: .topLeading) {
-                Circle()
-                    .fill(.white.opacity(0.34))
-                    .frame(width: size * 0.30, height: size * 0.30)
-                    .offset(x: size * 0.18, y: size * 0.15)
-            }
-            .frame(width: size, height: size)
-            .shadow(color: hue.opacity(0.6), radius: size * 0.34)
-            .accessibilityHidden(true)
-    }
-}
-
 /// The call timer, animated by the system from `since`.
 ///
 /// Its width is imposed from outside, and that is the only thing that matters here: a system timer
@@ -163,16 +129,20 @@ public struct CallOrbGlyph: View {
 /// "1:12:36" in monospaced digits; a Live Activity lives at most eight hours.
 public struct CallTimer: View {
     public let since: Date
+    public var alignment: Alignment
     
-    public init(since: Date) {
+    public init(since: Date, alignment: Alignment = .leading) {
         self.since = since
+        self.alignment = alignment
     }
     
     public var body: some View {
         Text(since, style: .timer)
             .monospacedDigit()
             .lineLimit(1)
-            .frame(width: 52, alignment: .leading)
+            // The digits too: the timer fills the width it is given.
+            .multilineTextAlignment(alignment == .trailing ? .trailing : .leading)
+            .frame(width: 52, alignment: alignment)
     }
 }
 
@@ -192,15 +162,11 @@ public struct CallActivityControls: View {
     public var body: some View {
         HStack(spacing: 10) {
             Button(intent: ToggleMicIntent()) {
-                // Muted: red ink and outline, never the red fill, which stays with the only
-                // irreversible gesture. Two twin red pills would look alike on a screen tapped
-                // without looking.
+                // Muted: filled white, as on the call screen. Red stays with the only irreversible
+                // gesture, on a screen tapped without looking.
                 pill(micMuted ? "mic.slash.fill" : "mic.fill", tr("Micro", "Mic", "Micro", in: language))
-                    .foregroundStyle(micMuted ? VoiceBrand.nightAlert : .white)
-                    .background(VoiceBrand.nightControl, in: shape)
-                    .overlay {
-                        shape.strokeBorder(micMuted ? VoiceBrand.nightAlert.opacity(0.85) : .clear, lineWidth: 1.2)
-                    }
+                    .foregroundStyle(micMuted ? VoiceBrand.nightBottom : .white)
+                    .background(micMuted ? .white : VoiceBrand.nightControl, in: shape)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(micMuted

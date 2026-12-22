@@ -95,7 +95,9 @@ struct FloatingPill<Content: View>: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            // Clear of the room's bars: its title and back button above, its composer below.
+            .padding(.top, 52)
+            .padding(.bottom, 68)
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .sensoryFeedback(.selection, trigger: edge)
@@ -156,12 +158,13 @@ struct PillContent<Model: CallScreenModel>: View {
         .padding(.trailing, 10)
         .frame(height: pillHeight)
         .frame(maxWidth: 480)
+        // Not clipped: the portrait arrives from the call screen, over the capsule's edge.
         .background {
-            LinearGradient(colors: [VoiceBrand.nightTop, VoiceBrand.nightBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Capsule()
+                .fill(LinearGradient(colors: [VoiceBrand.nightTop, VoiceBrand.nightBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay { LiveEdge(tone: tone, level: model.speakerLevel) }
+                .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         }
-        .overlay { LiveEdge(tone: tone, level: model.speakerLevel, muted: visual.showsMuted) }
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         // A fixed-height capsule: text grows up to a point, VoiceOver and the expanded call
         // carry the rest.
@@ -190,15 +193,12 @@ struct PillContent<Model: CallScreenModel>: View {
                             .fixedSize()
                     }
                 }
-                HStack(spacing: 6) {
-                    CallOrbGlyph(tone: tone, muted: visual.showsMuted, size: 6)
-                    Text(visual.status)
-                        .font(.caption)
-                        .foregroundStyle(visual.showsMuted ? VoiceBrand.nightAlert : .white.opacity(0.66))
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-                .animation(.easeInOut(duration: 0.2), value: visual.status)
+                Text(visual.status)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.2), value: visual.status)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -213,15 +213,14 @@ struct PillContent<Model: CallScreenModel>: View {
     
     private var controls: some View {
         HStack(spacing: 8) {
-            let muted = model.micMuted
+            let muted = visual.showsMuted
             Button { model.toggleMicMuted() } label: {
                 Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(muted ? VoiceBrand.nightAlert : .white)
+                    .foregroundStyle(muted ? VoiceBrand.nightBottom : .white)
                     .frame(width: 40, height: 40)
-                    .background(VoiceBrand.nightControl, in: Circle())
-                    .overlay(Circle().strokeBorder(muted ? VoiceBrand.nightAlert.opacity(0.85) : .white.opacity(0.08), lineWidth: 1.2))
+                    .background(muted ? .white : VoiceBrand.nightControl, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!model.isConnected)
@@ -247,15 +246,14 @@ struct PillContent<Model: CallScreenModel>: View {
 }
 
 /// The capsule's rim: a band of light in the colour of whose turn it is, turning slowly and
-/// brightening with the voice. Red while muted. Still with Reduce Motion.
+/// brightening with the voice. Still with Reduce Motion.
 private struct LiveEdge: View {
     let tone: CallActivityAttributes.ContentState.Tone
     let level: CGFloat
-    let muted: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var color: Color {
-        muted ? VoiceBrand.nightAlert : tone.nightColor
+        tone.nightColor
     }
     
     var body: some View {
