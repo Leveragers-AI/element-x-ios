@@ -9,33 +9,32 @@
 import Foundation
 import Testing
 
-@MainActor
 struct VoiceSignInScreenViewModelTests {
     // MARK: - Which address
     
-    @Test
-    func theRememberedAddressComesFirst() {
+    @Test("The address of the last Voice sign-in comes first")
+    func rememberedAddress() {
         #expect(VoiceSignInEmail.knownEmail(remembered: "marie@acme.fr", lastSignInEmail: "marie@leveragers.com", accountDomain: "leveragers.com") == "marie@acme.fr")
     }
     
-    @Test
-    func theStartScreenAddressIsUsedOnlyForThisAccount() {
+    @Test("The start screen's address is only proposed for this account's domain")
+    func startScreenAddress() {
         #expect(VoiceSignInEmail.knownEmail(remembered: nil, lastSignInEmail: " marie@leveragers.com ", accountDomain: "leveragers.com") == "marie@leveragers.com")
         #expect(VoiceSignInEmail.knownEmail(remembered: nil, lastSignInEmail: "marie@acme.fr", accountDomain: "leveragers.com") == nil)
         #expect(VoiceSignInEmail.knownEmail(remembered: nil, lastSignInEmail: "marie@leveragers.com", accountDomain: nil) == nil)
         #expect(VoiceSignInEmail.knownEmail(remembered: "", lastSignInEmail: "marie", accountDomain: "leveragers.com") == nil)
     }
     
-    @Test
-    func typingOnlyTheNameUsesTheAccountsDomain() {
+    @Test("Typing only a name completes it with the account's domain")
+    func typedName() {
         #expect(VoiceSignInEmail.resolve("marie", accountDomain: "leveragers.com") == "marie@leveragers.com")
         #expect(VoiceSignInEmail.resolve(" marie.dupont ", accountDomain: "leveragers.com") == "marie.dupont@leveragers.com")
         #expect(VoiceSignInEmail.resolve("marie@acme.fr", accountDomain: "leveragers.com") == "marie@acme.fr")
         #expect(VoiceSignInEmail.resolve("marie@acme.fr", accountDomain: nil) == "marie@acme.fr")
     }
     
-    @Test
-    func anythingElseIsNotAnAddress() {
+    @Test("Anything else is not an address")
+    func invalidAddress() {
         #expect(VoiceSignInEmail.resolve("", accountDomain: "leveragers.com") == nil)
         #expect(VoiceSignInEmail.resolve("marie", accountDomain: nil) == nil)
         #expect(VoiceSignInEmail.resolve("marie dupont", accountDomain: "leveragers.com") == nil)
@@ -46,10 +45,24 @@ struct VoiceSignInScreenViewModelTests {
     
     // MARK: - The sheet
     
-    @Test
-    func aKnownAddressSignsInWithOneTap() async throws {
+    @Test("The title and the message say why signing in is needed")
+    func reasons() {
+        func viewState(_ reason: VoiceSignInReason) -> VoiceSignInScreenViewState {
+            VoiceSignInScreenViewModel(reason: reason, accountDomain: nil, knownEmail: nil) { _ in .signedIn }.context.viewState
+        }
+        
+        #expect(viewState(.settings).title == LeveragersL10n.voiceSignInTitle)
+        #expect(viewState(.settings).message == LeveragersL10n.voiceSignInMessage)
+        #expect(viewState(.call(agentName: "Atlas")).title == LeveragersL10n.voiceSignInTitleAgent("Atlas"))
+        #expect(viewState(.call(agentName: "Atlas")).message == LeveragersL10n.voiceSignInMessage)
+        #expect(viewState(.resumeCall(agentName: "Atlas")).title == LeveragersL10n.voiceSignInTitleResume("Atlas"))
+        #expect(viewState(.resumeCall(agentName: "Atlas")).message == LeveragersL10n.voiceSignInMessageResume)
+    }
+    
+    @Test("A known address signs in with one tap")
+    func signInWithKnownAddress() async throws {
         var signedInWith: [String] = []
-        let viewModel = VoiceSignInScreenViewModel(agentName: "Atlas", agentAvatar: nil, accountDomain: "leveragers.com",
+        let viewModel = VoiceSignInScreenViewModel(reason: .call(agentName: "Atlas"), accountDomain: "leveragers.com",
                                                    knownEmail: "marie@leveragers.com") { email in
             signedInWith.append(email)
             return .signedIn
@@ -64,9 +77,9 @@ struct VoiceSignInScreenViewModelTests {
         #expect(signedInWith == ["marie@leveragers.com"])
     }
     
-    @Test
-    func withoutAnAddressTheNameIsAskedOnce() async throws {
-        let viewModel = VoiceSignInScreenViewModel(agentName: nil, agentAvatar: nil, accountDomain: "leveragers.com",
+    @Test("Without a known address, typing the name is enough")
+    func signInWithTypedName() async throws {
+        let viewModel = VoiceSignInScreenViewModel(reason: .settings, accountDomain: "leveragers.com",
                                                    knownEmail: nil) { _ in .signedIn }
         #expect(viewModel.context.viewState.isEnteringEmail)
         #expect(!viewModel.context.viewState.canContinue)
@@ -79,9 +92,9 @@ struct VoiceSignInScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func anotherAddressCanReplaceTheKnownOne() {
-        let viewModel = VoiceSignInScreenViewModel(agentName: "Atlas", agentAvatar: nil, accountDomain: "leveragers.com",
+    @Test("Another address can replace the known one")
+    func useAnotherAddress() {
+        let viewModel = VoiceSignInScreenViewModel(reason: .call(agentName: "Atlas"), accountDomain: "leveragers.com",
                                                    knownEmail: "marie@leveragers.com") { _ in .signedIn }
         viewModel.context.send(viewAction: .useAnotherEmail)
         
@@ -91,10 +104,10 @@ struct VoiceSignInScreenViewModelTests {
         #expect(viewModel.context.viewState.emailToUse == "marie@acme.fr")
     }
     
-    @Test
-    func aFailureIsShownAndAnInvalidAddressNeverSent() async throws {
+    @Test("A failure is shown, and an invalid address is never sent")
+    func signInFailure() async throws {
         var attempts = 0
-        let viewModel = VoiceSignInScreenViewModel(agentName: nil, agentAvatar: nil, accountDomain: nil, knownEmail: nil) { _ in
+        let viewModel = VoiceSignInScreenViewModel(reason: .settings, accountDomain: nil, knownEmail: nil) { _ in
             attempts += 1
             return .failed(message: "Cette adresse n'est rattachée à aucun espace Leveragers.")
         }
@@ -115,9 +128,9 @@ struct VoiceSignInScreenViewModelTests {
         #expect(!viewModel.context.viewState.isSigningIn)
     }
     
-    @Test
-    func closingCancels() async throws {
-        let viewModel = VoiceSignInScreenViewModel(agentName: "Atlas", agentAvatar: nil, accountDomain: nil, knownEmail: nil) { _ in .signedIn }
+    @Test("Closing cancels")
+    func close() async throws {
+        let viewModel = VoiceSignInScreenViewModel(reason: .call(agentName: "Atlas"), accountDomain: nil, knownEmail: nil) { _ in .signedIn }
         let deferred = deferFulfillment(viewModel.actions) { $0 == .cancelled }
         viewModel.context.send(viewAction: .close)
         try await deferred.fulfill()

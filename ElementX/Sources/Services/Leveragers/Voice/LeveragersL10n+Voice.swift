@@ -64,6 +64,18 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "voice_sign_in_message")
     }
     
+    static func voiceSignInTitleResume(_ agentName: String) -> String {
+        L10n.tr("Leveragers", "voice_sign_in_title_resume", agentName)
+    }
+    
+    static var voiceSignInMessageResume: String {
+        L10n.tr("Leveragers", "voice_sign_in_message_resume")
+    }
+    
+    static var voiceSignInDone: String {
+        L10n.tr("Leveragers", "voice_sign_in_done")
+    }
+    
     static var voiceSignInHint: String {
         L10n.tr("Leveragers", "voice_sign_in_hint")
     }

@@ -25,10 +25,10 @@ public enum VoiceAuthError: Error, Equatable, Sendable {
         case .signInRequired: return tr("Connexion requise", "Sign-in required", "Inicio de sesión necesario")
         case .unknownDomain, .ambiguousDomain:
             return tr("Cette adresse n'est rattachée à aucun espace Leveragers.", "This address isn't linked to any Leveragers space.", "Esta dirección no está vinculada a ningún espacio Leveragers.")
-        case .invalidEmail: return tr("Saisis ton adresse e-mail professionnelle.", "Enter your work email address.", "Introduce tu correo profesional.")
+        case .invalidEmail: return tr("Saisissez votre adresse e-mail professionnelle.", "Enter your work email address.", "Introduce tu correo profesional.")
         case .cancelled: return tr("Connexion annulée.", "Sign-in cancelled.", "Inicio de sesión cancelado.")
-        case .network: return tr("Pas de connexion au serveur", "No connection to the server", "Sin conexión con el servidor")
-        case .invalidResponse: return tr("La connexion a échoué. Réessaie.", "Sign-in failed. Try again.", "El inicio de sesión falló. Inténtalo de nuevo.")
+        case .network: return tr("Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.", "The server isn't answering. Check your connection, then try again.", "El servidor no responde. Revisa tu conexión e inténtalo de nuevo.")
+        case .invalidResponse: return tr("La connexion a échoué. Réessayez.", "Sign-in failed. Try again.", "El inicio de sesión falló. Inténtalo de nuevo.")
         }
     }
 }

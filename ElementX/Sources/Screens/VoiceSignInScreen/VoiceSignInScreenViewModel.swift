@@ -18,13 +18,13 @@ class VoiceSignInScreenViewModel: VoiceSignInScreenViewModelType {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(agentName: String?,
-         agentAvatar: UIImage?,
+    init(reason: VoiceSignInReason,
+         agentAvatar: UIImage? = nil,
          accountDomain: String?,
          knownEmail: String?,
          signIn: @escaping (_ email: String) async -> VoiceSignInOutcome) {
         self.signIn = signIn
-        super.init(initialViewState: VoiceSignInScreenViewState(agentName: agentName,
+        super.init(initialViewState: VoiceSignInScreenViewState(reason: reason,
                                                                 agentAvatar: agentAvatar,
                                                                 accountDomain: accountDomain,
                                                                 knownEmail: knownEmail,
@@ -49,6 +49,10 @@ class VoiceSignInScreenViewModel: VoiceSignInScreenViewModelType {
         case .close:
             actionsSubject.send(.cancelled)
         }
+    }
+    
+    func showAgentAvatar(_ avatar: UIImage) {
+        state.agentAvatar = avatar
     }
     
     private func performSignIn(email: String) async {

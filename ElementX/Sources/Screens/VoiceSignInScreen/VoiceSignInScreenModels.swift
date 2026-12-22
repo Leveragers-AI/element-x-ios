@@ -12,6 +12,15 @@ enum VoiceSignInScreenViewModelAction: Equatable {
     case cancelled
 }
 
+/// What the person was doing when signing in became necessary.
+enum VoiceSignInReason: Equatable {
+    /// Signing in from the settings.
+    case settings
+    case call(agentName: String)
+    /// The session ended while the call was open.
+    case resumeCall(agentName: String)
+}
+
 enum VoiceSignInOutcome: Equatable {
     case signedIn
     case cancelled
@@ -19,8 +28,8 @@ enum VoiceSignInOutcome: Equatable {
 }
 
 struct VoiceSignInScreenViewState: BindableState {
-    let agentName: String?
-    let agentAvatar: UIImage?
+    let reason: VoiceSignInReason
+    var agentAvatar: UIImage?
     let accountDomain: String?
     let knownEmail: String?
     
@@ -31,7 +40,18 @@ struct VoiceSignInScreenViewState: BindableState {
     var bindings = VoiceSignInScreenViewStateBindings()
     
     var title: String {
-        agentName.map(LeveragersL10n.voiceSignInTitleAgent) ?? LeveragersL10n.voiceSignInTitle
+        switch reason {
+        case .settings: LeveragersL10n.voiceSignInTitle
+        case .call(let agentName): LeveragersL10n.voiceSignInTitleAgent(agentName)
+        case .resumeCall(let agentName): LeveragersL10n.voiceSignInTitleResume(agentName)
+        }
+    }
+    
+    var message: String {
+        switch reason {
+        case .settings, .call: LeveragersL10n.voiceSignInMessage
+        case .resumeCall: LeveragersL10n.voiceSignInMessageResume
+        }
     }
     
     var emailPlaceholder: String {

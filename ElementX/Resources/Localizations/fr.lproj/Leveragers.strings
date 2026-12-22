@@ -64,7 +64,12 @@
 /* Voice sign-in sheet: title, without an agent (from the settings). */
 "voice_sign_in_title" = "Appeler vos agents";
 /* Voice sign-in sheet: why it's needed. */
-"voice_sign_in_message" = "Pour parler avec vos agents, Agents se connecte une fois avec votre compte de travail.";
+"voice_sign_in_message" = "Connectez-vous une fois avec votre compte de travail, puis parlez à vos agents quand vous voulez.";
+/* Voice sign-in sheet: title and reason when the session ended during a call, with the agent's name. */
+"voice_sign_in_title_resume" = "Reprendre avec %1$@";
+"voice_sign_in_message_resume" = "Votre session a pris fin. Reconnectez-vous pour poursuivre l'appel.";
+/* Voice: short confirmation after signing in from the settings. */
+"voice_sign_in_done" = "Vous pouvez appeler vos agents";
 /* Voice sign-in sheet: what happens next (the system asks before opening the sign-in page). */
 "voice_sign_in_hint" = "Une fenêtre Leveragers s'ouvre : confirmez avec « Continuer ».";
 /* Voice sign-in sheet: the email field. */

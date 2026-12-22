@@ -257,7 +257,12 @@ final class VoiceService {
         } else {
             settingsStore.signOutHandler = nil
             settingsStore.signInHandler = { [weak self] in
-                self?.presentSignIn(roomID: nil, onSignedIn: { }, onCancel: { })
+                self?.presentSignIn(roomID: nil,
+                                    onSignedIn: { [weak self] in
+                                        self?.context.userIndicatorController?.submitIndicator(UserIndicator(title: LeveragersL10n.voiceSignInDone,
+                                                                                                             icon: \.check))
+                                    },
+                                    onCancel: { })
             }
         }
     }
@@ -405,13 +410,11 @@ final class VoiceService {
         
         let account = context.accountEmail()
         let remembered = defaults.string(forKey: Self.signInEmailKey) ?? auth?.signedInEmail
-        var calledAgentName: String?
-        if let roomID {
-            let name = agentName(roomID: roomID, topic: topics.first { $0.roomID == roomID }, directory: context.agentDirectory())
-            calledAgentName = name.isEmpty ? nil : name
-        }
-        let coordinator = VoiceSignInScreenCoordinator(parameters: .init(agentName: calledAgentName,
+        let coordinator = VoiceSignInScreenCoordinator(parameters: .init(reason: signInReason(roomID: roomID),
                                                                          agentAvatar: roomID == model.roomID ? presentation.agentAvatar : nil,
+                                                                         loadAgentAvatar: { [weak self] in
+                                                                             await self?.loadAgentAvatar(roomID: roomID)
+                                                                         },
                                                                          accountDomain: account.domain,
                                                                          knownEmail: VoiceSignInEmail.knownEmail(remembered: remembered,
                                                                                                                  lastSignInEmail: account.lastSignInEmail,
@@ -438,6 +441,23 @@ final class VoiceService {
         dismissElementSheets { [weak self] in
             self?.showSignIn(coordinator)
         }
+    }
+    
+    private func signInReason(roomID: String?) -> VoiceSignInReason {
+        guard let roomID else { return .settings }
+        let name = agentName(roomID: roomID, topic: topics.first { $0.roomID == roomID }, directory: context.agentDirectory())
+        guard !name.isEmpty else { return .settings }
+        return model.callPresented ? .resumeCall(agentName: name) : .call(agentName: name)
+    }
+    
+    private func loadAgentAvatar(roomID: String?) async -> UIImage? {
+        let agentName = topics.first { $0.roomID == roomID }?.agentName
+        guard let roomID, let directory = context.agentDirectory(),
+              let url = directory.agent(inRoomID: roomID, agentName: agentName)?.avatarURL else { return nil }
+        if let avatar = directory.cachedAvatar(url) {
+            return avatar
+        }
+        return await directory.loadAvatar(url)
     }
     
     private func showSignIn(_ coordinator: VoiceSignInScreenCoordinator) {

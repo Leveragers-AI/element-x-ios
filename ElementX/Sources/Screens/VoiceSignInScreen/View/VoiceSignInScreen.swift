@@ -5,6 +5,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import AgentVoiceActivity
 import AgentVoiceUI
 import Compound
 import SwiftUI
@@ -15,8 +16,8 @@ struct VoiceSignInScreen: View {
     
     @FocusState private var isEmailFocused: Bool
     @State private var isShown = false
+    @State private var contentHeight: CGFloat = 460
     
-    private static let glow = Color(red: 44 / 255, green: 248 / 255, blue: 229 / 255)
     private static let fieldBackground = Color(UIColor { $0.userInterfaceStyle == .dark ? .compound.bgSubtleSecondary : .white })
     
     var body: some View {
@@ -32,7 +33,7 @@ struct VoiceSignInScreen: View {
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 
-                Text(LeveragersL10n.voiceSignInMessage)
+                Text(context.viewState.message)
                     .font(.compound.bodyMD)
                     .foregroundStyle(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -45,17 +46,21 @@ struct VoiceSignInScreen: View {
                     .padding(.top, 18)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+            .padding(.bottom, 12)
+            .animation(.easeOut(duration: 0.2), value: context.viewState.errorMessage)
+            .animation(.easeOut(duration: 0.2), value: context.viewState.isEnteringEmail)
             .frame(maxWidth: 480)
             .frame(maxWidth: .infinity)
             .opacity(isShown ? 1 : 0)
             .offset(y: isShown ? 0 : 8)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .overlay(alignment: .topTrailing) { closeButton }
         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
-        .presentationDetents([.medium, .large])
+        // As tall as its content: nothing is cut, with a long error or a larger text.
+        .presentationDetents([.height(contentHeight)])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(context.viewState.isSigningIn)
         .onAppear {
@@ -69,7 +74,7 @@ struct VoiceSignInScreen: View {
         AgentOrb(mode: .listening, tone: .open, avatar: context.viewState.agentAvatar, diameter: 84)
             .background {
                 Circle()
-                    .fill(Self.glow.opacity(0.18))
+                    .fill(VoiceBrand.turquoise.opacity(0.18))
                     .frame(width: 170, height: 170)
                     .blur(radius: 40)
             }
@@ -95,19 +100,7 @@ struct VoiceSignInScreen: View {
             
             continueButton
                 .padding(.top, 4)
-            
-            if !context.viewState.isEnteringEmail {
-                Button { context.send(viewAction: .useAnotherEmail) } label: {
-                    Text(LeveragersL10n.voiceSignInOtherEmail)
-                        .font(.compound.bodyMDSemibold)
-                        .foregroundStyle(.compound.textSecondary)
-                        .frame(minHeight: 44)
-                }
-                .disabled(context.viewState.isSigningIn)
-            }
         }
-        .animation(.easeOut(duration: 0.2), value: context.viewState.errorMessage)
-        .animation(.easeOut(duration: 0.2), value: context.viewState.isEnteringEmail)
     }
     
     private func knownEmailCard(_ email: String) -> some View {
@@ -115,19 +108,47 @@ struct VoiceSignInScreen: View {
             CompoundIcon(\.email, size: .small, relativeTo: .compound.bodyLG)
                 .foregroundStyle(.compound.iconSecondary)
                 .accessibilityHidden(true)
-            Text(email)
-                .font(.compound.bodyLG)
-                .foregroundStyle(.compound.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text(email)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    editEmailButton
+                }
+                
+                // A long address or a larger text.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(email)
+                        .padding(.top, 6)
+                    editEmailButton
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.compound.bodyLG)
+            .foregroundStyle(.compound.textPrimary)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.vertical, 6)
         .frame(minHeight: 56)
         .background(Self.fieldBackground, in: fieldShape)
         .overlay { fieldShape.strokeBorder(Color.compound.borderInteractiveSecondary, lineWidth: 1) }
-        .accessibilityElement(children: .combine)
+    }
+    
+    private var editEmailButton: some View {
+        Button {
+            context.send(viewAction: .useAnotherEmail)
+            isEmailFocused = true
+        } label: {
+            Text(L10n.actionEdit)
+                .font(.compound.bodyMDSemibold)
+                .foregroundStyle(.compound.textSecondary)
+                .lineLimit(1)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(context.viewState.isSigningIn)
+        .accessibilityLabel(LeveragersL10n.voiceSignInOtherEmail)
     }
     
     private var emailField: some View {
@@ -232,19 +253,23 @@ struct VoiceSignInScreen: View {
 // MARK: - Previews
 
 struct VoiceSignInScreen_Previews: PreviewProvider {
-    static let knownEmailViewModel = VoiceSignInScreenViewModel(agentName: "Atlas",
-                                                                agentAvatar: nil,
+    static let knownEmailViewModel = VoiceSignInScreenViewModel(reason: .call(agentName: "Atlas"),
                                                                 accountDomain: "leveragers.com",
                                                                 knownEmail: "marie@leveragers.com") { _ in .signedIn }
-    static let typingViewModel = VoiceSignInScreenViewModel(agentName: nil,
-                                                            agentAvatar: nil,
+    static let typingViewModel = VoiceSignInScreenViewModel(reason: .settings,
                                                             accountDomain: "leveragers.com",
                                                             knownEmail: nil) { _ in .signedIn }
+    
+    static let resumeViewModel = VoiceSignInScreenViewModel(reason: .resumeCall(agentName: "Atlas"),
+                                                            accountDomain: "leveragers.com",
+                                                            knownEmail: "marie@leveragers.com") { _ in .signedIn }
     
     static var previews: some View {
         VoiceSignInScreen(context: knownEmailViewModel.context)
             .previewDisplayName("Known email")
         VoiceSignInScreen(context: typingViewModel.context)
             .previewDisplayName("Typing the email")
+        VoiceSignInScreen(context: resumeViewModel.context)
+            .previewDisplayName("Resuming a call")
     }
 }
