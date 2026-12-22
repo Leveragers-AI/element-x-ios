@@ -597,97 +597,105 @@ final class VoiceAudio: @unchecked Sendable {
             return
         }
         
-        if speaking {
-            if endOfTurnEvaluating || pendingDecisionExists {
-                invalidateEvals()
-                endOfTurnEvaluating = false
-            }
-            samplesSinceLastEval = 0
-            firstEval = true
-            if !isSpeaking {
-                if candidateCount == 0 {
-                    beginTranscriptionSegment(); beginStreamSegment()
-                }
-                candidateCount += samples.count
-                guard Double(candidateCount) / sr >= onsetMin else { return }
-                isSpeaking = true
-                setUserSpeaking(true)
-                utterance.removeAll(keepingCapacity: true)
-                speechCount = 0; onsetCount = 0; loudCount = 0
-            }
-            append(samples)
-            let before = Int(Double(speechCount) / sr / 6)
-            if Double(silenceCount) / sr >= realPauseMin {
-                speechSinceRealPause = 0
-            }
-            speechSinceRealPause += samples.count
-            silenceCount = 0
-            speechCount += samples.count
-            let after = Int(Double(speechCount) / sr / 6)
-            if after > before, after > 0 {
-                log.info("TURN parole continue depuis \(after * 6, privacy: .public)s SANS aucun silence — rms=\(String(format: "%.4f", rms), privacy: .public) vs seuil=\(String(format: "%.4f", self.config.threshold), privacy: .public) · plancher de bruit probablement au-dessus du seuil")
-            }
-            onsetCount += samples.count
-            if rms >= config.bargeInThreshold {
-                loudCount += samples.count
-            } else {
-                loudCount = 0
-            }
-            if assistantSpeaking, bargeInReady, config.bargeIn,
-               Double(loudCount) / sr >= config.bargeInOnset, claimBargeIn() {
-                log.info("⚡️ BARGE-IN VAD déclenché (rms=\(String(format: "%.3f", rms), privacy: .public) ≥ seuilFort=\(self.config.bargeInThreshold, privacy: .public), paroleForte=\(String(format: "%.0f", Double(self.loudCount) / self.sr * 1000), privacy: .public)ms) — l'assistant va être coupé")
-                onBargeIn?()
-            }
-        } else {
-            if candidateCount > 0, !isSpeaking {
-                cancelTranscriptionSegment()
-            }
-            candidateCount = 0
-            if isSpeaking {
-                append(samples)
-                silenceCount += samples.count
-                samplesSinceLastEval += samples.count
-                let ceiling = endOfTurnHealthy ? config.silenceTimeout : degradedSilenceTimeout
-                if Double(silenceCount) / sr >= ceiling {
-                    log.info("TURN flush par PLAFOND \(self.endOfTurnHealthy ? "DUR" : "DÉGRADÉ", privacy: .public) (\(String(format: "%.1f", ceiling), privacy: .public)s de silence) — fin de tour n'a pas tranché")
-                    flush(); return
-                }
-                if let d = consumePendingTurnDecision() {
-                    switch d {
-                    case .flush:
-                        log.info("TURN flush par FIN DE TOUR (silence=\(String(format: "%.2f", Double(self.silenceCount) / self.sr), privacy: .public)s)")
-                        flush(); return
-                    case .continueListening:
-                        samplesSinceLastEval = 0
-                    }
-                } else if !endOfTurnEvaluating, let st = endOfTurn {
-                    let threshold = firstEval ? firstEvalAfter : reevalAfter
-                    if Double(samplesSinceLastEval) / sr >= threshold {
-                        endOfTurnEvaluating = true
-                        firstEval = false
-                        let snapshot = utterance
-                        let probThr = Float(config.endOfTurnThreshold)
-                        let gen = evalGen
-                        log.info("⏳ fin de tour : éval lancée (utterance=\(snapshot.count) samples, silence cumul=\(self.silenceCount))")
-                        Task { [weak self] in
-                            let p = await st.endOfTurnProbability(int16: snapshot)
-                            guard let self else { return }
-                            guard let p else {
-                                self.noteEOUFailure()
-                                self.publishTurnDecision(.continueListening, prob: -1, gen: gen)
-                                return
-                            }
-                            self.noteEOUSuccess()
-                            self.publishTurnDecision(p >= probThr ? .flush : .continueListening,
-                                                     prob: p, gen: gen)
-                        }
-                    }
-                } else if endOfTurn == nil { }
-            }
-        }
+        guard speaking ? processSpeech(samples, rms: rms) : processSilence(samples) else { return }
         if Double(utterance.count) / sr >= config.maxUtterance {
             flush()
         }
+    }
+    
+    /// Un bloc avec de la voix. `false` : pas encore d'énoncé, rien d'autre à faire.
+    private func processSpeech(_ samples: [Int16], rms: Double) -> Bool {
+        if endOfTurnEvaluating || pendingDecisionExists {
+            invalidateEvals()
+            endOfTurnEvaluating = false
+        }
+        samplesSinceLastEval = 0
+        firstEval = true
+        if !isSpeaking {
+            if candidateCount == 0 {
+                beginTranscriptionSegment(); beginStreamSegment()
+            }
+            candidateCount += samples.count
+            guard Double(candidateCount) / sr >= onsetMin else { return false }
+            isSpeaking = true
+            setUserSpeaking(true)
+            utterance.removeAll(keepingCapacity: true)
+            speechCount = 0; onsetCount = 0; loudCount = 0
+        }
+        append(samples)
+        let before = Int(Double(speechCount) / sr / 6)
+        if Double(silenceCount) / sr >= realPauseMin {
+            speechSinceRealPause = 0
+        }
+        speechSinceRealPause += samples.count
+        silenceCount = 0
+        speechCount += samples.count
+        let after = Int(Double(speechCount) / sr / 6)
+        if after > before, after > 0 {
+            log.info("TURN parole continue depuis \(after * 6, privacy: .public)s SANS aucun silence — rms=\(String(format: "%.4f", rms), privacy: .public) vs seuil=\(String(format: "%.4f", self.config.threshold), privacy: .public) · plancher de bruit probablement au-dessus du seuil")
+        }
+        onsetCount += samples.count
+        if rms >= config.bargeInThreshold {
+            loudCount += samples.count
+        } else {
+            loudCount = 0
+        }
+        if assistantSpeaking, bargeInReady, config.bargeIn,
+           Double(loudCount) / sr >= config.bargeInOnset, claimBargeIn() {
+            log.info("⚡️ BARGE-IN VAD déclenché (rms=\(String(format: "%.3f", rms), privacy: .public) ≥ seuilFort=\(self.config.bargeInThreshold, privacy: .public), paroleForte=\(String(format: "%.0f", Double(self.loudCount) / self.sr * 1000), privacy: .public)ms) — l'assistant va être coupé")
+            onBargeIn?()
+        }
+        return true
+    }
+    
+    /// Un bloc sans voix. `false` : l'énoncé vient d'être envoyé.
+    private func processSilence(_ samples: [Int16]) -> Bool {
+        if candidateCount > 0, !isSpeaking {
+            cancelTranscriptionSegment()
+        }
+        candidateCount = 0
+        if isSpeaking {
+            append(samples)
+            silenceCount += samples.count
+            samplesSinceLastEval += samples.count
+            let ceiling = endOfTurnHealthy ? config.silenceTimeout : degradedSilenceTimeout
+            if Double(silenceCount) / sr >= ceiling {
+                log.info("TURN flush par PLAFOND \(self.endOfTurnHealthy ? "DUR" : "DÉGRADÉ", privacy: .public) (\(String(format: "%.1f", ceiling), privacy: .public)s de silence) — fin de tour n'a pas tranché")
+                flush(); return false
+            }
+            if let d = consumePendingTurnDecision() {
+                switch d {
+                case .flush:
+                    log.info("TURN flush par FIN DE TOUR (silence=\(String(format: "%.2f", Double(self.silenceCount) / self.sr), privacy: .public)s)")
+                    flush(); return false
+                case .continueListening:
+                    samplesSinceLastEval = 0
+                }
+            } else if !endOfTurnEvaluating, let st = endOfTurn {
+                let threshold = firstEval ? firstEvalAfter : reevalAfter
+                if Double(samplesSinceLastEval) / sr >= threshold {
+                    endOfTurnEvaluating = true
+                    firstEval = false
+                    let snapshot = utterance
+                    let probThr = Float(config.endOfTurnThreshold)
+                    let gen = evalGen
+                    log.info("⏳ fin de tour : éval lancée (utterance=\(snapshot.count) samples, silence cumul=\(self.silenceCount))")
+                    Task { [weak self] in
+                        let p = await st.endOfTurnProbability(int16: snapshot)
+                        guard let self else { return }
+                        guard let p else {
+                            self.noteEOUFailure()
+                            self.publishTurnDecision(.continueListening, prob: -1, gen: gen)
+                            return
+                        }
+                        self.noteEOUSuccess()
+                        self.publishTurnDecision(p >= probThr ? .flush : .continueListening,
+                                                 prob: p, gen: gen)
+                    }
+                }
+            } else if endOfTurn == nil { }
+        }
+        return true
     }
     
     // MARK: - Fin de tour

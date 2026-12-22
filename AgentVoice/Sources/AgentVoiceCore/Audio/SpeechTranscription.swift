@@ -232,9 +232,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     }
     
     func finishSegment() async -> String? {
-        let (raw, analyzer, feeder, results):
-            (AsyncStream<AVAudioPCMBuffer>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?, Task<Void, Never>?) =
-            lock.withLock { (rawAudioContinuation, self.analyzer, self.feederTask, self.resultsTask) }
+        let ((raw, analyzer), (feeder, results)) = lock.withLock {
+            ((rawAudioContinuation, self.analyzer), (feederTask, resultsTask))
+        }
         guard raw != nil else { return nil }
         raw?.finish()
         await feeder?.value

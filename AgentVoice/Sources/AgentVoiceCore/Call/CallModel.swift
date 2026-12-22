@@ -1143,9 +1143,17 @@ public final class CallModel {
         micFailure = nil; micRetried = false
     }
     
-    // MARK: - État d'affichage
+    // MARK: - Pièces jointes de l'appel (`topic_activity`)
     
-    public var visualInput: VisualInput {
+    public var previewURL: URL?
+    public private(set) var downloadingFilePath: String?
+    public var downloadError: String?
+}
+
+// MARK: - Fichiers de l'appel, affichage
+
+public extension CallModel {
+    var visualInput: VisualInput {
         VisualInput(connection: connection, micMuted: micMuted, assistantSpeaking: assistantSpeaking,
                     tooling: activity == .tooling, introWaiting: introWaiting, listening: listening,
                     pushToTalk: pushToTalk, bargeIn: bargeIn, bargeInArmed: bargeInArmed,
@@ -1153,21 +1161,15 @@ public final class CallModel {
                     assistantAudible: assistantAudible, notice: notice, reconnecting: reconnecting)
     }
     
-    // MARK: - Pièces jointes de l'appel (`topic_activity`)
-    
-    public var previewURL: URL?
-    public private(set) var downloadingFilePath: String?
-    public var downloadError: String?
-    
-    static var attachmentsDirectory: URL {
+    internal static var attachmentsDirectory: URL {
         FileManager.default.temporaryDirectory.appending(path: "voice-attachments", directoryHint: .isDirectory)
     }
     
-    static func clearAttachments() {
+    internal static func clearAttachments() {
         try? FileManager.default.removeItem(at: attachmentsDirectory)
     }
     
-    static func attachmentFile(roomID: String, path: String, name: String) -> URL {
+    internal static func attachmentFile(roomID: String, path: String, name: String) -> URL {
         let key = SHA256.hash(data: Data("\(roomID)\n\(path)".utf8))
             .prefix(12).map { String(format: "%02x", $0) }.joined()
         let safeName = name.replacingOccurrences(of: "/", with: "_")
@@ -1175,7 +1177,7 @@ public final class CallModel {
             .appending(path: safeName.isEmpty ? "fichier" : safeName)
     }
     
-    public func openAttachment(_ message: ChatMessage) {
+    func openAttachment(_ message: ChatMessage) {
         guard let path = message.filePath, !path.isEmpty, let roomID, downloadingFilePath == nil else { return }
         let tmp = Self.attachmentFile(roomID: roomID, path: path, name: message.fileName ?? message.text)
         let dir = tmp.deletingLastPathComponent()
@@ -1214,7 +1216,7 @@ public final class CallModel {
     }
     
     #if DEBUG
-    public func debugForceReconnecting(_ v: Bool) {
+    func debugForceReconnecting(_ v: Bool) {
         linkRetrying = v
         sessionEverReady = v
         socketEverOpen = v
