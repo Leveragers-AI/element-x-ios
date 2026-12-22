@@ -32,6 +32,8 @@ struct LeveragersIdentityConfirmationView: View {
         } else {
             LeveragersIdentityPage {
                 ProgressView()
+            } footer: {
+                footer
             }
         }
     }
