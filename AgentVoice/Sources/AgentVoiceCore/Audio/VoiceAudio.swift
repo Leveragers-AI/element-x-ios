@@ -496,6 +496,7 @@ final class VoiceAudio: @unchecked Sendable {
     
     // MARK: - VAD + barge-in (thread audio)
     
+    // swiftlint:disable:next cyclomatic_complexity
     private func process(_ samples: [Int16]) {
         guard !samples.isEmpty else { return }
         var sum = 0.0

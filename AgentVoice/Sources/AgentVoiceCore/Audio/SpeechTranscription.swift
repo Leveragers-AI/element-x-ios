@@ -217,6 +217,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     
     func finishSegment() async -> String? {
         let (raw, analyzer, feeder, results):
+            // swiftlint:disable:next large_tuple
             (AsyncStream<AVAudioPCMBuffer>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?, Task<Void, Never>?) =
             lock.withLock { (rawAudioContinuation, self.analyzer, self.feederTask, self.resultsTask) }
         guard raw != nil else { return nil }
