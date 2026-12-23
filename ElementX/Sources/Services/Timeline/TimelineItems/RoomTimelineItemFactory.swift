@@ -167,7 +167,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                           _ isOutgoing: Bool) -> RoomTimelineItemProtocol? {
         switch messageContent.msgType {
         case .text(content: let textMessageContent):
-            return buildTextTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, textMessageContent, isOutgoing)
+            let text = buildTextTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, textMessageContent, isOutgoing)
+            return buildPlatformNoticeTimelineItem(for: eventItemProxy, message: text) ?? text
         case .image(content: let imageMessageContent):
             return buildImageTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, imageMessageContent, isOutgoing)
         case .video(let videoMessageContent):
@@ -180,7 +181,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             if let recap = VoiceCallRecap(eventJSON: eventItemProxy.item.lazyProvider.debugInfo().originalJson) {
                 return VoiceCallRoomTimelineItem(notice: notice, recap: recap)
             }
-            return notice
+            return buildPlatformNoticeTimelineItem(for: eventItemProxy, message: notice) ?? notice
         case .emote(content: let emoteMessageContent):
             return buildEmoteTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, emoteMessageContent, isOutgoing)
         case .audio(let audioMessageContent):
@@ -198,11 +199,19 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         }
     }
     
+    /// Leveragers: the card of a message the platform posted, when the server attached its facts to it.
+    private func buildPlatformNoticeTimelineItem(for eventItemProxy: EventTimelineItemProxy,
+                                                 message: EventBasedMessageTimelineItemProtocol) -> PlatformNoticeRoomTimelineItem? {
+        // Not `debugInfo()`, which also prints the whole item: this runs for every text message.
+        PlatformNotice(eventJSON: eventItemProxy.item.lazyProvider.latestJson())
+            .map { PlatformNoticeRoomTimelineItem(message: message, notice: $0) }
+    }
+    
     private func buildTextTimelineItem(for eventItemProxy: EventTimelineItemProxy,
                                        _ messageLikeContent: MsgLikeContent,
                                        _ messageContent: MessageContent,
                                        _ textMessageContent: TextMessageContent,
-                                       _ isOutgoing: Bool) -> RoomTimelineItemProtocol {
+                                       _ isOutgoing: Bool) -> TextRoomTimelineItem {
         TextRoomTimelineItem(id: eventItemProxy.id,
                              timestamp: eventItemProxy.timestamp,
                              isOutgoing: isOutgoing,
