@@ -18,7 +18,7 @@ nonisolated struct PlatformNoticeWording: Equatable {
         /// The reader is the person the message is about.
         case personConcerned
         /// The message is about someone else, without a name when they aren't in the room.
-        /// The name comes with their user ID when several members have it.
+        /// The name comes with their username when several members have it, or their whole user ID from another server.
         case other(name: String?)
         
         init(personID: String?, ownUserID: String, members: [String: RoomMemberState]) {
@@ -30,7 +30,16 @@ nonisolated struct PlatformNoticeWording: Equatable {
                 self = .other(name: nil)
                 return
             }
-            self = .other(name: member.disambiguatedDisplayName ?? name)
+            let isNameAmbiguous = member.disambiguatedDisplayName.map { $0 != name } ?? false
+            self = .other(name: isNameAmbiguous ? "\(name) (\(Self.shortID(personID, for: ownUserID)))" : name)
+        }
+        
+        /// "@lea" for someone on the reader's server, "@lea:example.org" otherwise as "@lea" may exist on both.
+        private static func shortID(_ userID: String, for ownUserID: String) -> String {
+            let parts = userID.split(separator: ":", maxSplits: 1)
+            let ownParts = ownUserID.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2, ownParts.count == 2, parts[1] == ownParts[1] else { return userID }
+            return String(parts[0])
         }
     }
     

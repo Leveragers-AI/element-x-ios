@@ -106,8 +106,8 @@ final class PlatformNoticeWordingTests {
     
     @Test("« de » is elided before a vowel or a mute h", arguments: [("Léa", "de Léa"), ("Arnaud", "d'Arnaud"), ("Éliot", "d'Éliot"),
                                                                      ("Hélène", "d'Hélène"), ("Yves", "d'Yves"), ("Yann", "de Yann"),
-                                                                     ("Léa (@lea:example.org)", "de Léa (@lea:example.org)"),
-                                                                     ("Arnaud (@arnaud:example.org)", "d'Arnaud (@arnaud:example.org)")])
+                                                                     ("Léa (@lea)", "de Léa (@lea)"),
+                                                                     ("Arnaud (@arnaud)", "d'Arnaud (@arnaud)")])
     func elision(name: String, expected: String) {
         Bundle.overrideLocalizations = ["fr"]
         #expect(text(.messageFailed, reader: .other(name: name)) == "Le message \(expected) n'a pas été traité")
@@ -131,11 +131,11 @@ final class PlatformNoticeWordingTests {
         #expect(wording.title == "Your agent can reply to you again")
     }
     
-    @Test("The reader is the person concerned, or knows them by the name they have while in the room, with their ID if others have it")
+    @Test("The reader is the person concerned, or knows them by the name they have while in the room, with their username if others have it")
     func reader() {
         let leaID = "@lea:example.org"
-        func reader(_ personID: String?, _ members: [String: RoomMemberState] = [:]) -> PlatformNoticeWording.Reader {
-            .init(personID: personID, ownUserID: "@me:example.org", members: members)
+        func reader(_ personID: String?, _ members: [String: RoomMemberState] = [:], ownUserID: String = "@me:example.org") -> PlatformNoticeWording.Reader {
+            .init(personID: personID, ownUserID: ownUserID, members: members)
         }
         func member(_ name: String?, isInRoom: Bool = true, isNameAmbiguous: Bool = false) -> [String: RoomMemberState] {
             [leaID: .init(displayName: name,
@@ -149,7 +149,12 @@ final class PlatformNoticeWordingTests {
         #expect(reader("@me:example.org") == .personConcerned)
         #expect(reader(leaID) == .other(name: nil))
         #expect(reader(leaID, member("Léa")) == .other(name: "Léa"))
-        #expect(reader(leaID, member("Léa", isNameAmbiguous: true)) == .other(name: "Léa (@lea:example.org)"))
+        #expect(reader(leaID, member("Léa", isNameAmbiguous: true)) == .other(name: "Léa (@lea)"))
+        // The same username may exist on another server, a port makes it another one.
+        for ownUserID in ["@me:example.com", "@me:example.org:8448"] {
+            #expect(reader(leaID, member("Léa", isNameAmbiguous: true), ownUserID: ownUserID) == .other(name: "Léa (@lea:example.org)"))
+            #expect(reader(leaID, member("Léa"), ownUserID: ownUserID) == .other(name: "Léa"))
+        }
         for isNameAmbiguous in [false, true] {
             #expect(reader(leaID, member("Léa", isInRoom: false, isNameAmbiguous: isNameAmbiguous)) == .other(name: nil))
             #expect(reader(leaID, member(leaID, isNameAmbiguous: isNameAmbiguous)) == .other(name: nil))
@@ -158,10 +163,10 @@ final class PlatformNoticeWordingTests {
         }
     }
     
-    @Test("The name shows up when the members load after the messages, then gets the ID when a namesake joins")
+    @Test("The name shows up when the members load after the messages, then gets the username when a namesake joins")
     func membersUpdate() async throws {
         let membersSubject = CurrentValueSubject<[RoomMemberProxyProtocol], Never>([])
-        let roomProxy = JoinedRoomProxyMock(.init(members: []))
+        let roomProxy = JoinedRoomProxyMock(.init(members: [], ownUserID: "@me:example.org"))
         roomProxy.membersPublisher = membersSubject.asCurrentValuePublisher()
         let viewModel = TimelineViewModel(roomProxy: roomProxy,
                                           timelineController: TimelineControllerMock(.init()),
@@ -188,7 +193,7 @@ final class PlatformNoticeWordingTests {
         
         let ambiguousLea = RoomMemberProxyMock(with: .init(userID: "@lea:example.org", displayName: "Léa", membership: .join))
         let namesake = RoomMemberProxyMock(with: .init(userID: "@lea2:example.org", displayName: "Léa", membership: .join))
-        deferred = deferFulfillment(context.$viewState) { reader($0) == .other(name: "Léa (@lea:example.org)") }
+        deferred = deferFulfillment(context.$viewState) { reader($0) == .other(name: "Léa (@lea)") }
         membersSubject.send([ambiguousLea, namesake])
         try await deferred.fulfill()
     }
