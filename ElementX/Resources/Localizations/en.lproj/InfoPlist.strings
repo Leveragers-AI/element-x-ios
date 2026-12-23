@@ -4,3 +4,4 @@
 "NSLocationWhenInUseUsageDescription" = "This lets you send your current location or nearby places in chats.";
 "NSMicrophoneUsageDescription" = "To record and send messages with audio, Agents needs to access the microphone.";
 "NSPhotoLibraryUsageDescription" = "This lets you save images and videos to your photo library.";
+"NSSpeechRecognitionUsageDescription" = "Agents transcribes what you say in calls on this device, so that your agents understand you.";

@@ -54,6 +54,7 @@ struct VoiceMessageRoomPlaybackView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
+        .unavailableDuringVoiceCall() // Leveragers Voice
     }
     
     // MARK: - Private

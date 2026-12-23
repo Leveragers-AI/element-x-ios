@@ -4,3 +4,4 @@
 "NSLocationWhenInUseUsageDescription" = "Cela vous permet d'envoyer votre position actuelle ou des lieux à proximité dans les salons.";
 "NSMicrophoneUsageDescription" = "Afin d’enregistrer et d’envoyer des messages vocaux, Agents a besoin d’utiliser le microphone.";
 "NSPhotoLibraryUsageDescription" = "Cela vous permet d'enregistrer des images et des vidéos dans les photos de votre appareil.";
+"NSSpeechRecognitionUsageDescription" = "Agents transcrit sur cet appareil ce que vous dites en appel, pour que vos agents vous comprennent.";

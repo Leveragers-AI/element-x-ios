@@ -335,6 +335,11 @@ private extension EventBasedTimelineItemProtocol {
             return .compound.bgCanvasDefault
         }
         
+        // Leveragers Voice: a call card is a white card, like a formatted notice.
+        if self is VoiceCallRoomTimelineItem {
+            return LeveragersTheme.noticeCardBackground
+        }
+        
         switch self {
         case is ImageRoomTimelineItem, is VideoRoomTimelineItem:
             // In case a reply detail or a thread decorator is present we render the color and the padding
@@ -351,13 +356,16 @@ private extension EventBasedTimelineItemProtocol {
         if AppSettings.hasWebFileCard, self is FileRoomTimelineItem {
             return LeveragersTheme.noticeCardBorder
         }
+        if self is VoiceCallRoomTimelineItem {
+            return LeveragersTheme.noticeCardBorder
+        }
         guard AppSettings.hasWebNoticeStyle, let notice = self as? NoticeRoomTimelineItem, notice.content.isFormatted else { return nil }
         return LeveragersTheme.noticeCardBorder
     }
     
     /// Leveragers: every file card has the same width, the bubble's unless the screen is wider, like the polls'.
     var bubbleMaxWidth: CGFloat? {
-        AppSettings.hasWebFileCard && self is FileRoomTimelineItem ? 450 : nil
+        (AppSettings.hasWebFileCard && self is FileRoomTimelineItem) || self is VoiceCallRoomTimelineItem ? 450 : nil
     }
     
     /// The insets for the full bubble content.

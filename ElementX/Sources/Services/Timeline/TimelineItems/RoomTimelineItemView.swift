@@ -79,6 +79,13 @@ struct RoomTimelineItemView: View {
             CallNotificationRoomTimelineView(timelineItem: item)
         case .liveLocation(let item):
             LiveLocationRoomTimelineView(timelineItem: item, isStopped: context?.viewState.stoppedLiveLocationIDs.contains(item.id) ?? false)
+        case .voiceCall(let item):
+            // Leveragers Voice: an ordinary notice while calls are off.
+            if VoiceFeature.shared.isOn {
+                VoiceCallRoomTimelineView(timelineItem: item)
+            } else {
+                NoticeRoomTimelineView(timelineItem: item.notice)
+            }
         }
     }
     

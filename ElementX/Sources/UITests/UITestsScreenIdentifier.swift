@@ -57,6 +57,10 @@ enum UITestsScreenIdentifier: String {
     case userSessionScreenReply
     case userSessionSpacesFlow
     case autoUpdatingTimeline
+    /// Leveragers Voice: an agent room with the call button.
+    case voiceRoom
+    /// Leveragers Voice: the call screens' gallery (DEBUG).
+    case voiceCallGallery
 }
 
 extension UITestsScreenIdentifier: CustomStringConvertible {

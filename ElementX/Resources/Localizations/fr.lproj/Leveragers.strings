@@ -40,6 +40,42 @@
 /* Banner at the top of the screen when the homeserver can't be reached while the phone is on Wi-Fi (often a Wi-Fi that no longer reaches the internet). Elsewhere, Element's "Server unreachable". */
 "common_server_unreachable" = "Serveur inaccessible, essayez de couper le Wi-Fi";
 
+/* Voice: Element's voice messages while a Voice call is open. */
+"voice_unavailable_during_call" = "Indisponible pendant un appel";
+/* Voice: title of the call card in a room's timeline, after a call with its agent. */
+"voice_call_card_title" = "Appel vocal";
+/* Voice: duration of a call under a minute, in seconds. */
+"voice_call_card_duration_seconds" = "%1$d s";
+/* Voice: duration of a call, in minutes. */
+"voice_call_card_duration_minutes" = "%1$d min";
+/* Voice: button of the call card, calling the agent again. */
+"voice_call_card_call_again" = "Rappeler";
+/* Voice settings: signs out of Voice only, not of Agents. */
+"voice_settings_sign_out" = "Se déconnecter de Voice";
+/* Voice: settings row shown while not signed in to Voice. */
+"voice_settings_sign_in" = "Se connecter à Voice";
+/* Voice sign-in sheet: title, with the agent's name. */
+"voice_sign_in_title_agent" = "Appeler %1$@";
+/* Voice sign-in sheet: title, without an agent (from the settings). */
+"voice_sign_in_title" = "Appeler vos agents";
+/* Voice sign-in sheet: why it's needed. */
+"voice_sign_in_message" = "Pour parler avec vos agents, Agents se connecte une fois avec votre compte de travail.";
+/* Voice sign-in sheet: what happens next (the system asks before opening the sign-in page). */
+"voice_sign_in_hint" = "Une fenêtre Leveragers s'ouvre : confirmez avec « Continuer ».";
+/* Voice sign-in sheet: the email field. */
+"voice_sign_in_email_label" = "E-mail professionnel";
+"voice_sign_in_email_placeholder" = "Adresse e-mail professionnelle";
+/* Voice sign-in sheet: placeholder when the account's domain is known (only the name needs typing). */
+"voice_sign_in_email_placeholder_domain" = "nom@%1$@";
+"voice_sign_in_continue" = "Continuer";
+/* Voice sign-in sheet: switch from the known address to typing another one. */
+"voice_sign_in_other_email" = "Utiliser une autre adresse";
+/* Voice: the call button in an agent room's header. */
+"voice_call_button" = "Appeler %1$@";
+/* Voice: the call button while the call with this room's agent is open. */
+"voice_call_button_show_call" = "Afficher l'appel";
+/* Voice: the call button while a call is open in another room. */
+"voice_call_button_busy" = "Un appel est déjà en cours avec %1$@.";
 /* Identity confirmation of a new device, as on Element Web: title of the choice screen. */
 "screen_identity_confirmation_leveragers_title" = "Confirmez que c'est bien vous";
 /* Identity confirmation: under the title, when another device can confirm this one. */

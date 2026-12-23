@@ -284,6 +284,10 @@ protocol ClientProxyProtocol: AnyObject {
     /// other than `knownRoomIDs`, whose tags were already read.
     func webRoomListSections(skipping knownRoomIDs: Set<String>) async -> Result<WebRoomListSections, ClientProxyError>
     
+    /// Leveragers: whether calls with the agents are on for this account, read in these Spaces (`LeveragersFeatures`);
+    /// `nil` when it can't be told.
+    func leveragersVoiceEnabled(inSpaces spaceIDs: [String]) async -> Bool?
+    
     // MARK: - Ignored users
     
     func ignoreUser(_ userID: String) async -> Result<Void, ClientProxyError>

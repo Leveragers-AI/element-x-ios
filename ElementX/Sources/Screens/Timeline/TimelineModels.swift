@@ -102,6 +102,8 @@ enum TimelineViewAction {
     
     case displayPredecessorRoom
     case joinActiveCall(isVoiceCall: Bool)
+    /// Leveragers Voice: "Call again" on a call card, a new call with the room's agent.
+    case voiceCallAgain
 }
 
 enum TimelineComposerAction {

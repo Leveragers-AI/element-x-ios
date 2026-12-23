@@ -1,0 +1,39 @@
+# Leveragers: the call card on the lock screen and in the Dynamic Island.
+
+targets:
+  CallActivity:
+    type: app-extension
+    platform: iOS
+
+    dependencies:
+    - package: AgentVoice
+      product: AgentVoiceActivity
+
+    info:
+      path: SupportingFiles/Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+    settings:
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: "Agents by Leveragers Call Activity App Store"
+      base:
+        PRODUCT_NAME: CallActivity
+        PRODUCT_BUNDLE_IDENTIFIER: $(BASE_BUNDLE_IDENTIFIER).callactivity
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: $(MARKETING_VERSION)
+        CURRENT_PROJECT_VERSION: $(CURRENT_PROJECT_VERSION)
+        DEVELOPMENT_TEAM: $(DEVELOPMENT_TEAM)
+        APPLICATION_EXTENSION_API_ONLY: YES
+        # Swift 5 like the AgentVoice package whose Live Activity it shows.
+        SWIFT_VERSION: 5
+
+    sources:
+    - path: Sources

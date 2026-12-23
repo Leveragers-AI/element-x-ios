@@ -66,6 +66,10 @@
 	<string>To record and send messages with audio, $(APP_DISPLAY_NAME) needs to access the microphone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>This lets you save images and videos to your photo library.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>$(APP_DISPLAY_NAME) transcribes what you say in calls on this device, so that your agents understand you.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>

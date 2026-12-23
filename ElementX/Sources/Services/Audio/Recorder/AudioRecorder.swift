@@ -225,20 +225,22 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         }
     }
     
-    private func stopRecording(completion: @escaping @Sendable () -> Void) {
+    /// - Parameter releasingAudioSession: `false` when a Leveragers Voice call takes the audio session: this stop runs
+    ///   later on the recorder's queue, and deactivating the session then would cut the call's audio.
+    private func stopRecording(releasingAudioSession: Bool = true, completion: @escaping @Sendable () -> Void) {
         dispatchQueue.async { [weak self] in
             defer {
                 completion()
             }
             guard let self else { return }
             stopped = true
-            cleanupAudioEngine()
+            cleanupAudioEngine(releasingAudioSession: releasingAudioSession)
             MXLog.info("audio recorder stopped")
             setInternalState(.stopped)
         }
     }
     
-    private func cleanupAudioEngine() {
+    private func cleanupAudioEngine(releasingAudioSession: Bool = true) {
         MXLog.info("cleaning up the audio engine")
         if let audioEngine {
             audioEngine.stop()
@@ -249,7 +251,11 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         }
         audioFile = nil // this will close the file
         audioEngine = nil
-        releaseAudioSession()
+        if releasingAudioSession {
+            releaseAudioSession()
+        } else {
+            removeObservers() // Leveragers Voice: the session stays active, the call owns it.
+        }
     }
     
     private func deleteRecording(completion: @escaping @Sendable () -> Void) {
@@ -353,6 +359,15 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             .sink { [weak self] notification in
                 guard let self else { return }
                 self.handleInterruption(notification: notification)
+            }
+            .store(in: &cancellables)
+        
+        // Leveragers Voice: a call takes the audio session, the recording stops first (as when the app goes away).
+        NotificationCenter.default.publisher(for: .leveragersVoiceCallWillOpen)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                MXLog.info("A Voice call opens while recording.")
+                stopRecording(releasingAudioSession: false) { }
             }
             .store(in: &cancellables)
     }

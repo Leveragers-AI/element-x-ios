@@ -206,6 +206,7 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
             .store(in: &cancellables)
         
         configureCalls()
+        configureVoice()
         
         // Leveragers: no extra windows at all unless `AppSettings.allowsSecondaryWindows`.
         windowManager.secondaryWindowsEnabled = AppSettings.allowsSecondaryWindows && !appLockService.isEnabled
@@ -678,11 +679,47 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                 case .didRemoveAccount:
                     handleAccountRemoval()
                 }
+                
+                // Leveragers Voice: the switch, the agents' names and their pictures are the active account's.
+                VoiceFeature.shared.follow(userSession?.clientProxy)
+                VoiceService.shared?.userSessionDidChange()
             }
             .store(in: &cancellables)
     }
     
+    /// Leveragers Voice: calls with the agents, started and stopped with the active account's switch (`VoiceFeature`).
+    private func configureVoice() {
+        VoiceLiveActivityBridge.cleanUpAtLaunch()
+        
+        let context = VoiceService.Context(navigationRootCoordinator: navigationRootCoordinator,
+                                           window: { [weak windowManager] in windowManager?.mainWindow },
+                                           agentDirectory: { [weak self] in
+                                               guard let userSession = self?.userSession else { return nil }
+                                               return UserSessionVoiceAgentDirectory(userSession: userSession)
+                                           },
+                                           accountEmail: { [weak self] in
+                                               guard let self else { return VoiceAccountEmail(domain: nil, lastSignInEmail: nil) }
+                                               let domain = userSession.flatMap { LeveragersVoiceAccount(accountSettings: $0.userSettings.account).emailDomain }
+                                               return VoiceAccountEmail(domain: domain, lastSignInEmail: appSettings.lastSignInEmail)
+                                           },
+                                           userIndicatorController: userIndicatorController)
+        
+        VoiceFeature.shared.isOnPublisher
+            .dropFirst() // Off until an account says otherwise: nothing to stop at launch.
+            .sink { [appSettings] isOn in
+                if isOn {
+                    VoiceService.start(frontDoorURL: appSettings.leveragersFrontDoorURL, context: context)
+                } else {
+                    VoiceService.stop()
+                }
+            }
+            .store(in: &cancellables)
+        VoiceFeature.shared.follow(userSession?.clientProxy)
+    }
+    
     private func handleAccountRemoval() {
+        VoiceFeature.shared.reset() // Leveragers Voice: any call ends, Voice signs out and forgets the person.
+        
         // Signed in accounts that aren't live yet still count.
         guard userSessionManager.userIDs.isEmpty else { return }
         

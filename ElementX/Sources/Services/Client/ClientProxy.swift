@@ -863,6 +863,47 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func leveragersVoiceEnabled(inSpaces spaceIDs: [String]) async -> Bool? {
+        guard let session = try? client.session() else { return nil }
+        
+        var answers = await Self.fetchLeveragersFeatures(spaceIDs: spaceIDs, session: session)
+        if answers.contains(where: { $0 == nil }) {
+            // As for the tags above: an SDK request renews the access token, then one more try.
+            _ = try? await client.getProfile(userId: session.userId)
+            guard let session = try? client.session() else { return nil }
+            answers = await Self.fetchLeveragersFeatures(spaceIDs: spaceIDs, session: session)
+        }
+        return LeveragersFeatures.voice(for: session.userId, in: answers.map { $0 ?? .failed })
+    }
+    
+    /// One answer for each Space, `nil` when the access token was refused.
+    private nonisolated static func fetchLeveragersFeatures(spaceIDs: [String], session: Session) async -> [LeveragersFeatures.Answer?] {
+        guard let homeserverURL = URL(string: session.homeserverUrl) else { return spaceIDs.map { _ in .failed } }
+        
+        var answers = [LeveragersFeatures.Answer?]()
+        for spaceID in spaceIDs {
+            var request = URLRequest(url: homeserverURL.appending(components: "_matrix", "client", "v3", "rooms", spaceID, "state", LeveragersFeatures.eventType))
+            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            
+            guard let (data, response) = try? await URLSession.shared.data(for: request) else {
+                answers.append(.failed)
+                continue
+            }
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200:
+                answers.append(LeveragersFeatures(stateJSON: data).map { .marker($0) } ?? .missing)
+            case 401:
+                answers.append(nil)
+            case 403, 404:
+                answers.append(.missing)
+            default:
+                answers.append(.failed)
+            }
+        }
+        return answers
+    }
+    
     /// The custom section tags of the given rooms, and the rooms whose tags couldn't be read.
     private nonisolated struct FetchedCustomSectionTags: Sendable {
         var roomTags = [String: Set<String>]()

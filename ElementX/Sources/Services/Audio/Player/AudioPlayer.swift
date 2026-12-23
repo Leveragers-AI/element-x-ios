@@ -51,6 +51,9 @@ class AudioPlayer: NSObject, AudioPlayerProtocol {
     
     private var deinitInProgress = false
     
+    /// Leveragers Voice: a call takes the audio session, the voice message pauses first.
+    private var voiceCallObserver: AnyCancellable?
+    
     var duration: TimeInterval {
         abs(CMTimeGetSeconds(internalAudioPlayer?.currentItem?.duration ?? .zero))
     }
@@ -105,6 +108,13 @@ class AudioPlayer: NSObject, AudioPlayerProtocol {
     
     func play() {
         isStopped = false
+        // Leveragers Voice: paused when a call opens.
+        if voiceCallObserver == nil {
+            voiceCallObserver = NotificationCenter.default.publisher(for: .leveragersVoiceCallWillOpen)
+                .sink { [weak self] _ in
+                    self?.pause()
+                }
+        }
         setupAudioSession()
         internalAudioPlayer?.rate = playbackSpeed
     }

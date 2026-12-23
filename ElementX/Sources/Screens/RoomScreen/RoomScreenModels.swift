@@ -36,6 +36,8 @@ enum RoomScreenViewAction {
     case displayThreadList
     case tappedOpenLiveLocation
     case tappedStopLiveLocation
+    /// Leveragers Voice: the call button of an agent room.
+    case voiceCall
 }
 
 struct RoomScreenViewState: BindableState {
@@ -69,6 +71,9 @@ struct RoomScreenViewState: BindableState {
     var shouldShowCallButton: Bool {
         isCallingEnabled && !isParticipatingInOngoingCall // Hide the join call button when already in the call
     }
+    
+    /// Leveragers Voice: the call button of an agent room, hidden elsewhere.
+    var voiceCallButton = VoiceCallButtonState.hidden
     
     /// Whether the current room is a DM
     var isDM: Bool

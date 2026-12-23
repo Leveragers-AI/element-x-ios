@@ -63,6 +63,7 @@ include:
 - path: ElementX/SupportingFiles/target.yml
 - path: NSE/SupportingFiles/target.yml
 - path: ShareExtension/SupportingFiles/target.yml
+- path: CallActivity/target.yml # Leveragers
 - path: UnitTests/SupportingFiles/target.yml
 - path: PreviewTests/SupportingFiles/target.yml
 - path: UITests/SupportingFiles/target.yml
@@ -74,6 +75,9 @@ include:
 # - path: MyAppVariant/override.yml
 
 packages:
+  # Leveragers: calls with the agents.
+  AgentVoice:
+    path: AgentVoice
   # Element/Matrix dependencies
   MatrixRustSDK:
     url: https://github.com/element-hq/matrix-rust-components-swift
