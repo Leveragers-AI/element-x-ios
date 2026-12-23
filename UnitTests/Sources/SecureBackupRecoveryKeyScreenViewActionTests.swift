@@ -9,14 +9,14 @@ import Combine
 @testable import ElementX
 import Testing
 
-@MainActor
 struct SecureBackupRecoveryKeyScreenViewActionTests {
     private let secureBackupController = SecureBackupControllerMock()
     private let userIndicatorController = UserIndicatorControllerMock()
+    private var viewModel: SecureBackupRecoveryKeyScreenViewModel!
     
-    @Test
-    func copyingTheKeyEnablesDone() {
-        let viewModel = makeViewModel(recoveryState: .disabled)
+    @Test("Copying the key enables done")
+    mutating func copyKey() {
+        setupViewModel(recoveryState: .disabled)
         #expect(!viewModel.context.viewState.doneButtonEnabled)
         
         viewModel.context.send(viewAction: .copyKey)
@@ -25,9 +25,9 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
         #expect(userIndicatorController.submitIndicatorDelayCalled)
     }
     
-    @Test
-    func savingTheKeyElsewhereEnablesDone() {
-        let viewModel = makeViewModel(recoveryState: .disabled)
+    @Test("Saving the key elsewhere enables done")
+    mutating func keySaved() {
+        setupViewModel(recoveryState: .disabled)
         #expect(!viewModel.context.viewState.doneButtonEnabled)
         
         viewModel.context.send(viewAction: .keySaved)
@@ -35,9 +35,9 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
         #expect(viewModel.context.viewState.doneButtonEnabled)
     }
     
-    @Test
-    func confirmingAKeyThatIsRightCompletesTheScreen() async throws {
-        let viewModel = makeViewModel(recoveryState: .incomplete)
+    @Test("Confirming the right key completes the screen")
+    mutating func confirmRightKey() async throws {
+        setupViewModel(recoveryState: .incomplete)
         secureBackupController.confirmRecoveryKeyReturnValue = .success(())
         
         let deferred = deferFulfillment(viewModel.actions) { $0 == .complete }
@@ -49,31 +49,36 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
         #expect(viewModel.context.alertInfo == nil)
     }
     
-    @Test
-    func confirmingAKeyThatIsWrongShowsAnError() async throws {
-        let viewModel = makeViewModel(recoveryState: .incomplete)
+    @Test("Leveragers: a wrong key shows under the field, without an alert, until the key changes")
+    mutating func confirmWrongKey() async throws {
+        setupViewModel(recoveryState: .incomplete)
         secureBackupController.confirmRecoveryKeyReturnValue = .failure(.failedConfirmingRecoveryKey)
+        #expect(viewModel.context.viewState.isBranded)
+        #expect(viewModel.context.viewState.keyValidity == .unchecked)
         
-        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0 != nil }
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.keyValidity)) { $0 == .invalid }
         viewModel.context.confirmationRecoveryKey = "not the key"
         viewModel.context.send(viewAction: .confirmKey)
         try await deferred.fulfill()
+        #expect(viewModel.context.alertInfo == nil)
         
-        #expect(viewModel.context.alertInfo?.title == L10n.screenRecoveryKeyConfirmErrorTitle)
+        viewModel.context.confirmationRecoveryKey = "not the key either"
+        viewModel.context.send(viewAction: .checkedKeyChanged)
+        #expect(viewModel.context.viewState.keyValidity == .unchecked)
     }
     
-    @Test
-    func cancellingCompletesTheScreen() async throws {
-        let viewModel = makeViewModel(recoveryState: .disabled)
+    @Test("Cancelling completes the screen")
+    mutating func cancel() async throws {
+        setupViewModel(recoveryState: .disabled)
         
         let deferred = deferFulfillment(viewModel.actions) { $0 == .complete }
         viewModel.context.send(viewAction: .cancel)
         try await deferred.fulfill()
     }
     
-    @Test
-    func theConfirmationAlertCanBeDismissedWithoutActivatingTheKey() {
-        let viewModel = makeViewModel(recoveryState: .disabled)
+    @Test("The confirmation alert can be dismissed without activating the key")
+    mutating func confirmKeySaved() {
+        setupViewModel(recoveryState: .disabled)
         
         viewModel.context.send(viewAction: .confirmKeySaved)
         
@@ -84,12 +89,12 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
     
     // MARK: - Helpers
     
-    private func makeViewModel(recoveryState: SecureBackupRecoveryState) -> SecureBackupRecoveryKeyScreenViewModel {
+    private mutating func setupViewModel(recoveryState: SecureBackupRecoveryState) {
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
         secureBackupController.generateRecoveryKeyReturnValue = "a key"
         
-        return SecureBackupRecoveryKeyScreenViewModel(secureBackupController: secureBackupController,
-                                                      userIndicatorController: userIndicatorController,
-                                                      isModallyPresented: false)
+        viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: secureBackupController,
+                                                           userIndicatorController: userIndicatorController,
+                                                           isModallyPresented: false)
     }
 }

@@ -51,6 +51,11 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     var bindings: SecureBackupRecoveryKeyScreenViewBindings
     
+    /// Leveragers: whether typing the key to confirm this device looks like on Element Web, with the error under the field.
+    var isBranded: Bool {
+        LeveragersTheme.hasBrandedIdentityConfirmation && mode == .fixRecovery
+    }
+    
     /// Setting up or changing the key goes straight to generating it, so the introduction is never seen.
     private var hasKey: Bool {
         recoveryKey != nil

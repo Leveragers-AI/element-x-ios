@@ -16,6 +16,14 @@ struct SecureBackupRecoveryKeyScreen: View {
     private let textFieldIdentifier = "textFieldIdentifier"
     
     var body: some View {
+        if context.viewState.isBranded {
+            LeveragersRecoveryKeyConfirmationView(context: context)
+        } else {
+            elementBody
+        }
+    }
+    
+    private var elementBody: some View {
         FullscreenDialog {
             ScrollViewReader { reader in
                 mainContent
@@ -262,6 +270,7 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
     static let key = "EsTM njec uHYA yHmh dQdW Nj4o bNRU 9jMN XGMc KUNM UFr5 R8GY"
     static let setupViewModel = viewModel(recoveryState: .enabled, key: key)
     static let incompleteViewModel = viewModel(recoveryState: .incomplete)
+    static let incompleteWrongKeyViewModel = viewModel(recoveryState: .incomplete, confirmedKey: "Not the key")
     static let unknownViewModel = viewModel(recoveryState: .unknown)
     static let completedViewModel = viewModel(recoveryState: .enabled, key: key, isCompleted: true)
     static let setupCompletedViewModel = viewModel(recoveryState: .disabled, key: key, isCompleted: true)
@@ -280,6 +289,12 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
             SecureBackupRecoveryKeyScreen(context: incompleteViewModel.context)
         }
         .previewDisplayName("Incomplete")
+        
+        ElementNavigationStack {
+            SecureBackupRecoveryKeyScreen(context: incompleteWrongKeyViewModel.context)
+        }
+        .snapshotPreferences(expect: incompleteWrongKeyViewModel.context.observe(\.viewState.keyValidity).map { $0 == .invalid })
+        .previewDisplayName("Incomplete wrong key")
         
         ElementNavigationStack {
             SecureBackupRecoveryKeyScreen(context: unknownViewModel.context)
@@ -321,6 +336,7 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
                           isCompleted: Bool = false,
                           isCheckingKey: Bool = false,
                           enteredKey: String? = nil,
+                          confirmedKey: String? = nil,
                           checkResult: Result<Void, SecureBackupControllerError> = .success(())) -> SecureBackupRecoveryKeyScreenViewModelType {
         let backupController = SecureBackupControllerMock()
         backupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
@@ -331,6 +347,7 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
         
         backupController.activateRecoveryKeyReturnValue = .success(())
         backupController.checkRecoveryKeyReturnValue = checkResult
+        backupController.confirmRecoveryKeyReturnValue = .failure(.failedConfirmingRecoveryKey)
         
         let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: backupController,
                                                                userIndicatorController: UserIndicatorControllerMock(),
@@ -340,6 +357,11 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
         if let enteredKey {
             viewModel.context.confirmationRecoveryKey = enteredKey
             viewModel.context.send(viewAction: .submitCheckedKey)
+        }
+        
+        if let confirmedKey {
+            viewModel.context.confirmationRecoveryKey = confirmedKey
+            viewModel.context.send(viewAction: .confirmKey)
         }
         
         if isCompleted, !isCheckingKey {
