@@ -13,6 +13,14 @@ struct IdentityConfirmedScreen: View {
     @ObservedObject var context: IdentityConfirmedScreenViewModel.Context
     
     var body: some View {
+        if LeveragersTheme.hasBrandedIdentityConfirmation {
+            leveragersBody
+        } else {
+            elementBody
+        }
+    }
+    
+    private var elementBody: some View {
         FullscreenDialog(topPadding: UIConstants.startScreenBreakerScreenTopPadding) {
             screenHeader
         } bottomContent: {
@@ -26,6 +34,25 @@ struct IdentityConfirmedScreen: View {
     }
     
     // MARK: - Private
+    
+    /// As on Element Web: the brand on top, a green check and the button below.
+    private var leveragersBody: some View {
+        LeveragersIdentityPage {
+            LeveragersIdentityHeader(icon: \.check,
+                                     style: .success,
+                                     title: LeveragersL10n.identityConfirmedTitle,
+                                     subtitle: LeveragersL10n.identityConfirmedSubtitle)
+            
+            Button(L10n.actionContinue) {
+                context.send(viewAction: .done)
+            }
+            .buttonStyle(.leveragersPrimary)
+            .padding(.top, 28)
+        }
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
+        .interactiveDismissDisabled()
+    }
     
     private var screenHeader: some View {
         VStack(spacing: 0) {

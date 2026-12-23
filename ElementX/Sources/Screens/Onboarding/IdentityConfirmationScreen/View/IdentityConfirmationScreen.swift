@@ -21,6 +21,17 @@ struct IdentityConfirmationScreen: View {
     }
     
     var body: some View {
+        if LeveragersTheme.hasBrandedIdentityConfirmation {
+            LeveragersIdentityConfirmationView(context: context)
+                .navigationBarHidden(true)
+                .navigationBarBackButtonHidden(true)
+                .interactiveDismissDisabled()
+        } else {
+            elementBody
+        }
+    }
+    
+    private var elementBody: some View {
         FullscreenDialog {
             if context.viewState.isUnverified {
                 screenHeader
@@ -82,10 +93,12 @@ struct IdentityConfirmationScreen: View {
                 .buttonStyle(.compound(.primary))
                 .disabled(!availableActions.contains(.recovery))
                 
-                Button(L10n.screenIdentityConfirmationCannotConfirm) {
-                    context.send(viewAction: .reset)
+                if AppSettings.offersIdentityReset {
+                    Button(L10n.screenIdentityConfirmationCannotConfirm) {
+                        context.send(viewAction: .reset)
+                    }
+                    .buttonStyle(.compound(availableActions.isEmpty ? .primary : .secondary))
                 }
-                .buttonStyle(.compound(availableActions.isEmpty ? .primary : .secondary))
             } else {
                 Button { /* Placeholder button, there is no action */ } label: {
                     Label {
@@ -125,6 +138,7 @@ struct IdentityConfirmationScreen_Previews: PreviewProvider, TestablePreview {
     static var viewModel = makeViewModel()
     static var loadingViewModel = makeViewModel(recoveryState: .unknown)
     static var noOptionsViewModel = makeViewModel(recoveryState: .disabled, hasDevicesToVerifyAgainst: false)
+    static var recoveryOnlyViewModel = makeViewModel(hasDevicesToVerifyAgainst: false)
     
     static var previews: some View {
         ElementNavigationStack {
@@ -145,6 +159,12 @@ struct IdentityConfirmationScreen_Previews: PreviewProvider, TestablePreview {
         }
         .previewDisplayName("No options")
         .snapshotPreferences(expect: noOptionsViewModel.context.observe(\.viewState.availableActions).map { $0 != nil })
+        
+        ElementNavigationStack {
+            IdentityConfirmationScreen(context: recoveryOnlyViewModel.context)
+        }
+        .previewDisplayName("Recovery only")
+        .snapshotPreferences(expect: recoveryOnlyViewModel.context.observe(\.viewState.availableActions).map { $0 == [.recovery] })
     }
     
     static func makeViewModel(recoveryState: SecureBackupRecoveryState = .enabled,

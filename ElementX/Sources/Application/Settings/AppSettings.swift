@@ -181,6 +181,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Leveragers: the reset identity of a room member is accepted without the banner above the composer, as on Element Web.
     /// A member the user had verified still shows the critical banner.
     static let acceptsIdentityResets = true
+    /// Leveragers: whether the user can reset their own identity ("Can't confirm?", "Forgot recovery key?"), as on Element Web.
+    /// Hidden: without another device or the recovery key, the Leveragers team helps confirm the device.
+    static let offersIdentityReset = false
     /// Leveragers: notices (`m.notice`, the agents' system messages) look like on Element Web, without Element's "i" icon:
     /// a short one is small grey text without a bubble, a formatted one sits on a white card.
     static let hasWebNoticeStyle = true

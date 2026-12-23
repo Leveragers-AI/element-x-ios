@@ -64,6 +64,10 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                     actionsSubject.send(.complete)
                 case .failure(let error):
                     MXLog.error("Failed confirming recovery key with error: \(error)")
+                    guard !state.isBranded else {
+                        state.keyValidity = .invalid
+                        break
+                    }
                     state.bindings.alertInfo = .init(id: .init(),
                                                      title: L10n.screenRecoveryKeyConfirmErrorTitle,
                                                      message: L10n.screenRecoveryKeyConfirmErrorContent)

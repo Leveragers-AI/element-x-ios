@@ -53,6 +53,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .skip:
             actionsSubject.send(.skip)
         case .reset:
+            guard AppSettings.offersIdentityReset else { return }
             actionsSubject.send(.reset(hasConfirmationOptions: state.availableActions?.isEmpty == false))
         case .logout:
             // There's nothing to lose before the identity is confirmed, so there's no need to ask for confirmation.
