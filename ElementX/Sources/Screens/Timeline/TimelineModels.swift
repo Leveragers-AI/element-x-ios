@@ -293,6 +293,8 @@ struct RoomMemberState {
     let status: UserStatus
     /// Leveragers: whether they're in the room or invited, the people who left are members too.
     var isInRoom = true
+    /// Leveragers: the name followed by the user ID when several members have it, the plain name otherwise.
+    var disambiguatedDisplayName: String?
 }
 
 /// Used as the state for the TimelineView, to avoid having the context continuously refresh the list of items on each small change.

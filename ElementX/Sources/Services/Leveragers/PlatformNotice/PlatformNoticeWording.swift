@@ -18,6 +18,7 @@ nonisolated struct PlatformNoticeWording: Equatable {
         /// The reader is the person the message is about.
         case personConcerned
         /// The message is about someone else, without a name when they aren't in the room.
+        /// The name comes with their user ID when several members have it.
         case other(name: String?)
         
         init(personID: String?, ownUserID: String, members: [String: RoomMemberState]) {
@@ -25,11 +26,11 @@ nonisolated struct PlatformNoticeWording: Equatable {
                 self = .personConcerned
                 return
             }
-            guard let member = members[personID], member.isInRoom, let name = member.displayName, name != personID else {
+            guard let member = members[personID], member.isInRoom, let name = member.displayName, !name.isEmpty, name != personID else {
                 self = .other(name: nil)
                 return
             }
-            self = .other(name: name)
+            self = .other(name: member.disambiguatedDisplayName ?? name)
         }
     }
     

@@ -450,7 +450,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             dictionary[member.userID] = RoomMemberState(displayName: member.displayName,
                                                         avatarURL: member.avatarURL,
                                                         status: member.status,
-                                                        isInRoom: member.membership == .join || member.membership == .invite)
+                                                        isInRoom: member.membership == .join || member.membership == .invite,
+                                                        disambiguatedDisplayName: member.disambiguatedDisplayName)
             if member.userID == roomProxy.ownUserID {
                 currentUserProxy = member
             }

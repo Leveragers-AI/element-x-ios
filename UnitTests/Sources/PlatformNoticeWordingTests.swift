@@ -5,6 +5,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import Testing
@@ -104,7 +105,9 @@ final class PlatformNoticeWordingTests {
     }
     
     @Test("« de » is elided before a vowel or a mute h", arguments: [("Léa", "de Léa"), ("Arnaud", "d'Arnaud"), ("Éliot", "d'Éliot"),
-                                                                     ("Hélène", "d'Hélène"), ("Yves", "d'Yves"), ("Yann", "de Yann")])
+                                                                     ("Hélène", "d'Hélène"), ("Yves", "d'Yves"), ("Yann", "de Yann"),
+                                                                     ("Léa (@lea:example.org)", "de Léa (@lea:example.org)"),
+                                                                     ("Arnaud (@arnaud:example.org)", "d'Arnaud (@arnaud:example.org)")])
     func elision(name: String, expected: String) {
         Bundle.overrideLocalizations = ["fr"]
         #expect(text(.messageFailed, reader: .other(name: name)) == "Le message \(expected) n'a pas été traité")
@@ -128,23 +131,66 @@ final class PlatformNoticeWordingTests {
         #expect(wording.title == "Your agent can reply to you again")
     }
     
-    @Test("The reader is the person concerned, or knows them by the name they have while in the room")
+    @Test("The reader is the person concerned, or knows them by the name they have while in the room, with their ID if others have it")
     func reader() {
         let leaID = "@lea:example.org"
         func reader(_ personID: String?, _ members: [String: RoomMemberState] = [:]) -> PlatformNoticeWording.Reader {
             .init(personID: personID, ownUserID: "@me:example.org", members: members)
         }
-        func member(_ name: String?, isInRoom: Bool = true) -> [String: RoomMemberState] {
-            [leaID: .init(displayName: name, avatarURL: nil, status: .init(), isInRoom: isInRoom)]
+        func member(_ name: String?, isInRoom: Bool = true, isNameAmbiguous: Bool = false) -> [String: RoomMemberState] {
+            [leaID: .init(displayName: name,
+                          avatarURL: nil,
+                          status: .init(),
+                          isInRoom: isInRoom,
+                          disambiguatedDisplayName: name.map { isNameAmbiguous ? "\($0) (\(leaID))" : $0 })]
         }
         
         #expect(reader(nil) == .personConcerned)
         #expect(reader("@me:example.org") == .personConcerned)
         #expect(reader(leaID) == .other(name: nil))
         #expect(reader(leaID, member("Léa")) == .other(name: "Léa"))
-        #expect(reader(leaID, member("Léa", isInRoom: false)) == .other(name: nil))
-        #expect(reader(leaID, member(leaID)) == .other(name: nil))
-        #expect(reader(leaID, member(nil)) == .other(name: nil))
+        #expect(reader(leaID, member("Léa", isNameAmbiguous: true)) == .other(name: "Léa (@lea:example.org)"))
+        for isNameAmbiguous in [false, true] {
+            #expect(reader(leaID, member("Léa", isInRoom: false, isNameAmbiguous: isNameAmbiguous)) == .other(name: nil))
+            #expect(reader(leaID, member(leaID, isNameAmbiguous: isNameAmbiguous)) == .other(name: nil))
+            #expect(reader(leaID, member("", isNameAmbiguous: isNameAmbiguous)) == .other(name: nil))
+            #expect(reader(leaID, member(nil, isNameAmbiguous: isNameAmbiguous)) == .other(name: nil))
+        }
+    }
+    
+    @Test("The name shows up when the members load after the messages, then gets the ID when a namesake joins")
+    func membersUpdate() async throws {
+        let membersSubject = CurrentValueSubject<[RoomMemberProxyProtocol], Never>([])
+        let roomProxy = JoinedRoomProxyMock(.init(members: []))
+        roomProxy.membersPublisher = membersSubject.asCurrentValuePublisher()
+        let viewModel = TimelineViewModel(roomProxy: roomProxy,
+                                          timelineController: TimelineControllerMock(.init()),
+                                          userSession: UserSessionMock(.init()),
+                                          mediaPlayerProvider: MediaPlayerProviderMock(),
+                                          userIndicatorController: UserIndicatorControllerMock(),
+                                          appMediator: AppMediatorMock(.init()),
+                                          analyticsService: AnalyticsServiceMock(.init()),
+                                          emojiProvider: EmojiProvider(userSettings: .mock()),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
+                                          timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        let context = viewModel.context
+        func reader(_ viewState: TimelineViewState) -> PlatformNoticeWording.Reader {
+            .init(personID: "@lea:example.org", ownUserID: viewState.ownUserID, members: viewState.members)
+        }
+        #expect(reader(context.viewState) == .other(name: nil))
+        
+        let lea = RoomMemberProxyMock(with: .init(userID: "@lea:example.org", displayName: "Léa", membership: .join))
+        // The mock's names are all ambiguous.
+        lea.disambiguatedDisplayName = "Léa"
+        var deferred = deferFulfillment(context.$viewState) { reader($0) == .other(name: "Léa") }
+        membersSubject.send([lea])
+        try await deferred.fulfill()
+        
+        let ambiguousLea = RoomMemberProxyMock(with: .init(userID: "@lea:example.org", displayName: "Léa", membership: .join))
+        let namesake = RoomMemberProxyMock(with: .init(userID: "@lea2:example.org", displayName: "Léa", membership: .join))
+        deferred = deferFulfillment(context.$viewState) { reader($0) == .other(name: "Léa (@lea:example.org)") }
+        membersSubject.send([ambiguousLea, namesake])
+        try await deferred.fulfill()
     }
     
     // MARK: - Helpers
