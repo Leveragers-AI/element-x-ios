@@ -11,19 +11,19 @@ import SwiftUI
 /// The order of the tests in `status` is what decides between two states.
 public struct CallVisualState: Equatable, Sendable {
     public var input: CallModel.VisualInput
-
+    
     public init(_ input: CallModel.VisualInput = .init()) {
         self.input = input
     }
-
+    
     public var isConnected: Bool { input.connection == .connected }
-
+    
     /// Is the muted microphone shown? Only during a call: on a lost link "Micro coupé" would name
     /// the wrong problem.
     public var showsMuted: Bool { isConnected && input.micMuted }
-
+    
     // MARK: - Derivations
-
+    
     /// What the agent does. Muting does not change the motion; the floor's owner is in `orbTone`.
     public var orbMode: AgentOrb.Mode {
         if input.connection == .connecting { return .connecting }
@@ -37,7 +37,7 @@ public struct CallVisualState: Equatable, Sendable {
         if input.assistantSpeaking { return input.assistantAudible ? .speaking : .thinking }
         return .listening
     }
-
+    
     /// Whose turn it is: indigo mine, amber the agent's, grey no conversation. While the agent
     /// speaks the colour is its own, even when barge-in is armed (the hint says I can interrupt).
     /// The muted microphone does not change whose turn it is, so it is not here.
@@ -50,7 +50,7 @@ public struct CallVisualState: Equatable, Sendable {
         if !input.listening { return .blocked }
         return .open
     }
-
+    
     /// The pill's text: what the agent does, derived. Order: microphone failure (lasting and
     /// actionable), incident, muted microphone (my decision), link, then the agent's activity
     /// from the most specific to the most general.
@@ -72,14 +72,14 @@ public struct CallVisualState: Equatable, Sendable {
         if !input.listening { return tr("Micro fermé", "Mic closed", "Micrófono cerrado") }
         return tr("À l'écoute", "Listening", "Escuchando")
     }
-
+    
     /// "Connecting" or "Reconnecting": the second says that what was said is not lost.
     private var connectingLabel: String {
         input.reconnecting
             ? tr("Reconnexion…", "Reconnecting…", "Reconectando…")
             : tr("Connexion…", "Connecting…", "Conectando…")
     }
-
+    
     /// The status dot follows the orb's code; the muted microphone alone stays red: it is the
     /// only state about me and not about the agent.
     public var statusColor: Color {
@@ -90,7 +90,7 @@ public struct CallVisualState: Equatable, Sendable {
         case .dormant: return VoiceBrand.orbDormantDeep
         }
     }
-
+    
     /// The line under the orb: what I can do now, `nil` when there is nothing to do or know.
     public var hint: String? {
         // The microphone failure first: the most lasting failure, the only one asking for a gesture.
@@ -115,7 +115,7 @@ public struct CallVisualState: Equatable, Sendable {
         if !input.listening { return tr("Touche l'avatar pour ouvrir le micro", "Tap the avatar to open the mic", "Toca el avatar para abrir el micrófono") }
         return nil
     }
-
+    
     /// Is the floor mine right now? `orbTone` answers, plus the muted microphone: the empty thread
     /// must not invite a question into a closed microphone.
     public var canSpeakNow: Bool { orbTone == .open && !input.micMuted }

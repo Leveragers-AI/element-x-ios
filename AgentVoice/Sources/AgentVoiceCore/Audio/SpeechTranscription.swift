@@ -1,6 +1,6 @@
 import AVFoundation
-import Speech
 import os
+import Speech
 
 private let log = Logger(subsystem: "com.leveragers.agentvoice", category: "asr")
 
@@ -21,12 +21,12 @@ enum TranscriberFactory {
         }
         return nil
     }
-
+    
     static var isSupported: Bool {
         if #available(iOS 26, *) { return DeviceChip.aUnASROnDeviceFiable }
         return false
     }
-
+    
     static func requestAuthorization() async -> Bool {
         await withCheckedContinuation { cont in
             SFSpeechRecognizer.requestAuthorization { status in
@@ -45,7 +45,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private var analyzerFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
     private var convInFmt: AVAudioFormat?
-
+    
     private let lock = NSLock()
     private var rawAudioContinuation: AsyncStream<AVAudioPCMBuffer>.Continuation?
     private var resultsTask: Task<Void, Never>?
@@ -60,16 +60,17 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         let analyzer: SpeechAnalyzer
         let input: AsyncStream<AnalyzerInput>.Continuation
     }
+    
     private var modelReady = false
     private var authorized = false
-
+    
     var isAvailable: Bool { authorized && modelReady }
-
+    
     init(locale: Locale) {
         self.locale = locale
         Task { await self.prepare() }
     }
-
+    
     private func prepare() async {
         authorized = await TranscriberFactory.requestAuthorization()
         guard authorized else { log.error("ASR: autorisation refusée"); return }
@@ -86,14 +87,14 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             modelReady = false
         }
     }
-
+    
     private func makeTranscriber() -> SpeechTranscriber {
         SpeechTranscriber(locale: locale,
                           transcriptionOptions: [],
                           reportingOptions: [.volatileResults, .fastResults],
                           attributeOptions: [])
     }
-
+    
     private func ensureModel(for transcriber: SpeechTranscriber) async throws {
         let want = locale.identifier(.bcp47)
         let supported = await SpeechTranscriber.supportedLocales
@@ -108,14 +109,14 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             try await req.downloadAndInstall()
         }
     }
-
+    
     private func reserveLocale() async throws {
         let want = locale.identifier(.bcp47)
         let reserved = await AssetInventory.reservedLocales
         if reserved.contains(where: { $0.identifier(.bcp47) == want }) { return }
         try await AssetInventory.reserve(locale: locale)
     }
-
+    
     private func prepareNextPipeline() {
         let should: Bool = lock.withLock { modelReady && next == nil && !active }
         guard should else { return }
@@ -134,11 +135,11 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         if kept { log.info("ASR: pipeline pré-démarré (prochaine utterance à chaud)") }
         else { continuation.finish() }
     }
-
+    
     deinit {
         next?.input.finish()
     }
-
+    
     @discardableResult
     func beginSegment() -> Bool {
         let canStart: Bool = lock.withLock {
@@ -152,7 +153,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             log.info("ASR: segment refusé (précédent pas encore libéré) → cette utterance partira en audio brut")
             return false
         }
-
+        
         let transcriber: SpeechTranscriber
         let analyzer: SpeechAnalyzer
         let continuation: AsyncStream<AnalyzerInput>.Continuation
@@ -169,9 +170,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
                 catch { log.error("ASR start: \(error.localizedDescription, privacy: .public)"); self?.teardown() }
             }
         }
-
+        
         let (rawAudio, rawContinuation) = AsyncStream<AVAudioPCMBuffer>.makeStream(bufferingPolicy: .unbounded)
-
+        
         let results = Task { [weak self] in
             guard let self else { return }
             do {
@@ -189,7 +190,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
                 log.error("ASR results: \(error.localizedDescription, privacy: .public)")
             }
         }
-
+        
         let feeder = Task { [weak self] in
             guard let self else { return }
             for await buffer in rawAudio {
@@ -199,7 +200,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             }
             continuation.finish()
         }
-
+        
         lock.withLock {
             self.analyzer = analyzer
             self.rawAudioContinuation = rawContinuation
@@ -208,12 +209,12 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         }
         return true
     }
-
+    
     func append(_ buffer: AVAudioPCMBuffer) {
         let cont = lock.withLock { rawAudioContinuation }
         cont?.yield(buffer)
     }
-
+    
     func finishSegment() async -> String? {
         let (raw, analyzer, feeder, results):
             (AsyncStream<AVAudioPCMBuffer>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?, Task<Void, Never>?) =
@@ -233,9 +234,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         teardown()
         return text.isEmpty ? nil : text
     }
-
+    
     func cancelSegment() { teardown() }
-
+    
     private func teardown() {
         lock.withLock {
             rawAudioContinuation?.finish(); rawAudioContinuation = nil
@@ -248,7 +249,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         }
         Task { [weak self] in self?.prepareNextPipeline() }
     }
-
+    
     private func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) -> AVAudioPCMBuffer? {
         if buffer.format == format { return buffer }
         if converter == nil || convInFmt != buffer.format {

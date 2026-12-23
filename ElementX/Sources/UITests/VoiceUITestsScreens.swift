@@ -49,7 +49,7 @@ enum VoiceUITestsScreens {
     static func gallery(navigationRootCoordinator: NavigationRootCoordinator) -> CoordinatorProtocol {
         #if DEBUG
         navigationRootCoordinator.setSheetCoordinator(VoiceViewCoordinator(AnyView(CallUIGallery(agentName: agentName,
-                                                                                                    agentAvatar: MockVoiceAgentDirectory.avatar))))
+                                                                                                 agentAvatar: MockVoiceAgentDirectory.avatar))))
         #endif
         return PlaceholderScreenCoordinator(hideBrandChrome: false)
     }

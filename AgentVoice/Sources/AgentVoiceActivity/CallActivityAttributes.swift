@@ -10,18 +10,18 @@ import UIKit
 public struct CallActivityAttributes: ActivityAttributes {
     /// The agent's display name (from Element). Fixed for the whole call.
     public let agentName: String
-
+    
     /// Fallback of the portrait: the badge shows it when there is no picture.
     public let initial: String
-
+    
     /// The agent's picture, as a small JPEG (see `encodePortrait`). In the attributes rather than
     /// in `ContentState`: it never changes during a call, and pushing it with every update would
     /// waste the payload budget. `nil` shows the initial.
     public let portrait: Data?
-
+    
     /// Language of the card's own labels.
     public var language: CallActivityLanguage
-
+    
     public init(agentName: String, initial: String? = nil, portrait: Data?,
                 language: CallActivityLanguage = .system) {
         self.agentName = agentName
@@ -29,7 +29,7 @@ public struct CallActivityAttributes: ActivityAttributes {
         self.portrait = portrait
         self.language = language
     }
-
+    
     /// What changes during the call. No elapsed time here on purpose: `Text(_:style: .timer)`
     /// animates from `startedAt` without waking the app every second.
     public struct ContentState: Codable, Hashable, Sendable {
@@ -45,14 +45,14 @@ public struct CallActivityAttributes: ActivityAttributes {
         /// `nil` while connecting: no timer. In the state, not the attributes: the card starts with
         /// the call, before the conversation does.
         public let startedAt: Date?
-
+        
         public init(status: String, tone: Tone, micMuted: Bool, startedAt: Date? = nil) {
             self.status = status
             self.tone = tone
             self.micMuted = micMuted
             self.startedAt = startedAt
         }
-
+        
         public enum Tone: String, Codable, Hashable, Sendable {
             /// The floor is mine: indigo.
             case open
@@ -70,14 +70,14 @@ public extension CallActivityAttributes {
     /// Side of the embedded portrait in pixels: a 44 pt badge on a @3x screen. A Live Activity
     /// refuses images bigger than their display size anyway.
     static let portraitSide: CGFloat = 132
-
+    
     /// Our own cap for the portrait. ActivityKit allows 4 KB for the whole payload and the
     /// encoding may turn the bytes into base64 (+33 %): 2 600 bytes leave room for the rest.
-    static let portraitBudget = 2_600
-
+    static let portraitBudget = 2600
+    
     /// ActivityKit's payload limit (attributes and state together).
-    static let payloadLimit = 4_096
-
+    static let payloadLimit = 4096
+    
     /// Shrinks a portrait to the badge's size and compresses it under the budget.
     ///
     /// Quality goes down first, then size: a more compressed portrait stays sharp at 44 points,
@@ -95,12 +95,12 @@ public extension CallActivityAttributes {
         }
         return nil
     }
-
+    
     /// Same, from encoded image data (PNG, JPEG, HEIC… as Element's media cache returns it).
     static func encodePortrait(data: Data?) -> Data? {
         encodePortrait(data.flatMap(UIImage.init(data:)))
     }
-
+    
     /// Redraws the portrait in a square of `side` pixels (`scale = 1`, otherwise the renderer
     /// takes the screen's scale and the image is three times too big), filling the square: the
     /// badge clips it to a circle.

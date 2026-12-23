@@ -15,7 +15,7 @@ public struct CallOverlayView: View {
     private let startedAt: Date?
     private let onMinimize: () -> Void
     private let onHangUp: () -> Void
-
+    
     /// - Parameters:
     ///   - model: the open call.
     ///   - agentName: the agent's display name, from the room's agent member.
@@ -32,7 +32,7 @@ public struct CallOverlayView: View {
         self.onMinimize = onMinimize
         self.onHangUp = onHangUp
     }
-
+    
     public var body: some View {
         CallScreen(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
                    onMinimize: onMinimize, onHangUp: onHangUp)
@@ -47,16 +47,16 @@ struct CallScreen<Model: CallScreenModel>: View {
     let startedAt: Date?
     let onMinimize: () -> Void
     let onHangUp: () -> Void
-
+    
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pressing = false
     @State private var hangUpTaps = 0
     /// Vertical drag of the swipe-down-to-minimize gesture, 0 at rest.
     @State private var dragOffset: CGFloat = 0
-
+    
     private var visual: CallVisualState { model.visual }
     private var displayName: String { agentName.isEmpty ? "Agent" : agentName }
-
+    
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -97,11 +97,11 @@ struct CallScreen<Model: CallScreenModel>: View {
         .environment(\.colorScheme, .light)
         .accessibilityAction(.escape) { onMinimize() }
     }
-
+    
     // MARK: - Swipe down to minimize
-
+    
     private var dragProgress: CGFloat { min(1, max(0, dragOffset / 600)) }
-
+    
     private var minimizeGesture: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { value in
@@ -124,9 +124,9 @@ struct CallScreen<Model: CallScreenModel>: View {
                 }
             }
     }
-
+    
     // MARK: - Header
-
+    
     /// Who is called and since when, centred like a system call screen; the chevron minimizes.
     private var header: some View {
         VStack(spacing: 8) {
@@ -159,7 +159,7 @@ struct CallScreen<Model: CallScreenModel>: View {
                 .padding(.horizontal, 52)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
-
+                
                 HStack {
                     Button(action: onMinimize) {
                         Image(systemName: "chevron.down")
@@ -178,9 +178,9 @@ struct CallScreen<Model: CallScreenModel>: View {
         }
         .frame(maxWidth: .infinity)
     }
-
+    
     // MARK: - Status pill
-
+    
     private var statusPill: some View {
         HStack(spacing: 8) {
             Circle()
@@ -205,9 +205,9 @@ struct CallScreen<Model: CallScreenModel>: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(visual.status)
     }
-
+    
     // MARK: - Orb
-
+    
     private func orb(height: CGFloat) -> some View {
         // Smaller on short screens so the thread keeps room.
         let diameter = height < 700 ? AgentOrb.coreDiameter * 0.8 : AgentOrb.coreDiameter
@@ -225,7 +225,7 @@ struct CallScreen<Model: CallScreenModel>: View {
                 : tr("Touche pour couper ou rouvrir le micro", "Tap to mute or unmute the mic", "Toca para silenciar o activar el micrófono"))
             .frame(height: diameter * 1.45)
     }
-
+    
     /// The line under the orb: empty but always there, so muting does not move the thread one is
     /// reading. The place is reserved, not the text (a no-break space has a line's height).
     private var hint: some View {
@@ -238,9 +238,9 @@ struct CallScreen<Model: CallScreenModel>: View {
             .animation(.easeInOut(duration: 0.2), value: visual.hint)
             .accessibilityHidden(visual.hint == nil)
     }
-
+    
     // MARK: - Live thread
-
+    
     private var liveThread: some View {
         ChatThread(messages: model.messages,
                    agentName: displayName,
@@ -261,9 +261,9 @@ struct CallScreen<Model: CallScreenModel>: View {
                                      .init(color: .black, location: 1)],
                              startPoint: .top, endPoint: .bottom))
     }
-
+    
     // MARK: - Call buttons
-
+    
     /// Round, labelled, centred, like the system's call apps. Hang up is red, isolated and a bit
     /// bigger: the only irreversible gesture. The mute button keeps its place and size; only its
     /// fill changes.
@@ -275,7 +275,7 @@ struct CallScreen<Model: CallScreenModel>: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
     }
-
+    
     private var muteButton: some View {
         let muted = model.micMuted
         return VStack(spacing: 8) {
@@ -294,7 +294,7 @@ struct CallScreen<Model: CallScreenModel>: View {
             .opacity(model.isConnected ? 1 : 0.45)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
             .accessibilityLabel(muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"))
-
+            
             // The label names the current state, as call apps do.
             Text(muted ? tr("Coupé", "Muted", "Silenciado") : tr("Micro", "Mic", "Micro"))
                 .font(.caption.weight(.medium))
@@ -303,7 +303,7 @@ struct CallScreen<Model: CallScreenModel>: View {
         }
         .animation(.easeInOut(duration: 0.2), value: muted)
     }
-
+    
     private var hangUpButton: some View {
         VStack(spacing: 8) {
             Button {
@@ -320,21 +320,21 @@ struct CallScreen<Model: CallScreenModel>: View {
             .buttonStyle(.plain)
             .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
             .accessibilityLabel(tr("Raccrocher", "Hang up", "Colgar"))
-
+            
             Text(tr("Raccrocher", "Hang up", "Colgar"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(VoiceBrand.inkSecondary)
                 .accessibilityHidden(true)
         }
     }
-
+    
     // MARK: - Bindings
-
+    
     private var previewBinding: Binding<PreviewItem?> {
         Binding(get: { model.previewURL.map { PreviewItem(url: $0) } },
                 set: { if $0 == nil { model.previewURL = nil } })
     }
-
+    
     private var downloadErrorBinding: Binding<Bool> {
         Binding(get: { model.downloadError != nil },
                 set: { if !$0 { model.downloadError = nil } })
@@ -346,7 +346,7 @@ struct CallScreen<Model: CallScreenModel>: View {
 private struct OrbGestures<Model: CallScreenModel>: ViewModifier {
     let model: Model
     @Binding var pressing: Bool
-
+    
     func body(content: Content) -> some View {
         if model.pushToTalk {
             content.gesture(DragGesture(minimumDistance: 0)
@@ -366,7 +366,7 @@ private struct OrbGestures<Model: CallScreenModel>: ViewModifier {
                 .accessibilityAction { tap() }
         }
     }
-
+    
     private func tap() {
         guard !model.introWaiting else { return }
         if !model.listening {
@@ -383,7 +383,7 @@ private struct OrbGestures<Model: CallScreenModel>: ViewModifier {
 struct CallBackdrop: View {
     let tone: AgentOrb.Tone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+    
     private var glow: Color {
         switch tone {
         case .open: return VoiceBrand.orbOpen
@@ -391,7 +391,7 @@ struct CallBackdrop: View {
         case .dormant: return VoiceBrand.orbDormant
         }
     }
-
+    
     var body: some View {
         ZStack {
             VoiceBrand.canvas
@@ -407,7 +407,7 @@ struct CallBackdrop: View {
         .animation(.easeInOut(duration: 0.6), value: tone)
         .accessibilityHidden(true)
     }
-
+    
     private func lights(_ t: TimeInterval) -> some View {
         GeometryReader { geometry in
             let w = geometry.size.width

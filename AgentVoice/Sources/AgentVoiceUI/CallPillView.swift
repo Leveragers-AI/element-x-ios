@@ -15,10 +15,10 @@ public struct CallPillView: View {
     private let startedAt: Date?
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
-
+    
     /// Height of the capsule, for an app that wants to leave room for it.
     public static let height: CGFloat = pillHeight
-
+    
     /// - Parameters: as `CallOverlayView`; `onExpand` returns to the full-screen call.
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
@@ -29,7 +29,7 @@ public struct CallPillView: View {
         self.onExpand = onExpand
         self.onHangUp = onHangUp
     }
-
+    
     public var body: some View {
         PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
                     onExpand: onExpand, onHangUp: onHangUp)
@@ -48,7 +48,7 @@ public struct CallPillOverlay: View {
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
     @State private var edge: VerticalEdge
-
+    
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
                 initialEdge: VerticalEdge = .top,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
@@ -60,7 +60,7 @@ public struct CallPillOverlay: View {
         self.onHangUp = onHangUp
         _edge = State(initialValue: initialEdge)
     }
-
+    
     public var body: some View {
         FloatingPill(edge: $edge) {
             PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
@@ -73,10 +73,10 @@ public struct CallPillOverlay: View {
 struct FloatingPill<Content: View>: View {
     @Binding var edge: VerticalEdge
     @ViewBuilder var content: () -> Content
-
+    
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGSize = .zero
-
+    
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
@@ -94,7 +94,7 @@ struct FloatingPill<Content: View>: View {
         }
         .sensoryFeedback(.selection, trigger: edge)
     }
-
+    
     private func dragGesture(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { drag = $0.translation }
@@ -124,14 +124,14 @@ struct PillContent<Model: CallScreenModel>: View {
     let startedAt: Date?
     let onExpand: () -> Void
     let onHangUp: () -> Void
-
+    
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hangUpTaps = 0
-
+    
     private var visual: CallVisualState { model.visual }
     private var tone: CallActivityAttributes.ContentState.Tone { .init(visual.orbTone) }
     private var displayName: String { agentName.isEmpty ? "Agent" : agentName }
-
+    
     var body: some View {
         HStack(spacing: 10) {
             summary
@@ -153,13 +153,13 @@ struct PillContent<Model: CallScreenModel>: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
     }
-
+    
     /// Orb, name and status: the part that expands the call.
     private var summary: some View {
         HStack(spacing: 10) {
             AgentOrb(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar, diameter: 40, level: model.speakerLevel)
                 .frame(width: 48, height: 48)
-
+            
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(displayName)
@@ -194,7 +194,7 @@ struct PillContent<Model: CallScreenModel>: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: tr("Agrandir l'appel", "Expand the call", "Ampliar la llamada"), onExpand)
     }
-
+    
     private var controls: some View {
         HStack(spacing: 8) {
             let muted = model.micMuted
@@ -212,7 +212,7 @@ struct PillContent<Model: CallScreenModel>: View {
             .opacity(model.isConnected ? 1 : 0.45)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
             .accessibilityLabel(muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"))
-
+            
             Button {
                 hangUpTaps += 1
                 onHangUp()
@@ -237,9 +237,9 @@ private struct LiveEdge: View {
     let level: CGFloat
     let muted: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+    
     private var color: Color { muted ? VoiceBrand.nightAlert : tone.nightColor }
-
+    
     var body: some View {
         Group {
             if reduceMotion || tone == .dormant {
@@ -253,7 +253,7 @@ private struct LiveEdge: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-
+    
     private func rim(angle: Double) -> some View {
         let strength = 0.30 + 0.55 * Double(min(1, max(0, level)))
         return Capsule()

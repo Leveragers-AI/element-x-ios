@@ -22,7 +22,7 @@ protocol CallScreenModel: AnyObject, Observable {
     var downloadingFilePath: String? { get }
     var previewURL: URL? { get set }
     var downloadError: String? { get set }
-
+    
     func toggleMicMuted()
     func startListening()
     func pttBegin()
@@ -30,11 +30,11 @@ protocol CallScreenModel: AnyObject, Observable {
     func openAttachment(_ message: CallModel.ChatMessage)
 }
 
-extension CallModel: CallScreenModel {}
+extension CallModel: CallScreenModel { }
 
 extension CallScreenModel {
     var visual: CallVisualState { CallVisualState(visualInput) }
-
+    
     /// The orb's loudness: whoever has the floor. The agent's voice while it answers; otherwise
     /// mine, but only when it is really heard (`acceptsSpeech`): the aura must not promise
     /// "I hear you" while a tool runs or before the session is ready.

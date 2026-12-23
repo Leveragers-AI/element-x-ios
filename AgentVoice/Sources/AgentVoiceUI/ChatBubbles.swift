@@ -16,7 +16,7 @@ struct ChatMessageRow: View {
     var showSender = false
     var downloadingFilePath: String?
     var onOpenFile: ((ChatMessage) -> Void)?
-
+    
     var body: some View {
         switch message.role {
         case .user:
@@ -53,7 +53,7 @@ struct AgentAvatar: View {
     let name: String
     var image: UIImage?
     var size: CGFloat = 32
-
+    
     var body: some View {
         Group {
             if let image {
@@ -83,7 +83,7 @@ struct UserBubble: View {
     let text: String
     var time: Date?
     var senderName: String?
-
+    
     var body: some View {
         HStack {
             Spacer(minLength: 48)
@@ -117,7 +117,7 @@ struct AssistantBubble: View {
     /// Shown at the head of a group only.
     var agentName: String?
     var agentAvatar: UIImage?
-
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
@@ -152,7 +152,7 @@ private struct BubbleText: View {
     var timeColor: Color
     var textColor: Color = VoiceBrand.ink
     var linkColor: Color = VoiceBrand.ink
-
+    
     var body: some View {
         let stamp = timeLabel(time)
         VStack(alignment: .trailing, spacing: 0) {
@@ -171,7 +171,7 @@ private struct BubbleText: View {
             }
         }
     }
-
+    
     /// Inline markdown keeping line breaks; plain text when parsing fails.
     static func markdown(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
@@ -185,13 +185,13 @@ struct BubbleShape: InsettableShape {
     var tail: Tail
     var radius: CGFloat = 14
     var inset: CGFloat = 0
-
+    
     func inset(by amount: CGFloat) -> some InsettableShape {
         var shape = self
         shape.inset += amount
         return shape
     }
-
+    
     func path(in rect: CGRect) -> Path {
         let r = rect.insetBy(dx: inset, dy: inset)
         let small: CGFloat = 4
@@ -208,14 +208,14 @@ struct BubbleShape: InsettableShape {
 /// technical tool name is never shown: until the summary arrives, three dots.
 struct ToolRow: View {
     let message: ChatMessage
-
+    
     private var label: String? {
         if let summary = message.toolSummary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return summary
         }
         return message.toolRunning ? nil : tr("Outil terminé", "Tool finished", "Herramienta terminada")
     }
-
+    
     var body: some View {
         let accent = message.toolRunning ? VoiceBrand.toolAccent : VoiceBrand.success
         return HStack(alignment: .top, spacing: 8) {
@@ -268,7 +268,7 @@ struct TypingDots: View {
     var dot: CGFloat = 7
     var color: Color = VoiceBrand.inkSecondary
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+    
     var body: some View {
         if reduceMotion {
             row(active: -1)
@@ -278,7 +278,7 @@ struct TypingDots: View {
             }
         }
     }
-
+    
     private func row(active: Int) -> some View {
         HStack(spacing: dot * 0.7) {
             ForEach(0..<3, id: \.self) { i in
@@ -300,9 +300,9 @@ struct TypingDots: View {
 struct TopicReplyCard: View {
     let message: ChatMessage
     @State private var expanded = false
-
+    
     private var collapsible: Bool { message.text.count > 280 }
-
+    
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
@@ -356,11 +356,11 @@ struct FileBubble: View {
     let message: ChatMessage
     var isDownloading = false
     var onOpen: ((ChatMessage) -> Void)?
-
+    
     private var isMine: Bool { message.fileSender != .assistant }
     private var name: String { message.fileName ?? message.text }
     private var openable: Bool { onOpen != nil && !message.fileUploading && message.filePath?.isEmpty == false }
-
+    
     var body: some View {
         HStack(spacing: 6) {
             if isMine { Spacer(minLength: 48) }
@@ -372,10 +372,10 @@ struct FileBubble: View {
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .padding(.horizontal, 6)
     }
-
+    
     private var ink: Color { isMine ? VoiceBrand.onOutgoing : VoiceBrand.ink }
     private var inkSecondary: Color { isMine ? VoiceBrand.onOutgoingSecondary : VoiceBrand.inkSecondary }
-
+    
     private var bubble: some View {
         HStack(spacing: 10) {
             ZStack {
@@ -400,7 +400,7 @@ struct FileBubble: View {
                     .font(.caption2)
                     .foregroundStyle(inkSecondary)
             }
-            if openable && !isDownloading {
+            if openable, !isDownloading {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 16))
                     .foregroundStyle(inkSecondary)
@@ -413,7 +413,7 @@ struct FileBubble: View {
         .overlay(isMine ? nil : BubbleShape(tail: .left).strokeBorder(VoiceBrand.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
-
+    
     private var subtitle: String {
         if message.fileUploading { return tr("Envoi en cours…", "Sending…", "Enviando…") }
         if isDownloading { return tr("Téléchargement…", "Downloading…", "Descargando…") }
@@ -426,7 +426,7 @@ struct FileBubble: View {
         default: return ext.uppercased()
         }
     }
-
+    
     private var iconName: String {
         switch ext {
         case "jpg", "jpeg", "png", "gif", "webp", "heic": return "photo"
@@ -437,7 +437,7 @@ struct FileBubble: View {
         default: return "doc"
         }
     }
-
+    
     private var ext: String { (name as NSString).pathExtension.lowercased() }
 }
 
@@ -453,9 +453,9 @@ struct ChatThread<Empty: View>: View {
     var downloadingFilePath: String?
     var onOpenFile: ((ChatMessage) -> Void)?
     @ViewBuilder var emptyPlaceholder: () -> Empty
-
+    
     private let bottomID = "chat-bottom-sentinel"
-
+    
     var body: some View {
         if messages.isEmpty {
             emptyPlaceholder()
@@ -495,7 +495,7 @@ struct ChatThread<Empty: View>: View {
             }
         }
     }
-
+    
     /// The agent's name opens each group of its messages.
     private func showsSender(at index: Int) -> Bool {
         guard messages[index].role == .assistant else { return false }

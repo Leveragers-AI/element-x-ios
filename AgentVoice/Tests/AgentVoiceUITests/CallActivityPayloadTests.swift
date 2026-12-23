@@ -18,7 +18,7 @@ final class CallActivityPayloadTests: XCTestCase {
             }
         }
     }
-
+    
     private func noiseImage(side: Int = 1024) -> UIImage {
         var generator = SystemRandomNumberGenerator()
         var bytes = [UInt8](repeating: 255, count: side * side * 4)
@@ -34,21 +34,21 @@ final class CallActivityPayloadTests: XCTestCase {
                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
         return UIImage(cgImage: cgImage)
     }
-
+    
     private func payloadSize(portrait: Data?, name: String) throws -> Int {
         let attributes = CallActivityAttributes(agentName: name, portrait: portrait, language: .es)
         let state = CallActivityAttributes.ContentState(status: "Reconexión… un momento, por favor", tone: .dormant, micMuted: true,
                                                         startedAt: Date())
         return try JSONEncoder().encode(attributes).count + JSONEncoder().encode(state).count
     }
-
+    
     func testLargePortraitIsShrunkUnderTheBudget() throws {
         let data = try XCTUnwrap(CallActivityAttributes.encodePortrait(photoLikeImage()))
         XCTAssertLessThanOrEqual(data.count, CallActivityAttributes.portraitBudget)
         let image = try XCTUnwrap(UIImage(data: data))
         XCTAssertLessThanOrEqual(image.size.width * image.scale, CallActivityAttributes.portraitSide)
     }
-
+    
     func testPayloadWithLargePortraitAndLongNameStaysUnderTheLimit() throws {
         let portrait = CallActivityAttributes.encodePortrait(photoLikeImage())
         XCTAssertNotNil(portrait)
@@ -56,27 +56,27 @@ final class CallActivityPayloadTests: XCTestCase {
         let size = try payloadSize(portrait: portrait, name: name)
         XCTAssertLessThanOrEqual(size, CallActivityAttributes.payloadLimit, "payload is \(size) bytes")
     }
-
+    
     func testIncompressiblePortraitNeverBreaksTheLimit() throws {
         let portrait = CallActivityAttributes.encodePortrait(noiseImage())
         if let portrait { XCTAssertLessThanOrEqual(portrait.count, CallActivityAttributes.portraitBudget) }
         let size = try payloadSize(portrait: portrait, name: "Atlas")
         XCTAssertLessThanOrEqual(size, CallActivityAttributes.payloadLimit, "payload is \(size) bytes")
     }
-
+    
     func testPortraitFromEncodedData() throws {
         let png = try XCTUnwrap(photoLikeImage(side: 600).pngData())
         XCTAssertNotNil(CallActivityAttributes.encodePortrait(data: png))
         XCTAssertNil(CallActivityAttributes.encodePortrait(data: Data([1, 2, 3])))
         XCTAssertNil(CallActivityAttributes.encodePortrait(nil))
     }
-
+    
     func testInitialFallsBackFromTheName() {
         XCTAssertEqual(CallActivityAttributes(agentName: " atlas", portrait: nil).initial, "A")
         XCTAssertEqual(CallActivityAttributes(agentName: "Nova", portrait: nil).initial, "N")
         XCTAssertEqual(CallActivityAttributes(agentName: "", portrait: nil).initial, "A")
     }
-
+    
     func testCardLabelsFollowTheGivenLanguage() throws {
         let attributes = CallActivityAttributes(agentName: "Atlas", portrait: nil, language: .en)
         let decoded = try JSONDecoder().decode(CallActivityAttributes.self, from: JSONEncoder().encode(attributes))
@@ -95,7 +95,7 @@ final class CallActivityActionsTests: XCTestCase {
         _ = try? await ToggleMicIntent().perform()
         XCTAssertEqual(toggles, 1)
     }
-
+    
     func testHangUpReachesTheRegisteredHandler() async {
         var hungUp = false
         CallActivityActions.shared.hangUp = { hungUp = true }

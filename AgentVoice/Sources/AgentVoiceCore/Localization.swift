@@ -5,7 +5,7 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
     case fr
     case en
     case es
-
+    
     public var label: String {
         switch self {
         case .fr: return "Français"
@@ -13,7 +13,7 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
         case .es: return "Español"
         }
     }
-
+    
     public var locale: Locale {
         switch self {
         case .fr: return Locale(identifier: "fr_FR")
@@ -21,9 +21,9 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
         case .es: return Locale(identifier: "es_ES")
         }
     }
-
+    
     public var voicePrefix: String { rawValue }
-
+    
     public static var systemDefault: AppLanguage {
         for id in Locale.preferredLanguages {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
@@ -31,7 +31,7 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
         }
         return .fr
     }
-
+    
     public static var appDefault: AppLanguage {
         for id in Bundle.main.preferredLocalizations {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
@@ -45,7 +45,7 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
 public final class AppLocale: @unchecked Sendable {
     public static let shared = AppLocale()
     public var language: AppLanguage = .appDefault
-    private init() {}
+    private init() { }
 }
 
 @inline(__always)

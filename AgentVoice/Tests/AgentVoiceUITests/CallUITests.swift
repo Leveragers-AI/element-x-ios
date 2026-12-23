@@ -15,14 +15,14 @@ final class ShaderLibraryTests: XCTestCase {
         XCTAssertTrue(library.functionNames.contains("cloudField"), "\(library.functionNames)")
         XCTAssertTrue(library.functionNames.contains("smokeAura"), "\(library.functionNames)")
     }
-
+    
     @MainActor
     func testCloudShaderRendersThroughSwiftUI() throws {
         let side: CGFloat = 120
         let view = Circle()
             .fill(Color.white)
             .colorEffect(VoiceShaders.library.cloudField(.float2(side, side), .float(12.5), .float(0.4),
-                                                        .float(0.5), .float(0.4), .float(0)))
+                                                         .float(0.5), .float(0.4), .float(0)))
             .frame(width: side, height: side)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
@@ -34,7 +34,7 @@ final class ShaderLibraryTests: XCTestCase {
         let variance = inside.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(inside.count)
         XCTAssertGreaterThan(variance.squareRoot(), 0.02, "uniform disc: the cloud shader did not run")
     }
-
+    
     private func alphaSamples(_ image: CGImage) throws -> [Double] {
         let width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -50,9 +50,9 @@ final class CallVisualStateTests: XCTestCase {
     override func setUp() {
         AppLocale.shared.language = .fr
     }
-
+    
     private func visual(_ input: CallModel.VisualInput) -> CallVisualState { CallVisualState(input) }
-
+    
     func testListening() {
         let v = visual(.init())
         XCTAssertEqual(v.orbMode, .listening)
@@ -61,7 +61,7 @@ final class CallVisualStateTests: XCTestCase {
         XCTAssertNil(v.hint)
         XCTAssertTrue(v.canSpeakNow)
     }
-
+    
     func testMutedKeepsTheTurnButSaysItInTheStatus() {
         let v = visual(.init(micMuted: true))
         XCTAssertEqual(v.orbTone, .open, "muting does not change whose turn it is")
@@ -70,7 +70,7 @@ final class CallVisualStateTests: XCTestCase {
         XCTAssertFalse(v.canSpeakNow)
         XCTAssertEqual(v.hint, "Rouvre le micro pour me parler")
     }
-
+    
     func testSpeakingNeedsToBeHeard() {
         let silent = visual(.init(assistantSpeaking: true))
         XCTAssertEqual(silent.orbMode, .thinking)
@@ -81,20 +81,20 @@ final class CallVisualStateTests: XCTestCase {
         XCTAssertEqual(audible.status, "Réponse…")
         XCTAssertEqual(audible.hint, "Tu peux parler pour m'interrompre")
     }
-
+    
     func testConnectingAndReconnecting() {
         XCTAssertEqual(visual(.init(connection: .connecting)).status, "Connexion…")
         XCTAssertEqual(visual(.init(connection: .connecting, reconnecting: true)).status, "Reconnexion…")
         XCTAssertEqual(visual(.init(connection: .connecting)).orbMode, .connecting)
         XCTAssertEqual(visual(.init(sessionReady: false)).orbTone, .dormant)
     }
-
+    
     func testMicFailureComesFirst() {
         let v = visual(.init(micMuted: true, listening: false, micFailure: .denied, notice: .agentSilent))
         XCTAssertEqual(v.status, CallModel.MicFailure.denied.status)
         XCTAssertEqual(v.hint, CallModel.MicFailure.denied.hint)
     }
-
+    
     func testAccessNotices() {
         let v = visual(.init(connection: .disconnected, notice: .noAccess))
         XCTAssertEqual(v.status, "Accès refusé")
@@ -102,7 +102,7 @@ final class CallVisualStateTests: XCTestCase {
         XCTAssertEqual(v.orbTone, .dormant)
         XCTAssertFalse(v.showsMuted)
     }
-
+    
     func testLiveActivityStateCopiesTheDerivedState() {
         let muted = CallActivityAttributes.ContentState(visual(.init(micMuted: true, assistantSpeaking: true, assistantAudible: true)))
         XCTAssertEqual(muted.status, "Micro coupé")
@@ -112,7 +112,7 @@ final class CallVisualStateTests: XCTestCase {
         XCTAssertEqual(lost.tone, .dormant)
         XCTAssertFalse(lost.micMuted, "a lost link is not a muted microphone")
     }
-
+    
     func testCardLanguageFollowsTheApp() {
         XCTAssertEqual(CallActivityLanguage(AppLanguage.es), .es)
         XCTAssertEqual(CallActivityLanguage(AppLanguage.en), .en)
@@ -122,13 +122,13 @@ final class CallVisualStateTests: XCTestCase {
 @MainActor
 final class GallerySnapshotTests: XCTestCase {
     private let size = CGSize(width: 402, height: 874)
-
+    
     private var outputDirectory: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent(".voice-shots", isDirectory: true)
     }
-
+    
     func testRenderGalleryStates() throws {
         AppLocale.shared.language = .fr
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
@@ -156,12 +156,12 @@ final class GallerySnapshotTests: XCTestCase {
         }
         XCTAssertGreaterThan(rendered, 40)
     }
-
+    
     private static func slug(_ s: String) -> String {
         s.folding(options: .diacriticInsensitive, locale: nil).lowercased()
             .map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
     }
-
+    
     static func demoPortrait() -> UIImage {
         let side: CGFloat = 400
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { ctx in

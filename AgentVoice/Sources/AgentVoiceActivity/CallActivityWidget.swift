@@ -11,8 +11,8 @@ import WidgetKit
 /// }
 /// ```
 public struct CallActivityWidget: Widget {
-    public init() {}
-
+    public init() { }
+    
     public var body: some WidgetConfiguration {
         ActivityConfiguration(for: CallActivityAttributes.self) { context in
             CallActivityCard(attributes: context.attributes, state: context.state)

@@ -10,7 +10,7 @@ import SwiftUI
 ///   two turn-taking colours, indigo (the floor is mine) and amber (the floor is the agent's).
 public enum VoiceBrand {
     // MARK: Brand
-
+    
     /// Bright turquoise of the logo. Fills only (avatars, glows); never text on light backgrounds.
     public static let turquoise = Color(voiceHex: 0x2CF8E5)
     /// Navy of the logo.
@@ -21,9 +21,9 @@ public enum VoiceBrand {
     public static let inkSecondary = Color(voiceHex: 0x6A645B)
     /// Faint labels and timestamps.
     public static let inkFaint = Color(voiceHex: 0x867F74)
-
+    
     // MARK: Surfaces (fork theme)
-
+    
     /// The fork's cream canvas.
     public static let canvas = Color(voiceHex: 0xFAF8F4)
     /// Cards and incoming bubbles.
@@ -37,9 +37,9 @@ public enum VoiceBrand {
     public static let outgoingBubble = Color(voiceHex: 0x1C293C)
     public static let onOutgoing = Color.white
     public static let onOutgoingSecondary = Color.white.opacity(0.70)
-
+    
     // MARK: Orb: whose turn it is
-
+    
     /// Indigo: the floor is mine.
     public static let orbOpen = Color(voiceHex: 0x626EFC)
     public static let orbOpenLight = Color(voiceHex: 0xCDD4FC)
@@ -52,18 +52,18 @@ public enum VoiceBrand {
     public static let orbDormant = Color(voiceHex: 0xA8B0BC)
     public static let orbDormantLight = Color(voiceHex: 0xD3D8E0)
     public static let orbDormantDeep = Color(voiceHex: 0x6E7683)
-
+    
     // MARK: States
-
+    
     /// amber-600: a running tool, text on light backgrounds.
     public static let toolAccent = Color(voiceHex: 0xD97706)
     /// emerald-600: a finished tool.
     public static let success = Color(voiceHex: 0x059669)
     /// red-600: muted microphone and hang up, on light backgrounds.
     public static let danger = Color(voiceHex: 0xDC2626)
-
+    
     // MARK: Dark surfaces (Live Activity, minimized pill)
-
+    
     /// Background of the lock-screen card and of the pill.
     public static let night = Color(voiceHex: 0x151E31)
     public static let nightTop = Color(voiceHex: 0x1F2C42)
@@ -79,7 +79,7 @@ public enum VoiceBrand {
     public static let nightControl = Color.white.opacity(0.11)
     /// Core of the avatar badge, darker than the card so the ring detaches it.
     public static let nightBadgeCore = Color(voiceHex: 0x0C1220)
-
+    
     /// The initial shown when an agent has no picture.
     public static func initial(for name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

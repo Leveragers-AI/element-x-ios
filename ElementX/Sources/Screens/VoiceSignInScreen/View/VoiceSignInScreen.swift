@@ -76,7 +76,6 @@ struct VoiceSignInScreen: View {
             .accessibilityHidden(true)
     }
     
-    @ViewBuilder
     private var form: some View {
         VStack(spacing: 12) {
             if context.viewState.isEnteringEmail {

@@ -19,7 +19,7 @@ public enum VoiceAuthError: Error, Equatable, Sendable {
     case cancelled
     case network
     case invalidResponse
-
+    
     public var message: String {
         switch self {
         case .signInRequired: return tr("Connexion requise", "Sign-in required", "Inicio de sesión necesario")
@@ -48,22 +48,22 @@ public enum PKCE {
     public static func makeVerifier() -> String {
         base64URL(randomBytes(32))
     }
-
+    
     public static func challenge(for verifier: String) -> String {
         base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
     }
-
+    
     public static func makeState() -> String {
         base64URL(randomBytes(16))
     }
-
+    
     static func randomBytes(_ count: Int) -> Data {
         var bytes = [UInt8](repeating: 0, count: count)
         let status = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
         precondition(status == errSecSuccess, "SecRandomCopyBytes failed")
         return Data(bytes)
     }
-
+    
     public static func base64URL(_ data: Data) -> String {
         data.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
@@ -80,7 +80,7 @@ public enum RealmLookup {
         case unknown
         case ambiguous
     }
-
+    
     public static func domain(ofEmail email: String) -> String? {
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let parts = trimmed.split(separator: "@", omittingEmptySubsequences: false)
@@ -90,13 +90,13 @@ public enum RealmLookup {
         guard domain.range(of: "^\(label)(?:\\.\(label))+$", options: .regularExpression) != nil else { return nil }
         return domain
     }
-
+    
     public static func url(auth: URL, domain: String) -> URL {
         var c = URLComponents(url: auth.appending(path: "realm"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "domain", value: domain)]
         return c.url!
     }
-
+    
     public static func decode(_ data: Data) throws -> Answer {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let kind = obj["kind"] as? String else { throw VoiceAuthError.invalidResponse }
@@ -118,15 +118,15 @@ public enum RealmLookup {
 
 public struct VoiceIssuer: Equatable, Sendable {
     public let url: URL
-
+    
     public init(auth: URL, realm: String) {
         url = auth.appending(path: "realms").appending(path: realm)
     }
-
+    
     public var authorizationEndpoint: URL { url.appending(path: "protocol/openid-connect/auth") }
     public var tokenEndpoint: URL { url.appending(path: "protocol/openid-connect/token") }
     public var logoutEndpoint: URL { url.appending(path: "protocol/openid-connect/logout") }
-
+    
     public func authorizationURL(challenge: String, state: String, loginHint: String?) -> URL {
         var c = URLComponents(url: authorizationEndpoint, resolvingAgainstBaseURL: false)!
         var items = [
@@ -136,13 +136,13 @@ public struct VoiceIssuer: Equatable, Sendable {
             URLQueryItem(name: "scope", value: VoiceOIDC.scope),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
-            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "state", value: state)
         ]
         if let loginHint, !loginHint.isEmpty { items.append(URLQueryItem(name: "login_hint", value: loginHint)) }
         c.queryItems = items
         return c.url!
     }
-
+    
     func tokenRequest(_ form: [(String, String)]) -> URLRequest {
         var req = URLRequest(url: tokenEndpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         req.httpMethod = "POST"
@@ -150,18 +150,18 @@ public struct VoiceIssuer: Equatable, Sendable {
         req.httpBody = Data(Self.formEncode(form).utf8)
         return req
     }
-
+    
     func codeExchangeRequest(code: String, verifier: String) -> URLRequest {
         tokenRequest([("grant_type", "authorization_code"), ("code", code),
                       ("redirect_uri", VoiceOIDC.redirectURI), ("client_id", VoiceOIDC.clientID),
                       ("code_verifier", verifier)])
     }
-
+    
     func refreshRequest(refreshToken: String) -> URLRequest {
         tokenRequest([("grant_type", "refresh_token"), ("refresh_token", refreshToken),
                       ("client_id", VoiceOIDC.clientID)])
     }
-
+    
     func logoutRequest(refreshToken: String) -> URLRequest {
         var req = URLRequest(url: logoutEndpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         req.httpMethod = "POST"
@@ -169,7 +169,7 @@ public struct VoiceIssuer: Equatable, Sendable {
         req.httpBody = Data(Self.formEncode([("client_id", VoiceOIDC.clientID), ("refresh_token", refreshToken)]).utf8)
         return req
     }
-
+    
     static func formEncode(_ pairs: [(String, String)]) -> String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
@@ -177,7 +177,7 @@ public struct VoiceIssuer: Equatable, Sendable {
             "\(k.addingPercentEncoding(withAllowedCharacters: allowed) ?? k)=\(v.addingPercentEncoding(withAllowedCharacters: allowed) ?? v)"
         }.joined(separator: "&")
     }
-
+    
     static func code(fromCallback url: URL, expectedState: String) throws -> String {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
@@ -197,18 +197,18 @@ public struct VoiceTokenSet: Codable, Equatable, Sendable {
     public var refreshExpiresAt: Date?
     public var realm: String
     public var email: String?
-
+    
     public enum Action: Equatable, Sendable { case use, refresh, signIn }
-
+    
     public static let leeway: TimeInterval = 60
-
+    
     public func action(now: Date = .now) -> Action {
         if accessExpiresAt.timeIntervalSince(now) > Self.leeway { return .use }
         guard let refreshToken, !refreshToken.isEmpty else { return .signIn }
         if let refreshExpiresAt, refreshExpiresAt <= now { return .signIn }
         return .refresh
     }
-
+    
     static func decode(_ data: Data, realm: String, email: String?, previous: VoiceTokenSet? = nil,
                        now: Date = .now) throws -> VoiceTokenSet {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -245,11 +245,11 @@ public final class KeychainVoiceTokenStore: VoiceTokenStore, @unchecked Sendable
     private let service = "com.leveragers.voice.tokens"
     private let account = "voice"
     private let accessGroup: String?
-
+    
     public init(accessGroup: String?) {
         self.accessGroup = accessGroup
     }
-
+    
     private var query: [String: Any] {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
@@ -257,7 +257,7 @@ public final class KeychainVoiceTokenStore: VoiceTokenStore, @unchecked Sendable
         if let accessGroup { q[kSecAttrAccessGroup as String] = accessGroup }
         return q
     }
-
+    
     public func load() -> VoiceTokenSet? {
         var q = query
         q[kSecReturnData as String] = true
@@ -266,7 +266,7 @@ public final class KeychainVoiceTokenStore: VoiceTokenStore, @unchecked Sendable
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return try? JSONDecoder().decode(VoiceTokenSet.self, from: data)
     }
-
+    
     public func save(_ tokens: VoiceTokenSet) {
         guard let data = try? JSONEncoder().encode(tokens) else { return }
         let attrs: [String: Any] = [kSecValueData as String: data,
@@ -281,7 +281,7 @@ public final class KeychainVoiceTokenStore: VoiceTokenStore, @unchecked Sendable
             log.error("keychain update failed: \(status, privacy: .public)")
         }
     }
-
+    
     public func clear() {
         SecItemDelete(query as CFDictionary)
     }
@@ -298,13 +298,13 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
     private var refreshTask: Task<VoiceTokenSet, Error>?
     private var webSession: ASWebAuthenticationSession?
     private let contextProvider = PresentationContextProvider()
-
+    
     public convenience init(configuration: VoiceServerConfiguration, keychainAccessGroup: String?,
                             presentationAnchor: @escaping @MainActor () -> ASPresentationAnchor) {
         self.init(auth: configuration.auth, store: KeychainVoiceTokenStore(accessGroup: keychainAccessGroup),
                   fetch: VoiceHTTP.urlSessionFetch, presentationAnchor: presentationAnchor)
     }
-
+    
     public init(auth: URL, store: VoiceTokenStore, fetch: @escaping VoiceFetch,
                 presentationAnchor: @escaping @MainActor () -> ASPresentationAnchor) {
         self.auth = auth
@@ -312,13 +312,13 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
         self.fetch = fetch
         self.presentationAnchor = presentationAnchor
     }
-
+    
     public var isSignedIn: Bool { store.load() != nil }
-
+    
     public var signedInEmail: String? { store.load()?.email }
-
+    
     // MARK: Token for a request
-
+    
     public func accessToken() async throws -> String {
         guard let tokens = store.load() else { throw VoiceAuthError.signInRequired }
         switch tokens.action() {
@@ -331,17 +331,17 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
             return try await refreshed(tokens).accessToken
         }
     }
-
+    
     public func tokenRejected() {
         log.info("access token rejected by the Voice server, sign-in required")
         refreshTask?.cancel(); refreshTask = nil
         store.clear()
     }
-
+    
     private func refreshed(_ tokens: VoiceTokenSet) async throws -> VoiceTokenSet {
         if let refreshTask { return try await refreshTask.value }
         let issuer = VoiceIssuer(auth: auth, realm: tokens.realm)
-        let fetch = self.fetch
+        let fetch = fetch
         let task = Task<VoiceTokenSet, Error> {
             guard let refreshToken = tokens.refreshToken else { throw VoiceAuthError.signInRequired }
             let (data, response): (Data, URLResponse)
@@ -368,9 +368,9 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
             throw VoiceAuthError.signInRequired
         }
     }
-
+    
     // MARK: Web sign-in
-
+    
     public func signIn(email: String) async throws {
         guard let domain = RealmLookup.domain(ofEmail: email) else { throw VoiceAuthError.invalidEmail }
         let realm = try await lookUpRealm(domain: domain)
@@ -392,7 +392,7 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
         store.save(tokens)
         log.info("signed in to Voice (realm \(realm, privacy: .public))")
     }
-
+    
     func lookUpRealm(domain: String) async throws -> String {
         let request = URLRequest(url: RealmLookup.url(auth: auth, domain: domain),
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -412,7 +412,7 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
         case .ambiguous: throw VoiceAuthError.ambiguousDomain
         }
     }
-
+    
     private func presentWebSession(url: URL) async throws -> URL {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<URL, Error>) in
             let session = ASWebAuthenticationSession(url: url, callback: .customScheme(VoiceOIDC.callbackScheme)) { [weak self] callbackURL, error in
@@ -435,9 +435,9 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
             }
         }
     }
-
+    
     // MARK: Sign-out
-
+    
     public func signOut() async {
         let tokens = store.load()
         store.clear()
@@ -450,7 +450,7 @@ public final class VoiceAuth: VoiceAccessTokenProviding {
 
 private final class PresentationContextProvider: NSObject, ASWebAuthenticationPresentationContextProviding {
     var anchor: ASPresentationAnchor?
-
+    
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         anchor ?? ASPresentationAnchor()
     }

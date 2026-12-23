@@ -8,7 +8,7 @@ public enum VoiceRequestError: Error, Equatable, Sendable {
     case forbidden
     case server(status: Int)
     case badResponse
-
+    
     public var message: String {
         switch self {
         case .noNetwork: return tr("Pas de connexion au serveur", "No connection to the server", "Sin conexión con el servidor")
@@ -21,7 +21,7 @@ public enum VoiceRequestError: Error, Equatable, Sendable {
 
 public enum VoiceHTTP {
     public static let urlSessionFetch: VoiceFetch = { try await URLSession.shared.data(for: $0) }
-
+    
     public static func authorizedRequest(_ url: URL, token: String, method: String = "GET",
                                          timeout: TimeInterval = 8) -> URLRequest {
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
@@ -29,7 +29,7 @@ public enum VoiceHTTP {
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return req
     }
-
+    
     public static func error(forStatus status: Int) -> VoiceRequestError? {
         switch status {
         case 200..<300: return nil
@@ -38,14 +38,14 @@ public enum VoiceHTTP {
         default: return .server(status: status)
         }
     }
-
+    
     public static func error(for error: Error) -> VoiceRequestError {
         if let e = error as? VoiceRequestError { return e }
         if let e = error as? VoiceAuthError, e == .signInRequired { return .signInRequired }
         if error is URLError { return .noNetwork }
         return .noNetwork
     }
-
+    
     static func load(_ request: URLRequest, fetch: VoiceFetch) async throws -> Data {
         let data: Data
         let response: URLResponse
@@ -62,7 +62,7 @@ public enum VoiceHTTP {
         if let e = Self.error(forStatus: status) { throw e }
         return data
     }
-
+    
     static func multipartBody(boundary: String, fileName: String, mimeType: String, data: Data) -> Data {
         var body = Data()
         func append(_ s: String) { body.append(Data(s.utf8)) }

@@ -5,20 +5,20 @@ import SwiftUI
 /// goes on behind it, so the person can talk about what they read.
 struct QuickLookPreview: UIViewControllerRepresentable {
     let url: URL
-
+    
     func makeCoordinator() -> Coordinator { Coordinator(url: url) }
-
+    
     func makeUIViewController(context: Context) -> QLPreviewController {
         let controller = QLPreviewController()
         controller.dataSource = context.coordinator
         return controller
     }
-
+    
     func updateUIViewController(_ controller: QLPreviewController, context: Context) {
         context.coordinator.url = url
         controller.reloadData()
     }
-
+    
     final class Coordinator: NSObject, QLPreviewControllerDataSource {
         var url: URL
         init(url: URL) { self.url = url }

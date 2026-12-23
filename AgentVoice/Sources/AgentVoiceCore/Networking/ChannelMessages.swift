@@ -18,7 +18,7 @@ struct JournalEntry: Codable, Sendable, Equatable {
     let filePath: String?
     let source: String?
     let sender: String?
-
+    
     init(kind: String, role: String? = nil, text: String, toolName: String? = nil, ts: String? = nil,
          callUuid: String? = nil, callDurationSec: Int? = nil, fileName: String? = nil,
          filePath: String? = nil, source: String? = nil, sender: String? = nil) {
@@ -34,11 +34,11 @@ struct JournalEntry: Codable, Sendable, Equatable {
         self.source = source
         self.sender = sender
     }
-
+    
     private enum CodingKeys: String, CodingKey {
         case kind, role, text, toolName, ts, callUuid, callDurationSec, fileName, filePath, source, sender
     }
-
+    
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "message"
@@ -72,7 +72,7 @@ enum ServerMessage: Sendable, Equatable {
     case hangup
     case error(code: String, turn: Int?)
     case unknown(type: String)
-
+    
     init?(json data: Data) {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = obj["type"] as? String else { return nil }
@@ -90,29 +90,25 @@ enum ServerMessage: Sendable, Equatable {
             self = .textDelta(text: obj["text"] as? String ?? "")
         case "reply_start":
             let a = obj["audio"] as? [String: Any]
-            self = .replyStart(
-                text: obj["text"] as? String ?? "",
-                audio: ReplyAudioFormat(
-                    format: a?["format"] as? String ?? "pcm_s16le",
-                    rate: a?["rate"] as? Int ?? 24000,
-                    channels: a?["channels"] as? Int ?? 1),
-                turn: obj["turn"] as? Int)
+            self = .replyStart(text: obj["text"] as? String ?? "",
+                               audio: ReplyAudioFormat(format: a?["format"] as? String ?? "pcm_s16le",
+                                                       rate: a?["rate"] as? Int ?? 24000,
+                                                       channels: a?["channels"] as? Int ?? 1),
+                               turn: obj["turn"] as? Int)
         case "reply_end": self = .replyEnd(text: obj["text"] as? String ?? "",
                                            turn: obj["turn"] as? Int)
         case "reply_interrupted": self = .replyInterrupted(turn: obj["turn"] as? Int)
         case "tool":
-            self = .tool(
-                id: obj["id"] as? String ?? "",
-                name: obj["name"] as? String,
-                phase: obj["phase"] as? String,
-                summary: obj["summary"] as? String,
-                durationMs: obj["durationMs"] as? Int)
+            self = .tool(id: obj["id"] as? String ?? "",
+                         name: obj["name"] as? String,
+                         phase: obj["phase"] as? String,
+                         summary: obj["summary"] as? String,
+                         durationMs: obj["durationMs"] as? Int)
         case "pong": self = .pong
         case "resync":
-            self = .resync(
-                ok: obj["ok"] as? Bool ?? false,
-                topic: obj["topic"] as? String,
-                error: obj["error"] as? String)
+            self = .resync(ok: obj["ok"] as? Bool ?? false,
+                           topic: obj["topic"] as? String,
+                           error: obj["error"] as? String)
         case "topic_activity":
             struct Payload: Decodable { let entries: [JournalEntry] }
             guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
@@ -125,7 +121,7 @@ enum ServerMessage: Sendable, Equatable {
         default: self = .unknown(type: type)
         }
     }
-
+    
     var kind: String {
         switch self {
         case .ready: return "ready"
@@ -158,12 +154,12 @@ enum ClientFrame: Sendable, Equatable {
     case interrupt(playedMs: Double?)
     case speaking(Bool)
     case resync
-
+    
     enum Encoded: Equatable {
         case data(Data)
         case string(String)
     }
-
+    
     var encoded: Encoded {
         switch self {
         case .audio(let d), .audioChunk(let d): return .data(d)
