@@ -45,7 +45,7 @@ struct VoiceCallCard: View {
             }
             
             HStack(alignment: .bottom, spacing: 0) {
-                if offersCalls {
+                if offersCalls, !isCallOpen {
                     callAgainButton
                 }
                 Spacer(minLength: trailingReservedSize.width + 12)
@@ -80,7 +80,6 @@ struct VoiceCallCard: View {
     private var callAgainButton: some View {
         Button(LeveragersL10n.voiceCallCardCallAgain, action: callAgain)
             .buttonStyle(.compound(.secondary, size: .small))
-            .disabled(isCallOpen)
     }
 }
 

@@ -6,6 +6,7 @@
 //
 
 @preconcurrency import AgentVoiceCore
+import AVFAudio
 import Compound
 import SwiftUI
 
@@ -15,16 +16,50 @@ struct VoiceSettingsSection: View {
     var callState = VoiceCallState.shared
     @Bindable var settings = VoiceSettingsStore.shared
     
+    @State private var microphonePermission = AVAudioApplication.shared.recordPermission
+    
     var body: some View {
         if feature.isOn, !callState.callableRoomIDs.isEmpty {
             Section {
                 ListRow(label: .default(title: LeveragersL10n.voiceSettingsAgentVoice, icon: \.volumeOn),
                         kind: .picker(selection: $settings.voice,
                                       items: SpokenVoice.allCases.map { (title: $0.title, tag: $0) }))
+                
+                ListRow(label: .default(title: LeveragersL10n.voiceSettingsMicrophone, icon: \.micOn),
+                        details: .title(microphonePermission.title),
+                        kind: .button(action: changeMicrophonePermission))
+            } header: {
+                Text(LeveragersL10n.voiceSettingsTitle)
+                    .compoundListSectionHeader()
             } footer: {
                 Text(LeveragersL10n.voiceSettingsAgentVoiceFooter)
                     .compoundListSectionFooter()
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                microphonePermission = AVAudioApplication.shared.recordPermission
+            }
+        }
+    }
+    
+    /// iOS asks only once: afterwards, the permission changes in its Settings.
+    private func changeMicrophonePermission() {
+        if microphonePermission == .undetermined {
+            Task {
+                _ = await AVAudioApplication.requestRecordPermission()
+                microphonePermission = AVAudioApplication.shared.recordPermission
+            }
+        } else if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+}
+
+private extension AVAudioApplication.recordPermission {
+    var title: String {
+        switch self {
+        case .granted: LeveragersL10n.voiceSettingsMicrophoneAllowed
+        case .denied: LeveragersL10n.voiceSettingsMicrophoneDenied
+        default: LeveragersL10n.voiceSettingsMicrophoneUndetermined
         }
     }
 }

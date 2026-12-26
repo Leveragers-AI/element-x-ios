@@ -17,18 +17,18 @@ struct VoiceCallTests {
     
     // MARK: - Call button
     
-    @Test
-    func buttonShowsOnlyInListedRooms() {
+    @Test("The call button only shows in the rooms that can be called")
+    func callButtonWithoutCall() {
         #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [atlas, nova], openCallRoomID: nil) == .available)
         #expect(VoiceCallButtonState(roomID: "!team:leveragers.com", callableRoomIDs: [atlas, nova], openCallRoomID: nil) == .hidden)
         #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [], openCallRoomID: nil) == .hidden)
     }
     
-    @Test
-    func buttonFollowsTheOpenCall() {
-        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .inCall)
-        #expect(VoiceCallButtonState(roomID: nova, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .busyElsewhere)
-        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [], openCallRoomID: atlas) == .inCall)
+    @Test("An open call takes the button's place in every room that can be called")
+    func callButtonDuringCall() {
+        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .duringCall)
+        #expect(VoiceCallButtonState(roomID: nova, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .duringCall)
+        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [], openCallRoomID: atlas) == .duringCall)
         #expect(VoiceCallButtonState(roomID: "!team:leveragers.com", callableRoomIDs: [atlas], openCallRoomID: atlas) == .hidden)
     }
     

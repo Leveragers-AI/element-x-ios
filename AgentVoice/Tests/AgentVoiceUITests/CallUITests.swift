@@ -73,6 +73,16 @@ struct CallVisualStateTests {
         #expect(v.phrase == "Micro coupé, je ne t'entends plus")
     }
     
+    @Test("A short pull expands the call, a long one moves the pill to the other edge")
+    func pillRelease() {
+        #expect(PillRelease(edge: .top, travel: 10, height: 800) == .stay)
+        #expect(PillRelease(edge: .top, travel: -80, height: 800) == .stay)
+        #expect(PillRelease(edge: .top, travel: 80, height: 800) == .expand)
+        #expect(PillRelease(edge: .top, travel: 400, height: 800) == .move(to: .bottom))
+        #expect(PillRelease(edge: .bottom, travel: -80, height: 800) == .expand)
+        #expect(PillRelease(edge: .bottom, travel: -400, height: 800) == .move(to: .top))
+    }
+    
     @Test("The microphone button waits until the agent can listen")
     func microphoneButton() {
         #expect(makeVisual(.init()).canToggleMic)

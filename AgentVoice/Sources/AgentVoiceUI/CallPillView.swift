@@ -8,6 +8,8 @@ import SwiftUI
 /// name, the status, the timer, and the microphone and hang-up buttons. A tap anywhere else
 /// expands the call. Navy like the Live Activity: the same object on the lock screen, in the
 /// Dynamic Island and over the app, in light and dark appearance alike.
+///
+/// Its grabber, on the side of the screen's middle, is pulled to expand the call.
 public struct CallPillView: View {
     private let model: CallModel
     private let agentName: String
@@ -37,8 +39,8 @@ public struct CallPillView: View {
 }
 
 /// The pill placed over the whole screen: it floats at the top or the bottom edge inside the
-/// safe area (clear of the Dynamic Island and the home indicator), follows the finger, and snaps
-/// to the nearest edge when released. Everything outside the capsule lets touches through, so
+/// safe area (clear of the Dynamic Island and the home indicator) and follows the finger: a short
+/// pull expands the call, a long one carries the capsule to the other edge. Everything outside the capsule lets touches through, so
 /// Element stays usable underneath.
 public struct CallPillOverlay: View {
     private let model: CallModel
@@ -64,16 +66,34 @@ public struct CallPillOverlay: View {
     }
     
     public var body: some View {
-        FloatingPill(edge: $edge) {
+        FloatingPill(edge: $edge, onExpand: onExpand) {
             PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
+                        grabberEdge: edge == .top ? .bottom : .top,
                         portraitNamespace: portraitNamespace, onExpand: onExpand, onHangUp: onHangUp)
         }
     }
 }
 
-/// Places its content at the top or bottom edge, draggable, snapping on release.
+/// What letting go of the pill does, from how far it was pulled.
+enum PillRelease: Equatable {
+    case stay
+    case expand
+    case move(to: VerticalEdge)
+    
+    init(edge: VerticalEdge, travel: CGFloat, height: CGFloat) {
+        let pull = edge == .top ? travel : -travel
+        if pull > height / 3 {
+            self = .move(to: edge == .top ? .bottom : .top)
+        } else {
+            self = pull > 36 ? .expand : .stay
+        }
+    }
+}
+
+/// Places its content at the top or bottom edge, draggable.
 struct FloatingPill<Content: View>: View {
     @Binding var edge: VerticalEdge
+    var onExpand: () -> Void = { }
     @ViewBuilder var content: () -> Content
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -107,22 +127,21 @@ struct FloatingPill<Content: View>: View {
         DragGesture(minimumDistance: 8)
             .onChanged { drag = $0.translation }
             .onEnded { value in
-                let travel = value.predictedEndTranslation.height
-                let threshold = height / 3
-                let newEdge: VerticalEdge
-                switch edge {
-                case .top: newEdge = travel > threshold ? .bottom : .top
-                case .bottom: newEdge = travel < -threshold ? .top : .bottom
-                }
+                let release = PillRelease(edge: edge, travel: value.translation.height, height: height)
                 withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(duration: 0.45, bounce: 0.3)) {
-                    edge = newEdge
+                    if case .move(let newEdge) = release {
+                        edge = newEdge
+                    }
                     drag = .zero
+                }
+                if release == .expand {
+                    onExpand()
                 }
             }
     }
 }
 
-private let pillHeight: CGFloat = 64
+private let pillHeight: CGFloat = 72
 
 /// The capsule itself, over any `CallScreenModel`.
 struct PillContent<Model: CallScreenModel>: View {
@@ -130,6 +149,7 @@ struct PillContent<Model: CallScreenModel>: View {
     let agentName: String
     let agentAvatar: UIImage?
     let startedAt: Date?
+    var grabberEdge = VerticalEdge.bottom
     var portraitNamespace: Namespace.ID?
     let onExpand: () -> Void
     let onHangUp: () -> Void
@@ -156,7 +176,9 @@ struct PillContent<Model: CallScreenModel>: View {
         }
         .padding(.leading, 8)
         .padding(.trailing, 10)
+        .padding(grabberEdge == .bottom ? .bottom : .top, 8)
         .frame(height: pillHeight)
+        .overlay(alignment: grabberEdge == .bottom ? .bottom : .top) { grabber }
         .frame(maxWidth: 480)
         // Not clipped: the portrait arrives from the call screen, over the capsule's edge.
         .background {
@@ -170,6 +192,16 @@ struct PillContent<Model: CallScreenModel>: View {
         // carry the rest.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
+    }
+    
+    /// VoiceOver expands the call from the summary.
+    private var grabber: some View {
+        Capsule()
+            .fill(.white.opacity(0.35))
+            .frame(width: 36, height: 4)
+            .padding(.vertical, 6)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
     
     /// Orb, name and status: the part that expands the call.

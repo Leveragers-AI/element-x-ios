@@ -55,14 +55,16 @@
 "voice_settings_agent_voice_female" = "Féminine";
 "voice_settings_agent_voice_male" = "Masculine";
 "voice_settings_agent_voice_footer" = "La voix choisie s'applique à votre prochain appel.";
-/* Voice: the call button in an agent room's header. */
+/* Voice settings: title of the section, then the microphone permission and its three states. */
+"voice_settings_title" = "Voice";
+"voice_settings_microphone" = "Micro";
+"voice_settings_microphone_allowed" = "Autorisé";
+"voice_settings_microphone_denied" = "Refusé";
+"voice_settings_microphone_undetermined" = "À autoriser";
+/* Voice: the call button of an agent room, in the composer. */
 "voice_call_button" = "Appeler %1$@";
-/* Voice: the call button while the call with this room's agent is open. */
-"voice_call_button_show_call" = "Afficher l'appel";
 /* Voice: the call button while a call is open in another room. */
 "voice_call_button_busy" = "Un appel est déjà en cours avec %1$@.";
-/* Voice: said by VoiceOver after the call button's name while a call is open in another room. */
-"voice_call_button_other_call" = "Un autre appel est en cours";
 /* Identity confirmation of a new device, as on Element Web: title of the choice screen. */
 "screen_identity_confirmation_leveragers_title" = "Confirmez que c'est bien vous";
 /* Identity confirmation: under the title, when another device can confirm this one. */
