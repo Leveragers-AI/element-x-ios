@@ -86,6 +86,8 @@ struct RoomTimelineItemView: View {
             } else {
                 NoticeRoomTimelineView(timelineItem: item.notice)
             }
+        case .platformNotice(let item):
+            PlatformNoticeRoomTimelineView(timelineItem: item)
         }
     }
     

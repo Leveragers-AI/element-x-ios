@@ -41,6 +41,9 @@ struct ClientProxyMockConfiguration {
     
     var totalUnreadNotifications: UInt64 = 0
     
+    /// Leveragers: the message the rooms are marked as unread from.
+    var unreadFromEventID: String?
+    
     class Overrides {
         var joinedRoomIDs: Set<String> = []
     }
@@ -98,6 +101,8 @@ extension ClientProxyMock {
         leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValue = .success(())
         leveragersMemberAvatarsRoomIDReturnValue = [:]
         leveragersVoiceTokenReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
+        unreadFromEventIDRoomIDReturnValue = configuration.unreadFromEventID
+        markRoomAsUnreadRoomIDFromEventIDReturnValue = .success(())
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"

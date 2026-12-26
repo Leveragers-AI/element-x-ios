@@ -303,6 +303,12 @@ protocol ClientProxyProtocol: AnyObject {
     /// Leveragers: the avatars of the joined members of a room, by user ID; empty when they can't be read.
     func leveragersMemberAvatars(roomID: String) async -> [String: URL]
     
+    /// Leveragers: the message the room is marked as unread from; `nil` without one, or when it can't be read.
+    func unreadFromEventID(roomID: String) async -> String?
+    
+    /// Leveragers: marks the room as unread from this message, which becomes the first unread one.
+    func markRoomAsUnread(roomID: String, fromEventID eventID: String) async -> Result<Void, ClientProxyError>
+    
     // MARK: - Ignored users
     
     func ignoreUser(_ userID: String) async -> Result<Void, ClientProxyError>

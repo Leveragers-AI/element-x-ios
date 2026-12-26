@@ -103,6 +103,10 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     private var timelineController: TimelineControllerProtocol?
     
+    /// Leveragers: the message the room was marked as unread from, read before opening it clears the mark.
+    private var unreadFromEventID: String?
+    private var wasClearedBeforePresentation = false
+    
     init(roomID: String,
          isChildFlow: Bool,
          navigationStackCoordinator: NavigationStackCoordinator,
@@ -306,6 +310,22 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             } else {
                 await storeAndSubscribeToRoomProxy(roomProxy)
                 
+                if roomScreenCoordinator == nil, roomProxy.infoPublisher.value.isMarkedUnread {
+                    wasClearedBeforePresentation = false
+                    let eventID = await loadUnreadFromEventID(roomProxy: roomProxy)
+                    // The user went to another room meanwhile: this one keeps its mark.
+                    guard !wasClearedBeforePresentation else { return }
+                    
+                    if roomScreenCoordinator == nil {
+                        unreadFromEventID = eventID
+                        if presentationAction == nil, let eventID {
+                            stateMachine.tryEvent(.presentRoom(presentationAction: .eventFocus(.init(eventID: eventID, shouldSetPin: false))),
+                                                  userInfo: EventUserInfo(animated: animated))
+                            return
+                        }
+                    }
+                }
+                
                 guard case let .eventFocus(focusEvent) = presentationAction else {
                     // If is not a focus event just handle the presentation action directly in `presentRoom`
                     stateMachine.tryEvent(.presentRoom(presentationAction: presentationAction), userInfo: EventUserInfo(animated: animated))
@@ -333,8 +353,22 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    /// The message the room is marked as unread from, `nil` if it can't be loaded soon enough to open the room there.
+    private func loadUnreadFromEventID(roomProxy: JoinedRoomProxyProtocol) async -> String? {
+        let clientProxy = userSession.clientProxy
+        let runner = ExpiringTaskRunner { @MainActor () -> String? in
+            guard let eventID = await clientProxy.unreadFromEventID(roomID: roomProxy.id),
+                  case .success = await roomProxy.loadOrFetchEventDetails(for: eventID) else {
+                return nil
+            }
+            return eventID
+        }
+        return try? await runner.run(timeout: .seconds(5))
+    }
+    
     func clearRoute(animated: Bool) {
         guard stateMachine.state != .initial else {
+            wasClearedBeforePresentation = true
             return
         }
         
@@ -678,6 +712,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         let parameters = RoomScreenCoordinatorParameters(userSession: userSession,
                                                          roomProxy: roomProxy,
                                                          focussedEvent: presentationAction?.focusedEvent,
+                                                         unreadFromEventID: unreadFromEventID,
                                                          sharedText: presentationAction?.sharedText,
                                                          timelineController: timelineController,
                                                          mediaPlayerProvider: MediaPlayerProvider(),

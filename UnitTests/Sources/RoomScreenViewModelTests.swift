@@ -308,6 +308,25 @@ final class RoomScreenViewModelTests {
         #expect(receivedReceipts.withLock { $0 } == expectedReceipts)
     }
     
+    @Test("Stopping a room just marked as unread sends no receipt, as the SDK would clear the mark")
+    func stopKeepingUnreadMark() async throws {
+        let receipts = PassthroughSubject<ReceiptType, Never>()
+        let roomProxyMock = JoinedRoomProxyMock(.init(id: "MyRoomID"))
+        roomProxyMock.markAsReadReceiptTypeClosure = { receiptType in
+            receipts.send(receiptType)
+            return .success(())
+        }
+        let viewModel = RoomScreenViewModel(userSession: UserSessionMock(.init()),
+                                            roomProxy: roomProxyMock,
+                                            initialSelectedPinnedEventID: nil,
+                                            analyticsService: AnalyticsServiceMock(.init()),
+                                            userIndicatorController: UserIndicatorControllerMock())
+        
+        let deferred = deferFailure(receipts, timeout: .seconds(1)) { _ in true }
+        viewModel.stop(markingAsRead: false)
+        try await deferred.fulfill()
+    }
+    
     @Test("Stopping the room closes its open media preview at once")
     func stop() async throws {
         let roomProxyMock = JoinedRoomProxyMock(.init(id: "MyRoomID"))
