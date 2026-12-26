@@ -400,7 +400,72 @@ final class RoomFlowCoordinatorTests {
         #expect(navigationStackCoordinator.stackCoordinators.first is SpaceScreenCoordinator)
     }
     
+    // MARK: - Unread from here
+    
+    @Test("A room marked as unread from a message opens there, read before the mark is cleared")
+    func roomMarkedUnreadFromMessage() async throws {
+        setupRoomFlowCoordinator(unreadFromEventID: "$chosen")
+        let roomProxy = setupMarkedUnreadRoom()
+        let clearedMark = PassthroughSubject<Bool, Never>()
+        roomProxy.flagAsUnreadClosure = { [clientProxy] isUnread in
+            #expect(clientProxy?.unreadFromEventIDRoomIDCalled == true)
+            clearedMark.send(isUnread)
+            return .success(())
+        }
+        
+        let deferred = deferFulfillment(clearedMark) { $0 == false }
+        try await processExpectingNewRootCoordinator(route: .room(roomID: "1", via: []))
+        try await deferred.fulfill()
+        
+        #expect(focussedEventID == "$chosen")
+    }
+    
+    @Test("A link to another message wins over the one the room is marked as unread from")
+    func eventInRoomMarkedUnreadFromMessage() async throws {
+        setupRoomFlowCoordinator(unreadFromEventID: "$chosen")
+        setupMarkedUnreadRoom()
+        
+        try await processExpectingNewRootCoordinator(route: .event(eventID: "$linked", roomID: "1", via: []))
+        
+        #expect(focussedEventID == "$linked")
+    }
+    
+    @Test("A room marked as unread opens normally when its message can't be loaded")
+    func roomMarkedUnreadFromMissingMessage() async throws {
+        setupRoomFlowCoordinator(unreadFromEventID: "$chosen")
+        let roomProxy = setupMarkedUnreadRoom()
+        roomProxy.loadOrFetchEventDetailsForReturnValue = .failure(.sdkError(RoomProxyMockError.generic))
+        
+        try await processExpectingNewRootCoordinator(route: .room(roomID: "1", via: []))
+        
+        #expect(navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator)
+        #expect(focussedEventID == nil)
+    }
+    
+    @Test("A room that isn't marked as unread opens without asking the server")
+    func roomNotMarkedUnread() async throws {
+        setupRoomFlowCoordinator(unreadFromEventID: "$chosen")
+        
+        try await processExpectingNewRootCoordinator(route: .room(roomID: "1", via: []))
+        
+        #expect(!clientProxy.unreadFromEventIDRoomIDCalled)
+        #expect(focussedEventID == nil)
+    }
+    
     // MARK: - Private
+    
+    /// The event the room's timeline was built around.
+    private var focussedEventID: String? {
+        timelineControllerFactory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderReceivedArguments?.initialFocussedEventID
+    }
+    
+    @discardableResult
+    private func setupMarkedUnreadRoom() -> JoinedRoomProxyMock {
+        let roomProxy = JoinedRoomProxyMock(.init(id: "1", isMarkedUnread: true))
+        roomProxy.loadOrFetchEventDetailsForReturnValue = .success(TimelineEventSDKMock())
+        clientProxy.roomForIdentifierClosure = { _ in .joined(roomProxy) }
+        return roomProxy
+    }
     
     /// Handles the route and waits for the navigation stack's root coordinator to be replaced,
     /// which happens asynchronously after the route has been handled.
@@ -495,11 +560,12 @@ final class RoomFlowCoordinatorTests {
         }
     }
     
-    private func setupRoomFlowCoordinator(asChildFlow: Bool = false, roomType: RoomType? = nil) {
+    private func setupRoomFlowCoordinator(asChildFlow: Bool = false, roomType: RoomType? = nil, unreadFromEventID: String? = nil) {
         cancellables.removeAll()
         clientProxy = ClientProxyMock(.init(userID: "hi@bob",
                                             roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
-                                            spaceServiceConfiguration: .populated))
+                                            spaceServiceConfiguration: .populated,
+                                            unreadFromEventID: unreadFromEventID))
         timelineControllerFactory = TimelineControllerFactoryMock(.init())
         
         clientProxy.roomPreviewForIdentifierViaClosure = { [roomType] roomID, _ in

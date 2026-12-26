@@ -885,6 +885,39 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func unreadFromEventID(roomID: String) async -> String? {
+        await sendMarkedUnreadRequest(roomID: roomID, body: nil).flatMap { UnreadFrom.eventID(fromJSON: $0) }
+    }
+    
+    func markRoomAsUnread(roomID: String, fromEventID eventID: String) async -> Result<Void, ClientProxyError> {
+        MXLog.info("Marking room \(roomID) as unread from \(eventID)")
+        
+        guard let body = try? UnreadFrom.json(eventID: eventID),
+              await sendMarkedUnreadRequest(roomID: roomID, body: body) != nil else {
+            MXLog.error("Failed marking room \(roomID) as unread from \(eventID)")
+            return .failure(.sdkError(UnreadFrom.RequestError.failed))
+        }
+        return .success(())
+    }
+    
+    /// The homeserver's answer, `nil` when the request failed.
+    private func sendMarkedUnreadRequest(roomID: String, body: Data?) async -> Data? {
+        for isRetry in [false, true] {
+            guard let session = try? client.session(), let homeserverURL = URL(string: session.homeserverUrl) else { return nil }
+            
+            switch await UnreadFrom.send(roomID: roomID, body: body, homeserverURL: homeserverURL, userID: session.userId, accessToken: session.accessToken) {
+            case .success(let data):
+                return data
+            case .unauthorized where !isRetry:
+                // As for the tags above: an SDK request renews the access token, then one more try.
+                _ = try? await client.getProfile(userId: session.userId)
+            case .unauthorized, .failed:
+                return nil
+            }
+        }
+        return nil
+    }
+    
     /// One answer for each Space, `nil` when the access token was refused.
     private nonisolated static func fetchLeveragersFeatures(spaceIDs: [String], session: Session) async -> [LeveragersFeatures.Answer?] {
         guard let homeserverURL = URL(string: session.homeserverUrl) else { return spaceIDs.map { _ in .failed } }

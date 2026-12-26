@@ -78,6 +78,7 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
     case unpin
     case viewInRoomTimeline
     case downloadMedia
+    case markAsUnreadFromHere
     
     var id: Self {
         self
@@ -191,6 +192,8 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
             Label(L10n.actionViewInTimeline, icon: \.visibilityOn)
         case .downloadMedia:
             Label(L10n.actionDownload, icon: \.downloadIos)
+        case .markAsUnreadFromHere:
+            Label(LeveragersL10n.markAsUnreadFromHere, icon: \.markAsUnread)
         }
     }
 }

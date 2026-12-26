@@ -16,6 +16,8 @@ struct RoomScreenCoordinatorParameters {
     let userSession: UserSessionProtocol
     let roomProxy: JoinedRoomProxyProtocol
     var focussedEvent: FocusEvent?
+    /// Leveragers: the message the room was marked as unread from.
+    var unreadFromEventID: String?
     var sharedText: String?
     let timelineController: TimelineControllerProtocol
     let mediaPlayerProvider: MediaPlayerProviderProtocol
@@ -78,6 +80,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         
         timelineViewModel = TimelineViewModel(roomProxy: parameters.roomProxy,
                                               focussedEventID: parameters.focussedEvent?.eventID,
+                                              unreadFromEventID: parameters.unreadFromEventID,
                                               timelineController: parameters.timelineController,
                                               userSession: parameters.userSession,
                                               mediaPlayerProvider: parameters.mediaPlayerProvider,
@@ -233,7 +236,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         composerViewModel.stop()
-        roomViewModel.stop()
+        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere)
     }
     
     func toPresentable() -> AnyView {
