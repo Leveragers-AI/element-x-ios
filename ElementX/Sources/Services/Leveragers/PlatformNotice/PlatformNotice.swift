@@ -69,10 +69,12 @@ nonisolated struct PlatformNotice: Hashable {
         let sharer = text(facts["by"])
         let title = text(facts["title"])
         let service = text(facts["service"])
-        let url = trustedURL(facts["url"])
+        let kind = facts["kind"] as? String
+        // Anyone can publish an app on leveragers.app: only the card of a shared app leads there.
+        let url = trustedURL(facts["url"], domains: kind == "app_shared" ? ["leveragers.com", "leveragers.app"] : ["leveragers.com"])
         let minutes = positive(facts["minutes"]).flatMap { Int(exactly: $0.rounded(.up)) }
         
-        switch facts["kind"] as? String {
+        switch kind {
         case "app_shared":
             guard let sharer, let title, let url else { return nil }
             return .appShared(by: sharer, app: text(facts["app"]) ?? title, title: title, description: text(facts["description"]), url: url)
@@ -114,7 +116,7 @@ nonisolated struct PlatformNotice: Hashable {
     }
     
     /// A card looks like it comes from the platform: its button only ever leads to ours.
-    private static func trustedURL(_ value: Any?) -> URL? {
+    private static func trustedURL(_ value: Any?, domains: [String]) -> URL? {
         guard let string = value as? String,
               // Browsers read a backslash as a slash, which would change the host.
               !string.contains(where: { $0 == "\\" || $0.isWhitespace }),
@@ -124,7 +126,7 @@ nonisolated struct PlatformNotice: Hashable {
               let host = url.host()?.lowercased() else {
             return nil
         }
-        return ["leveragers.com", "leveragers.app"].contains { host == $0 || host.hasSuffix(".\($0)") } ? url : nil
+        return domains.contains { host == $0 || host.hasSuffix(".\($0)") } ? url : nil
     }
     
     private static func text(_ value: Any?) -> String? {

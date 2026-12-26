@@ -11,6 +11,7 @@ import Testing
 
 struct PlatformNoticeTests {
     private static let url = "https://ventes-lea.leveragers.app"
+    private static let pageURL = "https://app.leveragers.com/x"
     private let app: [String: Any] = ["kind": "app_shared", "by": "Léa", "app": "ventes", "title": "Ventes", "url": url]
     
     @Test("The facts of a shared app are read, a blank description is none and its name defaults to its title")
@@ -48,7 +49,7 @@ struct PlatformNoticeTests {
         #expect(notice(app.merging(["title": 12]) { $1 }) == nil)
         #expect(notice(["kind": "something_new"]) == nil)
         for kind in ["key_request", "connect_request", "integration_broken"] {
-            #expect(notice(["kind": kind, "url": Self.url]) == nil)
+            #expect(notice(["kind": kind, "url": Self.pageURL]) == nil)
         }
         #expect(notice(["kind": "message_held"]) == nil)
         #expect(notice(["kind": "message_held", "reason": "mood"]) == nil)
@@ -72,10 +73,24 @@ struct PlatformNoticeTests {
                                       ["kind": "integration_broken", "service": "Gmail"],
                                       ["kind": "claude_login"]]
         for var facts in facts {
-            facts["url"] = Self.url
+            facts["url"] = Self.pageURL
             #expect(notice(facts) != nil)
             facts["url"] = url
             #expect(notice(facts) == nil)
+        }
+    }
+    
+    @Test("Only the card of a shared app leads to an app, which anyone can publish")
+    func appURL() {
+        #expect(notice(app) != nil)
+        for facts in [["kind": "key_request", "service": "Axonaut"],
+                      ["kind": "skill_shared", "by": "Léa", "title": "relances"],
+                      ["kind": "connect_request", "service": "Gmail"],
+                      ["kind": "integration_broken", "service": "Gmail"],
+                      ["kind": "claude_login"],
+                      ["kind": "message_held", "reason": "claude_login"]] {
+            #expect(notice(facts.merging(["url": Self.pageURL]) { $1 }) != nil)
+            #expect(notice(facts.merging(["url": Self.url]) { $1 }) == nil)
         }
     }
     
@@ -83,8 +98,8 @@ struct PlatformNoticeTests {
     func heldMessage() {
         #expect(notice(["kind": "message_held", "reason": "claude_login"])?.kind == .messageHeld(reason: .claudeLogin, url: nil))
         #expect(notice(["kind": "message_held", "reason": "limit"])?.kind == .messageHeld(reason: .limit, url: nil))
-        #expect(notice(["kind": "message_held", "reason": "claude_login", "url": Self.url])?.kind
-            == .messageHeld(reason: .claudeLogin, url: URL(string: Self.url)))
+        #expect(notice(["kind": "message_held", "reason": "claude_login", "url": Self.pageURL])?.kind
+            == .messageHeld(reason: .claudeLogin, url: URL(string: Self.pageURL)))
         #expect(notice(["kind": "message_held", "reason": "claude_login", "url": "https://example.org"]) == nil)
     }
     
