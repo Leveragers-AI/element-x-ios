@@ -24,7 +24,7 @@ func webSocketRequest(url: URL, token: String) -> URLRequest {
     return req
 }
 
-private final class SocketOpenWatcher: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
+private final class SocketOpenWatcher: RedirectRefusingDelegate, URLSessionWebSocketDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var handlers: [Int: @Sendable () -> Void] = [:]
     

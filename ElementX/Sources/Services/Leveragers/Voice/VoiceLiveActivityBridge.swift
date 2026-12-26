@@ -13,16 +13,15 @@ import UIKit
 
 @MainActor
 final class VoiceLiveActivityBridge {
-    private let model: CallModel
+    /// The call of the card, as long as it lasts.
+    private var model: CallModel?
     private let controller = CallActivityController()
     
     private var callGeneration = 0
     
     private static var launchCleanUp: Task<Void, Never>?
     
-    init(model: CallModel) {
-        self.model = model
-        
+    init() {
         let actions = CallActivityActions.shared
         actions.hangUp = { [weak self] in
             self?.hangUpFromCard()
@@ -37,7 +36,8 @@ final class VoiceLiveActivityBridge {
         launchCleanUp = Task { await CallActivityController.endStrays() }
     }
     
-    func callStarted(agentName: String, avatar: UIImage?) {
+    func callStarted(model: CallModel, agentName: String, avatar: UIImage?) {
+        self.model = model
         callGeneration += 1
         let generation = callGeneration
         let cleanUp = Self.launchCleanUp
@@ -48,39 +48,40 @@ final class VoiceLiveActivityBridge {
             controller.start(agentName: agentName,
                              avatar: avatar,
                              language: CallActivityLanguage(AppLocale.shared.language),
-                             state: currentState)
-            observeCall(generation)
+                             state: Self.state(of: model))
+            observeCall(model, generation: generation)
         }
     }
     
     func callEnded() {
         callGeneration += 1
+        model = nil
         controller.end()
     }
     
     // MARK: - Private
     
-    private var currentState: CallActivityAttributes.ContentState {
+    private static func state(of model: CallModel) -> CallActivityAttributes.ContentState {
         CallActivityAttributes.ContentState(CallVisualState(model.visualInput), startedAt: model.callStartedAt)
     }
     
-    private func observeCall(_ generation: Int) {
+    private func observeCall(_ model: CallModel, generation: Int) {
         guard generation == callGeneration else { return }
         
         withObservationTracking {
             _ = model.visualInput
             _ = model.callStartedAt
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, generation == callGeneration else { return }
-                controller.update(currentState)
-                observeCall(generation)
+        } onChange: { [weak self, weak model] in
+            Task { @MainActor [weak self, weak model] in
+                guard let self, let model, generation == callGeneration else { return }
+                controller.update(Self.state(of: model))
+                observeCall(model, generation: generation)
             }
         }
     }
     
     private func hangUpFromCard() {
-        guard model.callPresented else {
+        guard let model, model.callPresented else {
             controller.end()
             Task { await CallActivityController.endStrays() }
             return
@@ -89,8 +90,8 @@ final class VoiceLiveActivityBridge {
     }
     
     private func toggleMicFromCard() async {
-        guard model.callPresented else { return }
+        guard let model, model.callPresented else { return }
         model.toggleMicMuted()
-        await controller.pushNow(currentState)
+        await controller.pushNow(Self.state(of: model))
     }
 }

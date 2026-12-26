@@ -89,6 +89,7 @@ extension ClientProxyMock {
         
         webRoomListSectionsSkippingReturnValue = .success(.empty)
         leveragersVoiceEnabledInSpacesReturnValue = false
+        leveragersVoiceTokenReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"

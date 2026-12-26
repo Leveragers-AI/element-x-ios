@@ -116,7 +116,6 @@ public extension CallModel {
         case lost
         case ending
         case noAccess
-        case signInRequired
         case callUnavailable
         
         public var status: String {
@@ -132,7 +131,6 @@ public extension CallModel {
             case .lost: return tr("Liaison perdue", "Connection lost", "Conexión perdida")
             case .ending: return tr("Fin d'appel", "Ending call", "Fin de la llamada")
             case .noAccess: return tr("Accès refusé", "Access denied", "Acceso denegado")
-            case .signInRequired: return tr("Connexion requise", "Sign-in required", "Inicio de sesión necesario")
             case .callUnavailable: return tr("Appel impossible", "Call unavailable", "Llamada imposible")
             }
         }
@@ -150,7 +148,6 @@ public extension CallModel {
             case .lost: return tr("Essaye de raccrocher et rappeler", "Try hanging up and calling again", "Prueba a colgar y volver a llamar")
             case .ending: return nil
             case .noAccess: return tr("Ce compte n'a pas accès aux agents.", "This account has no access to the agents.", "Esta cuenta no tiene acceso a los agentes.")
-            case .signInRequired: return tr("Connecte-toi pour reprendre l'appel.", "Sign in to resume the call.", "Inicia sesión para retomar la llamada.")
             case .callUnavailable: return tr("Je ne peux pas prendre l'appel pour le moment. Rappelle dans un instant.", "I can't take the call right now. Call again in a moment.", "No puedo atender la llamada ahora. Vuelve a llamar en un momento.")
             }
         }
@@ -169,7 +166,7 @@ public extension CallModel {
         
         public var endsCall: Bool {
             switch self {
-            case .noAccess, .signInRequired, .callUnavailable: return true
+            case .noAccess, .callUnavailable: return true
             default: return false
             }
         }

@@ -33,6 +33,20 @@ struct VoiceCallTests {
     }
     
     @Test
+    func aRoomOffersCallsLikeItsButton() {
+        let callState = VoiceCallState()
+        #expect(!callState.offersCalls(inRoomID: atlas), "no Voice server for the account: a call card has no button either")
+        
+        callState.callableRoomIDs = [atlas]
+        #expect(callState.offersCalls(inRoomID: atlas))
+        #expect(!callState.offersCalls(inRoomID: nova))
+        
+        callState.callOpened(roomID: atlas)
+        callState.callableRoomIDs = []
+        #expect(callState.offersCalls(inRoomID: atlas), "the open call can still be shown")
+    }
+    
+    @Test
     func callStatePublishesTheButtonInputs() {
         let callState = VoiceCallState()
         var openRooms: [String?] = []

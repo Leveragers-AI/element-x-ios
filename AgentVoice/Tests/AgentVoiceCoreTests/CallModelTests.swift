@@ -7,7 +7,6 @@ final class CallModelTests: XCTestCase {
     private var tokens: FakeTokens!
     private var model: CallModel!
     private var ended: [CallModel.CallEnded] = []
-    private var signInRequests = 0
     
     override func setUp() async throws {
         transport = FakeTransport()
@@ -15,9 +14,7 @@ final class CallModelTests: XCTestCase {
         model = CallModel(configuration: testConfiguration, tokens: tokens,
                           fetch: FakeFetch().fetch, transport: transport, audio: .silent)
         ended = []
-        signInRequests = 0
         model.onCallEnded = { [unowned self] in ended.append($0) }
-        model.onSignInRequired = { [unowned self] in signInRequests += 1 }
     }
     
     private func connect(intro: Bool) async {
@@ -187,45 +184,55 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(ended.first?.notice, .noAccess)
     }
     
-    func testUnauthorizedAsksForSignInThenRetries() async {
+    func testARefusedTokenIsReplacedOnce() async {
         model.startCall(roomID: "!room:x", agentName: "Atlas")
         await waitUntil { self.transport.requests.count == 1 }
         transport.yield(.rejected(httpStatus: 401))
         transport.finish()
-        await waitUntil { self.model.needsSignIn }
-        XCTAssertEqual(model.notice, .signInRequired)
-        XCTAssertEqual(signInRequests, 1)
-        XCTAssertEqual(tokens.rejected, 1)
-        model.retryAfterSignIn()
-        XCTAssertFalse(model.needsSignIn)
-        await waitUntil { self.transport.requests.count == 2 }
-        XCTAssertEqual(model.connection, .connecting)
+        await waitUntil(.seconds(1)) { self.transport.requests.count == 2 }
+        XCTAssertEqual(tokens.rejected, ["tok-1"])
+        XCTAssertEqual(transport.requests[1].value(forHTTPHeaderField: "Authorization"), "Bearer tok-2")
+        XCTAssertNil(model.notice)
+        transport.yield(.connected)
+        transport.yield(.ready(chatID: "1", intro: false))
+        await waitUntil { self.model.sessionReady }
     }
     
-    func testSignInDuringCallResumesAndKeepsThread() async throws {
-        await connect(intro: false)
-        transport.yield(.topicActivity(entries: [JournalEntry(kind: "text", role: "assistant", text: "Bonjour")]))
-        await waitUntil { self.model.messages.count == 1 }
-        tokens.error = VoiceAuthError.signInRequired
-        transport.finish()
-        await waitUntil(.seconds(5)) { self.model.needsSignIn }
-        XCTAssertEqual(transport.requests.count, 1)
-        tokens.error = nil
-        model.retryAfterSignIn()
-        XCTAssertEqual(model.connection, .connecting)
-        XCTAssertTrue(model.reconnecting)
-        await waitUntil { self.transport.requests.count == 2 }
-        XCTAssertTrue(try XCTUnwrap(transport.requests[1].url?.absoluteString.contains("resume=1")))
-        XCTAssertEqual(model.messages.count, 1, "the thread is kept")
-    }
-    
-    func testNoTokenAsksForSignInBeforeConnecting() async {
-        tokens.error = VoiceAuthError.signInRequired
+    func testRefusedAgainEndsWithoutAccess() async {
         model.startCall(roomID: "!room:x", agentName: "Atlas")
-        await waitUntil { self.model.needsSignIn }
-        XCTAssertTrue(transport.requests.isEmpty)
+        for attempt in 1...2 {
+            await waitUntil(.seconds(1)) { self.transport.requests.count == attempt }
+            transport.yield(.rejected(httpStatus: 401))
+            transport.finish()
+        }
+        await waitUntil { self.model.notice == .noAccess }
         XCTAssertEqual(model.connection, .disconnected)
-        XCTAssertEqual(signInRequests, 1)
+        XCTAssertTrue(model.callPresented, "the overlay stays to say why")
+        try? await Task.sleep(for: .milliseconds(2300))
+        XCTAssertEqual(transport.requests.count, 2, "no loop")
+        XCTAssertEqual(tokens.rejected, ["tok-1", "tok-2"])
+    }
+    
+    func testATokenRefusedDuringACallIsReplacedToo() async throws {
+        await connect(intro: false)
+        transport.finish()
+        await waitUntil(.seconds(5)) { self.transport.requests.count == 2 }
+        transport.yield(.rejected(httpStatus: 401))
+        transport.finish()
+        await waitUntil(.seconds(1)) { self.transport.requests.count == 3 }
+        XCTAssertTrue(try XCTUnwrap(transport.requests[2].url?.absoluteString.contains("resume=1")))
+        XCTAssertNil(model.notice)
+        XCTAssertEqual(model.connection, .connecting)
+    }
+    
+    func testWithoutATokenNothingIsSentAndTheCallTriesAgain() async {
+        tokens.error = URLError(.notConnectedToInternet)
+        model.startCall(roomID: "!room:x", agentName: "Atlas")
+        await waitUntil { self.tokens.calls == 1 }
+        XCTAssertEqual(model.connection, .connecting)
+        tokens.error = nil
+        await waitUntil(.seconds(5)) { self.transport.requests.count == 1 }
+        XCTAssertEqual(tokens.calls, 2)
     }
     
     func testPoolFullEndsWithoutRetry() async {
@@ -251,7 +258,6 @@ final class CallModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(ended.count, 1)
         XCTAssertEqual(ended.first?.notice, .callUnavailable)
-        XCTAssertEqual(signInRequests, 0)
         XCTAssertFalse(model.callPresented)
     }
     
@@ -277,6 +283,19 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(model.messages[0].filePath, "/out/rapport.pdf")
     }
     
+    func testARoomMessageGoesAboveTheSentenceBeingSaid() async {
+        await connect(intro: false)
+        transport.yield(.transcriptPartial(text: "Je voudrais"))
+        transport.yield(.topicActivity(entries: [JournalEntry(kind: "message", role: "assistant", text: "C'est fait.")]))
+        transport.yield(.transcriptPartial(text: "Je voudrais partir samedi"))
+        await waitUntil { self.model.messages.contains { $0.text == "Je voudrais partir samedi" } }
+        XCTAssertEqual(model.messages.map(\.text), ["C'est fait.", "Je voudrais partir samedi"])
+        transport.yield(.transcript(text: "Je voudrais partir samedi."))
+        transport.yield(.topicActivity(entries: [JournalEntry(kind: "message", role: "assistant", text: "Autre chose.")]))
+        await waitUntil { self.model.messages.count == 3 }
+        XCTAssertEqual(model.messages.map(\.text), ["C'est fait.", "Je voudrais partir samedi.", "Autre chose."])
+    }
+    
     func testAttachmentFilesAreKeyedByRoomAndPath() {
         let a = CallModel.attachmentFile(roomID: "!a:x", path: "/out/rapport.pdf", name: "rapport.pdf")
         XCTAssertEqual(a, CallModel.attachmentFile(roomID: "!a:x", path: "/out/rapport.pdf", name: "rapport.pdf"))
@@ -286,15 +305,16 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(CallModel.attachmentFile(roomID: "!a:x", path: "/p", name: "a/b").lastPathComponent, "a_b")
     }
     
-    func testAttachmentUnauthorizedRejectsToken() async {
+    func testAttachmentRefusedTwiceSaysNoAccess() async {
         let fetch = FakeFetch()
-        fetch.enqueue(status: 401, json: "{}")
+        fetch.handler = { _ in (401, Data()) }
         model = CallModel(configuration: testConfiguration, tokens: tokens,
                           fetch: fetch.fetch, transport: transport, audio: .silent)
         await connect(intro: false)
         model.openAttachment(CallModel.ChatMessage(role: .file, text: "a.pdf", fileName: "a.pdf", filePath: "/out/\(UUID().uuidString).pdf"))
         await waitUntil { self.model.downloadError != nil }
-        XCTAssertEqual(tokens.rejected, 1)
+        XCTAssertEqual(model.downloadError, VoiceRequestError.forbidden.message)
+        XCTAssertEqual(fetch.requests.count, 2)
         XCTAssertNil(model.previewURL)
     }
     

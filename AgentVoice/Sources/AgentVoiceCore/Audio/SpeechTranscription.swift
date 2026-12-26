@@ -10,7 +10,7 @@ protocol SpeechTranscribing: AnyObject {
     @discardableResult
     func beginSegment() -> Bool
     func append(_ buffer: AVAudioPCMBuffer)
-    func finishSegment() async -> String?
+    func finishSegment() async -> Transcription
     func cancelSegment()
 }
 
@@ -36,6 +36,17 @@ enum TranscriberFactory {
     }
 }
 
+/// Attend la fin d'une tâche, `limit` au plus ; faux si elle n'est pas venue. Un `withTaskGroup` attendrait toutes les
+/// siennes, même annulées.
+func waitForEnd(of task: Task<Void, Never>, atMost limit: Duration) async -> Bool {
+    let (ends, end) = AsyncStream<Bool>.makeStream()
+    Task { await task.value; end.yield(true) }
+    let timer = Task { try? await Task.sleep(for: limit); end.yield(false) }
+    defer { timer.cancel() }
+    for await ended in ends { return ended }
+    return false
+}
+
 // MARK: - SpeechAnalyzer / SpeechTranscriber (iOS 26+)
 
 @available(iOS 26, *)
@@ -50,8 +61,8 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private var rawAudioContinuation: AsyncStream<AVAudioPCMBuffer>.Continuation?
     private var resultsTask: Task<Void, Never>?
     private var feederTask: Task<Void, Never>?
-    private var finalizedText = ""
-    private var volatileText = ""
+    private var text = SpokenText()
+    private let finalTextWait = Duration.seconds(2)
     var onPartial: ((String) -> Void)?
     private var active = false
     private var next: PreparedPipeline?
@@ -142,14 +153,12 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     
     @discardableResult
     func beginSegment() -> Bool {
-        let canStart: Bool = lock.withLock {
-            guard modelReady, !active else { return false }
+        let started: Int? = lock.withLock {
+            guard modelReady, !active else { return nil }
             active = true
-            finalizedText = ""
-            volatileText = ""
-            return true
+            return text.restart()
         }
-        guard canStart else {
+        guard let segment = started else {
             log.info("ASR: segment refusé (précédent pas encore libéré) → cette utterance partira en audio brut")
             return false
         }
@@ -179,15 +188,15 @@ final class AnalyzerTranscriber: SpeechTranscribing {
                 for try await result in transcriber.results {
                     let chunk = String(result.text.characters)
                     let display: String = self.lock.withLock {
-                        if result.isFinal { self.finalizedText += chunk; self.volatileText = "" }
-                        else { self.volatileText = chunk }
-                        return self.finalizedText + self.volatileText
+                        self.text.receive(chunk, isFinal: result.isFinal, of: segment)
+                        return self.text.shown
                     }
                     log.debug("ASR résultat \(result.isFinal ? "FINAL" : "volatil", privacy: .public): \(chunk.count, privacy: .public) car → affichage \(display.count, privacy: .public) car")
                     if !display.isEmpty { self.onPartial?(display) }
                 }
             } catch {
                 log.error("ASR results: \(error.localizedDescription, privacy: .public)")
+                self.lock.withLock { self.text.fail(of: segment) }
             }
         }
         
@@ -195,7 +204,10 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             guard let self else { return }
             for await buffer in rawAudio {
                 guard let fmt = self.analyzerFormat,
-                      let converted = self.convert(buffer, to: fmt) else { continue }
+                      let converted = self.convert(buffer, to: fmt) else {
+                    self.lock.withLock { self.text.fail(of: segment) }
+                    continue
+                }
                 continuation.yield(AnalyzerInput(buffer: converted))
             }
             continuation.finish()
@@ -215,25 +227,31 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         cont?.yield(buffer)
     }
     
-    func finishSegment() async -> String? {
+    func finishSegment() async -> Transcription {
         let (raw, analyzer, feeder, results):
             // swiftlint:disable:next large_tuple
             (AsyncStream<AVAudioPCMBuffer>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?, Task<Void, Never>?) =
             lock.withLock { (rawAudioContinuation, self.analyzer, self.feederTask, self.resultsTask) }
-        guard raw != nil else { return nil }
+        guard raw != nil else { return .failed }
+        let segment = lock.withLock { text.segment }
         raw?.finish()
-        await feeder?.value
-        do { try await analyzer?.finalizeAndFinishThroughEndOfInput() }
-        catch { log.error("ASR finalize: \(error.localizedDescription, privacy: .public)") }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await results?.value }
-            group.addTask { try? await Task.sleep(for: .milliseconds(1200)) }
-            await group.next()
-            group.cancelAll()
+        let finishing = Task {
+            await feeder?.value
+            do { try await analyzer?.finalizeAndFinishThroughEndOfInput() }
+            catch {
+                log.error("ASR finalize: \(error.localizedDescription, privacy: .public)")
+                self.lock.withLock { self.text.fail(of: segment) }
+            }
+            await results?.value
         }
-        let text = lock.withLock { finalizedText.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // En retard, le texte définitif ne retient pas la phrase : les mots déjà montrés partent.
+        let ended = await waitForEnd(of: finishing, atMost: finalTextWait)
+        let outcome = lock.withLock {
+            if !ended { text.fail(of: segment) }
+            return text.outcome
+        }
         teardown()
-        return text.isEmpty ? nil : text
+        return outcome
     }
     
     func cancelSegment() { teardown() }
@@ -244,8 +262,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             feederTask?.cancel(); feederTask = nil
             resultsTask?.cancel(); resultsTask = nil
             analyzer = nil
-            finalizedText = ""
-            volatileText = ""
+            text.restart()
             active = false
         }
         Task { [weak self] in self?.prepareNextPipeline() }
