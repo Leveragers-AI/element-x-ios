@@ -23,8 +23,6 @@ struct SettingsScreen: View {
             
             accountSettingsSection
             
-            VoiceSettingsSection() // Leveragers Voice
-            
             signOutSection
             
             appSettingsSection

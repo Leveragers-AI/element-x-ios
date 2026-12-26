@@ -4355,6 +4355,34 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return leveragersVoiceEnabledInSpacesReturnValue
         }
     }
+    //MARK: - leveragersVoiceToken
+
+    private let leveragersVoiceTokenCallsCountLock = NSLock()
+    private nonisolated(unsafe) var leveragersVoiceTokenUnderlyingCallsCount = 0
+    var leveragersVoiceTokenCallsCount: Int {
+        get { leveragersVoiceTokenCallsCountLock.withLock { leveragersVoiceTokenUnderlyingCallsCount } }
+        set { leveragersVoiceTokenCallsCountLock.withLock { leveragersVoiceTokenUnderlyingCallsCount = newValue } }
+    }
+    var leveragersVoiceTokenCalled: Bool {
+        return leveragersVoiceTokenCallsCount > 0
+    }
+
+    private let leveragersVoiceTokenReturnValueLock = NSLock()
+    private nonisolated(unsafe) var leveragersVoiceTokenUnderlyingReturnValue: Result<OpenIdToken, ClientProxyError>!
+    var leveragersVoiceTokenReturnValue: Result<OpenIdToken, ClientProxyError>! {
+        get { leveragersVoiceTokenReturnValueLock.withLock { leveragersVoiceTokenUnderlyingReturnValue } }
+        set { leveragersVoiceTokenReturnValueLock.withLock { leveragersVoiceTokenUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var leveragersVoiceTokenClosure: (() async -> Result<OpenIdToken, ClientProxyError>)?
+
+    @concurrent func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError> {
+        leveragersVoiceTokenCallsCountLock.withLock { leveragersVoiceTokenUnderlyingCallsCount += 1 }
+        if let leveragersVoiceTokenClosure = leveragersVoiceTokenClosure {
+            return await leveragersVoiceTokenClosure()
+        } else {
+            return leveragersVoiceTokenReturnValue
+        }
+    }
     //MARK: - ignoreUser
 
     private let ignoreUserCallsCountLock = NSLock()

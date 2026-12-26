@@ -54,6 +54,9 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     /// Leveragers: the update check, in a window of its own above Element's.
     private let appUpdateGate: AppUpdateGate
     
+    /// Leveragers Voice: the calls with the agents.
+    private var voiceService: VoiceService?
+    
     /// A reply made from a notification before its account was live.
     private var storedInlineReply: PendingInlineReplyDetails?
     
@@ -681,44 +684,30 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                 }
                 
                 // Leveragers Voice: the switch, the agents' names and their pictures are the active account's.
-                VoiceFeature.shared.follow(userSession?.clientProxy)
-                VoiceService.shared?.userSessionDidChange()
+                voiceService?.followActiveAccount()
             }
             .store(in: &cancellables)
     }
     
-    /// Leveragers Voice: calls with the agents, started and stopped with the active account's switch (`VoiceFeature`).
+    /// Leveragers Voice: calls with the agents, following the active account and its switch (`VoiceFeature`).
     private func configureVoice() {
         VoiceLiveActivityBridge.cleanUpAtLaunch()
+        VoiceFormerSignIn.remove()
         
         let context = VoiceService.Context(navigationRootCoordinator: navigationRootCoordinator,
                                            window: { [weak windowManager] in windowManager?.mainWindow },
+                                           clientProxy: { [weak self] in self?.userSession?.clientProxy },
                                            agentDirectory: { [weak self] in
                                                guard let userSession = self?.userSession else { return nil }
                                                return UserSessionVoiceAgentDirectory(userSession: userSession)
                                            },
-                                           accountEmail: { [weak self] in
-                                               guard let self else { return VoiceAccountEmail(domain: nil, lastSignInEmail: nil) }
-                                               let domain = userSession.flatMap { LeveragersVoiceAccount(accountSettings: $0.userSettings.account).emailDomain }
-                                               return VoiceAccountEmail(domain: domain, lastSignInEmail: appSettings.lastSignInEmail)
-                                           },
                                            userIndicatorController: userIndicatorController)
-        
-        VoiceFeature.shared.isOnPublisher
-            .dropFirst() // Off until an account says otherwise: nothing to stop at launch.
-            .sink { [appSettings] isOn in
-                if isOn {
-                    VoiceService.start(frontDoorURL: appSettings.leveragersFrontDoorURL, context: context)
-                } else {
-                    VoiceService.stop()
-                }
-            }
-            .store(in: &cancellables)
-        VoiceFeature.shared.follow(userSession?.clientProxy)
+        voiceService = VoiceService(frontDoorURL: appSettings.leveragersFrontDoorURL, context: context)
+        voiceService?.follow(userSessionManager)
     }
     
     private func handleAccountRemoval() {
-        VoiceFeature.shared.reset() // Leveragers Voice: any call ends, Voice signs out and forgets the person.
+        VoiceFeature.shared.reset() // Leveragers Voice: any call ends, and nothing of the person is kept.
         
         // Signed in accounts that aren't live yet still count.
         guard userSessionManager.userIDs.isEmpty else { return }

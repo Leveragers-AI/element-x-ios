@@ -36,6 +36,11 @@ final class VoiceCallState {
     
     @ObservationIgnored var startCallHandler: ((_ roomID: String) -> Void)?
     
+    /// Whether calls can be made from this room, by the button of its header or of a call card.
+    func offersCalls(inRoomID roomID: String) -> Bool {
+        VoiceCallButtonState(roomID: roomID, callableRoomIDs: callableRoomIDs, openCallRoomID: openCallRoomID) != .hidden
+    }
+    
     func requestCall(roomID: String) {
         startCallHandler?(roomID)
     }

@@ -876,6 +876,15 @@ class ClientProxy: ClientProxyProtocol {
         return LeveragersFeatures.voice(for: session.userId, in: answers.map { $0 ?? .failed })
     }
     
+    func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError> {
+        do {
+            return try await .success(client.requestOpenidToken())
+        } catch {
+            MXLog.error("Failed requesting the Voice token with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
     /// One answer for each Space, `nil` when the access token was refused.
     private nonisolated static func fetchLeveragersFeatures(spaceIDs: [String], session: Session) async -> [LeveragersFeatures.Answer?] {
         guard let homeserverURL = URL(string: session.homeserverUrl) else { return spaceIDs.map { _ in .failed } }
