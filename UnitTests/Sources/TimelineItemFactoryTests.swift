@@ -12,15 +12,19 @@ import Testing
 
 @MainActor
 struct TimelineItemFactoryTests {
-    @Test
-    func callInvite() throws {
+    private let factory: RoomTimelineItemFactory
+    
+    init() {
         let ownUserID = "@alice:matrix.org"
+        factory = RoomTimelineItemFactory(userID: ownUserID,
+                                          attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                           permalinkBuilder: .mock),
+                                          stateEventStringBuilder: RoomStateEventStringBuilder(userID: ownUserID))
+    }
+    
+    @Test("A call invite is shown as an item that can't be interacted with")
+    func callInvite() throws {
         let senderUserID = "@bob:matrix.org"
-        
-        let factory = RoomTimelineItemFactory(userID: ownUserID,
-                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
-                                                                                               permalinkBuilder: .mock),
-                                              stateEventStringBuilder: RoomStateEventStringBuilder(userID: ownUserID))
         
         let eventTimelineItem = EventTimelineItem.mockCallInvite(sender: senderUserID)
         
@@ -36,5 +40,31 @@ struct TimelineItemFactoryTests {
         #expect(item.properties.isEdited == false)
         #expect(item.properties.reactions == [])
         #expect(item.properties.deliveryStatus == nil)
+    }
+    
+    @Test("Leveragers: turning encryption on isn't shown, in a room or a DM", arguments: [true, false])
+    func encryptionTurnedOn(isDM: Bool) {
+        let json = #"{"type":"m.room.encryption","content":{"algorithm":"m.megolm.v1.aes-sha2"},"unsigned":{"age":12}}"#
+        #expect(factory.buildTimelineItem(for: encryptionEvent(json: json), isDM: isDM) == nil)
+    }
+    
+    @Test("Leveragers: encryption changed, refused, not supported or unreadable is still shown",
+          arguments: [#"{"content":{"algorithm":"m.megolm.v1.aes-sha2","rotation_period_msgs":1},"unsigned":{"prev_content":{"algorithm":"m.megolm.v1.aes-sha2"}}}"#,
+                      #"{"content":{},"unsigned":{"prev_content":{"algorithm":"m.megolm.v1.aes-sha2"}}}"#,
+                      #"{"content":{"algorithm":"unknown"}}"#,
+                      "not JSON",
+                      nil])
+    func otherEncryptionEvents(json: String?) throws {
+        let item = try #require(factory.buildTimelineItem(for: encryptionEvent(json: json), isDM: false) as? StateRoomTimelineItem)
+        #expect(item.body == L10n.commonEncryptionEnabled)
+    }
+    
+    // MARK: - Helpers
+    
+    private func encryptionEvent(json: String?) -> EventTimelineItemProxy {
+        let item = EventTimelineItem(configuration: .init(sender: "@bob:matrix.org",
+                                                          content: .state(stateKey: "", content: .roomEncryption),
+                                                          originalJSON: json))
+        return EventTimelineItemProxy(item: item, uniqueID: .init("0"))
     }
 }

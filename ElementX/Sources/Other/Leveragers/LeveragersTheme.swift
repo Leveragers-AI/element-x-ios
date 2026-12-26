@@ -151,6 +151,53 @@ enum LeveragersTheme {
     static let noticeCardBorder = lightOnly(0xE6E2DA, otherwise: Color.compound.borderInteractiveSecondary)
     static let noticeText = lightOnly(0x0F1627, opacity: 0.62, otherwise: UIColor.compound.textSecondary)
     
+    // The platform's cards.
+    static let platformNoticeSecondaryText = Color.compound.textPrimary.opacity(0.68)
+    
+    /// The colours of a platform card's icon: one of our tones, or an app's own hue.
+    enum PlatformNoticeTint {
+        case neutral, blue, amber, green
+        case app(hue: Int)
+        
+        /// The stops of the background's gradient.
+        var background: [Color] {
+            switch self {
+            case .neutral: [dynamic(0xF0EBE3, dark: 0x34383F)]
+            case .blue: [dynamic(0xE7EDF6, dark: 0x23324F)]
+            case .amber: [dynamic(0xF8ECD8, dark: 0x43321A)]
+            case .green: [dynamic(0xE2F0E5, dark: 0x1F3A29)]
+            // The web's `oklch` colours for each hue of `PlatformNoticeAppStyle`.
+            case .app(255): [dynamic(0xEFF8FF, dark: 0x293E5A), dynamic(0xCCE4FF, dark: 0x1A2C44)]
+            case .app(285): [dynamic(0xF5F5FF, dark: 0x3A3959), dynamic(0xDDDDFF, dark: 0x292743)]
+            case .app(320): [dynamic(0xFCF3FF, dark: 0x4A334F), dynamic(0xF1D7F6, dark: 0x36233B)]
+            case .app(350): [dynamic(0xFFF2F8, dark: 0x533141), dynamic(0xFCD4E6, dark: 0x3E202F)]
+            case .app(180): [dynamic(0xEBFBF7, dark: 0x14463E), dynamic(0xBEEDE2, dark: 0x04332C)]
+            case .app: [dynamic(0xEAFAFE, dark: 0x10454D), dynamic(0xBCEBF4, dark: 0x003239)]
+            }
+        }
+        
+        var icon: Color {
+            switch self {
+            case .neutral: dynamic(0x0F1627, dark: 0xEBEEF2)
+            case .blue: dynamic(0x2E4A8A, dark: 0xA9C1F0)
+            case .amber: dynamic(0x7A4E0E, dark: 0xF0C987)
+            case .green: dynamic(0x23603A, dark: 0x9BD6AE)
+            case .app(255): dynamic(0x265085, dark: 0xB0D4FF)
+            case .app(285): dynamic(0x4B4684, dark: 0xCBCBFF)
+            case .app(320): dynamic(0x683C71, dark: 0xE7C2F0)
+            case .app(350): dynamic(0x773657, dark: 0xF8BDD8)
+            case .app(180): dynamic(0x006152, dark: 0x9AE2D3)
+            case .app: dynamic(0x005D6E, dark: 0x96DFEC)
+            }
+        }
+        
+        private func dynamic(_ hex: UInt32, dark: UInt32) -> Color {
+            lightOnly(hex, otherwise: Color(red: Double((dark >> 16) & 0xFF) / 255,
+                                            green: Double((dark >> 8) & 0xFF) / 255,
+                                            blue: Double(dark & 0xFF) / 255))
+        }
+    }
+    
     // Warm cream fading out, like Element's: the home screen bloom is drawn over the room list.
     private static let subtleGradientStops: [Token<CGFloat>] = [
         .init(\.gradientSubtleStop1, \.gradientSubtleStop1, 0.9),
