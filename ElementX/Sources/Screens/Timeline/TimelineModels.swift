@@ -104,6 +104,18 @@ enum TimelineViewAction {
     case joinActiveCall(isVoiceCall: Bool)
     /// Leveragers Voice: "Call again" on a call card, a new call with the room's agent.
     case voiceCallAgain
+    
+    /// Leveragers: the start of the room, which says who answers there.
+    case roomAgent(TimelineViewRoomAgentAction)
+}
+
+/// Leveragers: what the start of a room asks about its agent.
+enum TimelineViewRoomAgentAction {
+    case startOfRoomAppeared
+    /// Asks again for the agent that hasn't joined.
+    case askAgain
+    /// Asks for the main agent in place of the one that hasn't joined.
+    case continueWithMainAgent
 }
 
 enum TimelineComposerAction {
@@ -124,6 +136,9 @@ struct TimelineViewState: BindableState {
     var showLoading = false
     var showReadReceipts = false
     var isDM = false
+    /// Leveragers: where the agent chosen for this room is, `nil` in any other room.
+    var roomAgent: RoomAgentArrival?
+    var isAskingForRoomAgent = false
     var timelineState: TimelineState // check the doc before changing this
     
     var ownUserID: String

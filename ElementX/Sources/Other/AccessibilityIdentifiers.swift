@@ -334,6 +334,9 @@ enum A11yIdentifiers {
         let roomTopic = "create_room-room_topic"
         let mediaPicker = "create_room-media_picker"
         let filePicker = "create_room-file_picker"
+        let agentSearch = "create_room-agent_search"
+        let createAgent = "create_room-create_agent"
+        let createAgentInstead = "create_room-create_agent_instead"
     }
     
     struct PermalinkAccountSelectionScreen {

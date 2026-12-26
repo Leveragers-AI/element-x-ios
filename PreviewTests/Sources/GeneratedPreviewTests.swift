@@ -33,6 +33,13 @@ extension PreviewTests {
     }
 
     @Test
+    func agentChoiceSection() async throws {
+        for (index, preview) in AgentChoiceSection_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func analyticsPromptScreen() async throws {
         for (index, preview) in AnalyticsPromptScreen_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
@@ -210,6 +217,13 @@ extension PreviewTests {
     @Test
     func copyTextButton() async throws {
         for (index, preview) in CopyTextButton_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func createRoomScreenAgents() async throws {
+        for (index, preview) in CreateRoomScreenAgents_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }
@@ -973,6 +987,13 @@ extension PreviewTests {
     @Test
     func resolveVerifiedUserSendFailureScreen() async throws {
         for (index, preview) in ResolveVerifiedUserSendFailureScreen_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func roomAgentArrivalView() async throws {
+        for (index, preview) in RoomAgentArrivalView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }

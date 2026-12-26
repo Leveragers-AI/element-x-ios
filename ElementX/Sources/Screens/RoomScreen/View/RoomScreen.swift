@@ -272,6 +272,8 @@ struct RoomScreen: View {
     private var composer: some View {
         if context.viewState.hasSuccessor {
             tombstonedDialogue
+        } else if let roomAgent = context.viewState.roomAgent, roomAgent.isComposerClosed {
+            RoomAgentComposerClosedView(arrival: roomAgent) // Leveragers
         } else if context.viewState.canSendMessage, !ProcessInfo.isRunningAccessibilityTests {
             // We are not sure why but when wrapped in the room screen the composer toolbar breaks the accessibility tests
             composerToolbar
@@ -314,7 +316,7 @@ struct RoomScreen: View {
     
     private var hasTrailingToolbarItems: Bool {
         isMessageSelectionActive || context.viewState.shouldShowCallButton || context.viewState.roomThreadListEnabled
-            || context.viewState.voiceCallButton != .hidden // Leveragers Voice
+            || context.viewState.shouldShowVoiceCallButton // Leveragers Voice
     }
     
     @ToolbarContentBuilder
@@ -345,7 +347,7 @@ struct RoomScreen: View {
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
         // Leveragers Voice: the call with the room's agent, apart from Element's call controls.
-        if context.viewState.voiceCallButton != .hidden {
+        if context.viewState.shouldShowVoiceCallButton {
             ToolbarItem(placement: .primaryAction) {
                 VoiceCallToolbarButton(state: context.viewState.voiceCallButton, agentName: context.viewState.roomTitle) {
                     context.send(viewAction: .voiceCall)

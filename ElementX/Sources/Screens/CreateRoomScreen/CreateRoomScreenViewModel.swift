@@ -26,6 +26,7 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
     /// Leveragers: the pause before adding the room to the space again after a failure.
     var addToSpaceRetryDelay: Duration = .seconds(2)
     @CancellableTask private var checkAliasAvailabilityTask: Task<Void, Never>?
+    @CancellableTask private var loadAgentOfferTask: Task<Void, Never>?
     
     private var actionsSubject: PassthroughSubject<CreateRoomScreenViewModelAction, Never> = .init()
     
@@ -103,6 +104,14 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
             actionsSubject.send(.dismiss)
         case .createRoom:
             Task { await createRoom() }
+        case .createRoomWithNewAgent:
+            guard state.agentOffer?.canCreate == true else { return }
+            state.bindings.agentChoice = .new
+            Task {
+                await createRoom()
+                // Still here after a failure: the main agent answers again, as the screen shows no choice.
+                state.bindings.agentChoice = state.agentOffer.map { .agent(name: $0.main.name) }
+            }
         case .displayCameraPicker:
             guard appMediator.isCameraAvailable else {
                 MXLog.info("Camera unavailable, not presenting the picker.")
@@ -226,6 +235,35 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
                 self?.updateSelectedAccessType(availableAccessTypes: accessOptions.availableAccessTypes)
             }
             .store(in: &cancellables)
+        
+        context.$viewState
+            .map(\.bindings.selectedSpace?.id)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] spaceID in
+                self?.loadAgentOffer(spaceID: spaceID)
+            }
+            .store(in: &cancellables)
+    }
+    
+    /// Leveragers: reads who can answer in a room of the selected space. Without a list the screen stays as it is.
+    private func loadAgentOffer(spaceID: String?) {
+        state.agentOffer = nil
+        state.bindings.agentChoice = nil
+        guard !state.isSpace, let spaceID else {
+            loadAgentOfferTask = nil
+            return
+        }
+        
+        loadAgentOfferTask = Task { [weak self, clientProxy = userSession.clientProxy] in
+            guard let offer = await clientProxy.agentOffer(inSpace: spaceID), !Task.isCancelled else { return }
+            self?.state.agentOffer = offer
+            self?.state.bindings.agentChoice = .agent(name: offer.main.name)
+            
+            let avatarURLs = await clientProxy.leveragersMemberAvatars(roomID: spaceID)
+            guard !Task.isCancelled else { return }
+            self?.state.agentOffer = offer.withAvatars(avatarURLs)
+        }
     }
     
     private func updateSelectedAccessType(availableAccessTypes: [CreateRoomScreenAccessType]) {
@@ -295,7 +333,12 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
             avatarURL = nil
         }
         
-        let topic = state.bindings.roomTopic.isBlank ? nil : state.bindings.roomTopic
+        // Leveragers: kept as they are now, the screen may change while the room is being created.
+        let agentRequest = makeAgentRequest()
+        let roomName = agentRequest?.isUnnamed == true ? LeveragersL10n.roomAgentUnnamedRoom : state.roomName
+        
+        // Leveragers: the topic isn't shown with the list of agents.
+        let topic = state.bindings.roomTopic.isBlank || agentRequest != nil ? nil : state.bindings.roomTopic
         let aliasLocalPart = state.roomAccessType.isVisibilityPrivate ? nil : state.aliasLocalPart
         
         // The invite users screen is shown next so we don't need to invite anyone right now.
@@ -306,7 +349,7 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
                    avatarURL: avatarURL,
                    aliasLocalPart: aliasLocalPart)
         } else {
-            .room(name: state.roomName,
+            .room(name: roomName,
                   topic: topic,
                   accessType: state.roomAccessType,
                   avatarURL: avatarURL,
@@ -334,13 +377,17 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
                 }
             }
             
-            if let spaceID = state.bindings.selectedSpace?.id, await !addRoomToSpace(roomProxy: roomProxy, spaceID: spaceID) {
+            if let spaceID = state.bindings.selectedSpace?.id, await !addRoomToSpace(roomProxy: roomProxy, spaceID: spaceID, agentRequest: agentRequest) {
                 // Leveragers: a room outside of every space is out of reach, so it's left rather than kept.
                 await leaveRoomNotAddedToSpace(roomProxy: roomProxy, spaceID: spaceID)
                 return
             }
             
-            actionsSubject.send(.createdRoom(roomProxy, spaceRoomListProxy))
+            if agentRequest != nil {
+                actionsSubject.send(.createdRoomWithAgent(roomID: roomID))
+            } else {
+                actionsSubject.send(.createdRoom(roomProxy, spaceRoomListProxy))
+            }
         case .failure:
             state.bindings.alertInfo = AlertInfo(id: .failedCreatingRoom,
                                                  title: L10n.commonError,
@@ -348,8 +395,17 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
         }
     }
     
+    private func makeAgentRequest() -> AgentRequest? {
+        guard state.bindings.selectedSpace != nil, let offer = state.agentOffer, let choice = state.bindings.agentChoice else { return nil }
+        return AgentRequest(offer: offer, choice: choice, isUnnamed: state.roomName.isBlank)
+    }
+    
     /// Adds the room to the space, trying again after a failure, and returns whether it worked.
-    private func addRoomToSpace(roomProxy: JoinedRoomProxyProtocol, spaceID: String) async -> Bool {
+    private func addRoomToSpace(roomProxy: JoinedRoomProxyProtocol, spaceID: String, agentRequest: AgentRequest?) async -> Bool {
+        if let agentRequest {
+            return await addRoomToSpace(roomID: roomProxy.id, spaceID: spaceID, agentRequest: agentRequest)
+        }
+        
         roomProxy.subscribeToRoomInfoUpdates()
         let runner = ExpiringTaskRunner { @MainActor in
             // Necessary to build the room cache so that the space can be added as a parent.
@@ -363,11 +419,45 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
             MXLog.error("Timed out waiting for power levels to load for room with id: \(roomProxy.id)")
         }
         
+        return await retryingAddToSpace(roomID: roomProxy.id, spaceID: spaceID) { [userSession] in
+            await userSession.clientProxy.spaceService.addChild(roomProxy.id, to: spaceID).isSuccess
+        }
+    }
+    
+    /// Leveragers: adds the room to the space with the chosen agent, writing the events that `addChild` would.
+    ///
+    /// Our server sends an agent in as soon as it sees the first one, so the choice has to be in it from the start:
+    /// the SDK can't write it, and calling it afterwards would erase it.
+    private func addRoomToSpace(roomID: String, spaceID: String, agentRequest: AgentRequest) async -> Bool {
+        let clientProxy = userSession.clientProxy
+        guard let serverName = clientProxy.userIDServerName,
+              let childContent = RoomAgentRequest.childContent(choice: agentRequest.choice, isUnnamed: agentRequest.isUnnamed, serverName: serverName),
+              let parentContent = RoomAgentRequest.parentContent(serverName: serverName),
+              await retryingAddToSpace(roomID: roomID, spaceID: spaceID, {
+                  await clientProxy.leveragersSendStateEvent(roomID: spaceID,
+                                                             eventType: RoomAgentRequest.spaceChildEventType,
+                                                             stateKey: roomID,
+                                                             contentJSON: childContent).isSuccess
+              }) else { return false }
+        let request = RoomAgentRequest(spaceID: spaceID, choice: agentRequest.choice, knownSince: Date())
+        
+        guard await retryingAddToSpace(roomID: roomID, spaceID: spaceID, {
+            await clientProxy.leveragersSendStateEvent(roomID: roomID,
+                                                       eventType: RoomAgentRequest.spaceParentEventType,
+                                                       stateKey: spaceID,
+                                                       contentJSON: parentContent).isSuccess
+        }) else { return false }
+        
+        clientProxy.roomAgentStore[roomID] = .request(request, agentRequest.offer)
+        return true
+    }
+    
+    private func retryingAddToSpace(roomID: String, spaceID: String, _ body: () async -> Bool) async -> Bool {
         for attempt in 1...Self.addToSpaceAttempts {
-            if case .success = await userSession.clientProxy.spaceService.addChild(roomProxy.id, to: spaceID) {
+            if await body() {
                 return true
             }
-            MXLog.error("Failed to add the created room with id: \(roomProxy.id) to the space with id: \(spaceID), attempt \(attempt)")
+            MXLog.error("Failed to add the created room with id: \(roomID) to the space with id: \(spaceID), attempt \(attempt)")
             if attempt < Self.addToSpaceAttempts {
                 try? await Task.sleep(for: addToSpaceRetryDelay)
             }
@@ -418,6 +508,23 @@ class CreateRoomScreenViewModel: CreateRoomScreenViewModelType, CreateRoomScreen
     
     private func hideLoadingIndicator() {
         userIndicatorController.retractIndicatorWithId(Self.loadingIndicatorIdentifier)
+    }
+}
+
+/// Leveragers: who was chosen to answer in the room being created.
+private struct AgentRequest {
+    let offer: AgentOffer
+    let choice: AgentChoice
+    let isUnnamed: Bool
+}
+
+private extension Result {
+    var isSuccess: Bool {
+        if case .success = self {
+            true
+        } else {
+            false
+        }
     }
 }
 
