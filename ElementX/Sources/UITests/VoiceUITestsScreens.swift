@@ -6,11 +6,14 @@
 //
 
 import AgentVoiceUI
+import MatrixRustSDK
 import SwiftUI
 
 enum VoiceUITestsScreens {
     static let roomID = "!atlas:leveragers.com"
     static let agentName = "Atlas"
+    
+    private static var voiceService: VoiceService?
     
     static func room(navigationRootCoordinator: NavigationRootCoordinator,
                      windowManager: SecureWindowManagerProtocol,
@@ -18,7 +21,9 @@ enum VoiceUITestsScreens {
                      analytics: AnalyticsServiceProtocol,
                      userIndicatorController: UserIndicatorControllerProtocol) -> CoordinatorProtocol {
         let navigationStackCoordinator = NavigationStackCoordinator()
-        let userSession = UserSessionMock(.init())
+        let clientProxy = ClientProxyMock(.init(userIDServerName: "leveragers.com"))
+        clientProxy.leveragersVoiceTokenReturnValue = .success(OpenIdToken(accessToken: "ui-tests", tokenType: "Bearer", matrixServerName: "leveragers.com", expiresInSeconds: 300))
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         let parameters = RoomScreenCoordinatorParameters(userSession: userSession,
                                                          roomProxy: JoinedRoomProxyMock(.init(id: roomID, name: agentName, avatarURL: .mockMXCUserAvatar)),
                                                          timelineController: TimelineControllerMock(.init(timelineItems: TimelineFixtures.smallChunk)),
@@ -35,13 +40,13 @@ enum VoiceUITestsScreens {
         
         let context = VoiceService.Context(navigationRootCoordinator: navigationRootCoordinator,
                                            window: { [weak windowManager] in windowManager?.mainWindow },
+                                           clientProxy: { clientProxy },
                                            agentDirectory: { MockVoiceAgentDirectory() },
-                                           accountEmail: { VoiceAccountEmail(domain: "leveragers.com", lastSignInEmail: nil) },
                                            userIndicatorController: userIndicatorController)
         #if DEBUG
         VoiceFeature.shared.switchOnForTests()
         #endif
-        VoiceService.start(frontDoorURL: appSettings.leveragersFrontDoorURL, context: context)
+        voiceService = VoiceService(frontDoorURL: appSettings.leveragersFrontDoorURL, context: context)
         
         return navigationStackCoordinator
     }

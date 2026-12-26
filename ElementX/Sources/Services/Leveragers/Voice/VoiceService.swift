@@ -6,214 +6,201 @@
 //
 
 @preconcurrency import AgentVoiceCore
-import AuthenticationServices
 import Combine
 import SwiftUI
 
+/// Leveragers Voice: the calls with the agents of the active account, while they are on for it (`VoiceFeature`).
+///
+/// The Voice server is the one published for the account's chat server (`VoiceFrontDoor`), and the account's Matrix
+/// session proves who calls (`MatrixVoiceTokens`). Nothing passes from one account to another.
 @MainActor
 final class VoiceService {
-    private(set) static var shared: VoiceService?
-    private static var isStarting = false
-    
-    static let signInEmailKey = "voice.signInEmail"
-    
     struct Context {
         let navigationRootCoordinator: NavigationRootCoordinator
         let window: () -> UIWindow?
+        /// The active account.
+        let clientProxy: () -> ClientProxyProtocol?
         let agentDirectory: () -> VoiceAgentDirectoryProtocol?
-        let accountEmail: () -> VoiceAccountEmail
         let userIndicatorController: UserIndicatorControllerProtocol?
     }
     
-    private static var foregroundRetry: AnyCancellable?
-    
-    static func start(frontDoorURL: URL, context: Context) {
-        guard VoiceFeature.shared.isOn, !isStarting else { return }
-        foregroundRetry = nil
-        if let shared {
-            shared.activate()
-            return
-        }
-        let defaults = LeveragersVoice.sharedDefaults
-        let frontDoor = VoiceFrontDoor(frontDoorURL: frontDoorURL, store: defaults)
-        
-        if !hasDebugFrontDoor, let configuration = frontDoor.current {
-            create(configuration: configuration, defaults: defaults, context: context)
-            Task { await frontDoor.refresh() }
-            return
-        }
-        
-        isStarting = true
-        Task {
-            defer { isStarting = false }
-            let configuration = await frontDoor.refresh()
-            guard VoiceFeature.shared.isOn else { return }
-            guard let configuration else {
-                MXLog.info("Leveragers Voice: no Voice server published or reachable, Voice stays off for now.")
-                foregroundRetry = NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-                    .first()
-                    .sink { _ in
-                        foregroundRetry = nil
-                        start(frontDoorURL: frontDoorURL, context: context)
-                    }
-                return
-            }
-            create(configuration: configuration, defaults: defaults, context: context)
-        }
+    /// The account the calls are on for.
+    private struct Account {
+        let userID: String
+        let frontDoor: VoiceFrontDoor
+        let tokens: VoiceAccessTokenProviding
     }
     
-    private static func create(configuration: VoiceServerConfiguration, defaults: UserDefaults, context: Context) {
-        let service = VoiceService(configuration: configuration, defaults: defaults, context: context)
-        shared = service
-        service.activate()
+    /// Its Voice server.
+    private struct Server {
+        let configuration: VoiceServerConfiguration
+        let topicsClient: VoiceTopicsClient
+        let model: CallModel
     }
     
-    private static var hasDebugFrontDoor: Bool {
-        #if DEBUG
-        let value = UserDefaults.standard.string(forKey: VoiceFrontDoor.debugOverrideKey)
-            ?? ProcessInfo.processInfo.environment["VOICE_DEBUG_FRONT_DOOR_URL"]
-        return !(value ?? "").isEmpty
-        #else
-        return false
-        #endif
-    }
-    
-    let model: CallModel
-    
-    private let configuration: VoiceServerConfiguration
-    private let defaults: UserDefaults
+    private let frontDoorURL: URL
     private let context: Context
-    private let auth: VoiceAuth?
-    private let topicsClient: VoiceTopicsClient
+    private let feature: VoiceFeature
     private let callState: VoiceCallState
-    private let settingsStore: VoiceSettingsStore
-    private let liveActivity: VoiceLiveActivityBridge
-    private let presentation = VoiceCallPresentation()
-    private var isActive = false
+    private let defaults: UserDefaults
+    private let fetch: VoiceFetch
     
-    private var topics: [VoiceTopic] = []
+    private var account: Account?
+    private var server: Server?
+    private var reading: Task<Void, Never>?
+    
+    private let liveActivity = VoiceLiveActivityBridge()
+    private let presentation = VoiceCallPresentation()
     private var overlayState = VoiceCallOverlayState.closed
     private var overlayCoordinator: VoiceCallOverlayCoordinator?
-    private var signInCoordinator: VoiceSignInScreenCoordinator?
-    private var signInCompletion: (onSignedIn: () -> Void, onCancel: () -> Void)?
-    private var signInCancellable: AnyCancellable?
-    private var foregroundCancellable: AnyCancellable?
+    private var cancellables = Set<AnyCancellable>()
     
-    private init(configuration: VoiceServerConfiguration,
-                 defaults: UserDefaults,
-                 context: Context,
-                 callState: VoiceCallState = .shared,
-                 settingsStore: VoiceSettingsStore = .shared) {
-        self.configuration = configuration
-        self.defaults = defaults
+    init(frontDoorURL: URL,
+         context: Context,
+         feature: VoiceFeature = .shared,
+         callState: VoiceCallState = .shared,
+         defaults: UserDefaults = LeveragersVoice.sharedDefaults,
+         fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
+        self.frontDoorURL = frontDoorURL
         self.context = context
+        self.feature = feature
         self.callState = callState
-        self.settingsStore = settingsStore
+        self.defaults = defaults
+        self.fetch = fetch
         
-        let window = context.window
-        let auth = VoiceAuth(configuration: configuration,
-                             keychainAccessGroup: InfoPlistReader.main.keychainAccessGroupIdentifier,
-                             presentationAnchor: { window() ?? ASPresentationAnchor() })
-        var tokens: VoiceAccessTokenProviding = auth
-        var signInAuth: VoiceAuth? = auth
-        #if DEBUG
-        if let debugBearer = VoiceDebugBearerTokenProvider() {
-            MXLog.warning("Leveragers Voice: DEBUG bearer instead of the Voice sign-in.")
-            tokens = debugBearer
-            signInAuth = nil
-        }
-        #endif
-        self.auth = signInAuth
-        
-        topicsClient = VoiceTopicsClient(configuration: configuration, tokens: tokens)
-        model = CallModel(configuration: configuration, tokens: tokens)
-        liveActivity = VoiceLiveActivityBridge(model: model)
-    }
-    
-    // MARK: - Setup
-    
-    private func activate() {
-        guard !isActive else { return }
-        isActive = true
         callState.startCallHandler = { [weak self] roomID in
             self?.startCall(roomID: roomID)
         }
+        feature.isOnPublisher
+            .sink { [weak self] _ in
+                self?.accountDidChange()
+            }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .sink { [weak self] _ in
+                self?.readAddress()
+            }
+            .store(in: &cancellables)
+    }
+    
+    // MARK: - The account
+    
+    /// Follows the active account through the live sessions: a sign-in sends no callback.
+    func follow(_ userSessionManager: UserSessionManagerProtocol) {
+        userSessionManager.sessionsPublisher
+            .receive(on: DispatchQueue.main) // Once the account is fully added or removed.
+            .sink { [weak self] _ in
+                self?.followActiveAccount()
+            }
+            .store(in: &cancellables)
+    }
+    
+    /// Nothing happens while the active account is the same.
+    func followActiveAccount() {
+        feature.follow(context.clientProxy())
+        accountDidChange()
+    }
+    
+    /// Another account is active, or the calls were switched on or off for this one.
+    func accountDidChange() {
+        let clientProxy = feature.isOn ? context.clientProxy() : nil
+        guard clientProxy?.userID != account?.userID else { return }
+        
+        leaveAccount()
+        if let clientProxy {
+            enterAccount(clientProxy)
+        }
+    }
+    
+    private func enterAccount(_ clientProxy: ClientProxyProtocol) {
+        guard let chatServer = clientProxy.userIDServerName else { return }
+        
+        let userID = clientProxy.userID
+        account = Account(userID: userID,
+                          frontDoor: VoiceFrontDoor(frontDoorURL: frontDoorURL, chatServer: chatServer, store: defaults, fetch: fetch),
+                          tokens: tokens(for: userID))
+        use(account?.frontDoor.current)
+        readAddress()
+    }
+    
+    /// Ends the call, and forgets the account's token, address and rooms.
+    private func leaveAccount() {
+        guard account != nil else { return }
+        
+        let model = server?.model
+        reading?.cancel()
+        reading = nil
+        account = nil
+        server = nil
+        forgetRooms()
+        model?.endCall()
+    }
+    
+    private func tokens(for userID: String) -> VoiceAccessTokenProviding {
+        #if DEBUG
+        if let debugBearer = VoiceDebugBearerTokenProvider() {
+            MXLog.warning("Leveragers Voice: DEBUG bearer instead of the account's token.")
+            return debugBearer
+        }
+        #endif
+        return MatrixVoiceTokens { [context] in
+            guard let clientProxy = context.clientProxy(), clientProxy.userID == userID else { throw CancellationError() }
+            let token = try await clientProxy.leveragersVoiceToken().get()
+            return .init(value: token.accessToken, lifetime: TimeInterval(token.expiresInSeconds))
+        }
+    }
+    
+    // MARK: - The Voice server
+    
+    /// Reads the server's address again, then its rooms if they are still unknown.
+    private func readAddress() {
+        guard let account, reading == nil else { return }
+        reading = Task { [weak self] in
+            let configuration = await account.frontDoor.refresh()
+            guard let self, !Task.isCancelled else { return }
+            reading = nil
+            use(configuration)
+            await loadRooms()
+        }
+    }
+    
+    /// Without an address, nothing of Voice shows. A call goes on with the server it started with: see `callDidEnd`.
+    private func use(_ configuration: VoiceServerConfiguration?) {
+        guard let account, configuration != server?.configuration, server?.model.callPresented != true else { return }
+        guard let configuration else {
+            MXLog.info("Leveragers Voice: no Voice server for this account.")
+            server = nil
+            forgetRooms()
+            return
+        }
+        
+        let model = CallModel(configuration: configuration, tokens: account.tokens, fetch: fetch)
         model.onCallEnded = { [weak self] ended in
             self?.callDidEnd(ended)
         }
-        model.onSignInRequired = { [weak self] in
-            self?.signInRequiredDuringCall()
-        }
+        server = Server(configuration: configuration,
+                        topicsClient: VoiceTopicsClient(configuration: configuration, tokens: account.tokens, fetch: fetch),
+                        model: model)
         showRooms(VoiceAgentRoomsCache.load(from: defaults))
-        updateAccountRows()
-        
-        Task { await refreshTopics(force: false) }
-        foregroundCancellable = NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-            .sink { [weak self] _ in
-                Task { await self?.refreshTopics(force: false) }
-            }
-    }
-    
-    static func stop() {
-        foregroundRetry = nil
-        if let shared {
-            shared.deactivate()
-        } else {
-            KeychainVoiceTokenStore(accessGroup: InfoPlistReader.main.keychainAccessGroupIdentifier).clear()
-            forgetPerson(in: LeveragersVoice.sharedDefaults)
-        }
-    }
-    
-    private func deactivate() {
-        guard isActive else { return }
-        signOut(forgettingPerson: true)
-        isActive = false
-        foregroundCancellable = nil
-        callState.startCallHandler = nil
-        settingsStore.signInHandler = nil
-        settingsStore.signOutHandler = nil
-        if signInCoordinator != nil {
-            context.navigationRootCoordinator.setSheetCoordinator(nil)
-        }
-    }
-    
-    private static func forgetPerson(in defaults: UserDefaults) {
-        defaults.removeObject(forKey: signInEmailKey)
-        VoiceAgentRoomsCache.clear(defaults)
-    }
-    
-    func userSessionDidChange() {
-        Task { await refreshTopics(force: true) }
-    }
-    
-    private var isSignedIn: Bool {
-        auth?.isSignedIn ?? true
     }
     
     // MARK: - Rooms that can be called
     
-    func refreshTopics(force: Bool) async {
-        guard isActive else { return }
-        guard isSignedIn else {
-            updateAccountRows()
+    private func loadRooms() async {
+        guard let topicsClient = server?.topicsClient else { return }
+        
+        let list: [VoiceTopic]
+        do {
+            list = try await topicsClient.topics()
+        } catch VoiceRequestError.forbidden {
+            MXLog.info("Leveragers Voice: this account has no access to the agents.")
+            list = []
+        } catch {
+            MXLog.warning("Leveragers Voice: rooms not fetched (\(error)).")
             return
         }
         
-        do {
-            let list = try await topicsClient.topics(forceRefresh: force)
-            apply(list)
-        } catch VoiceRequestError.forbidden {
-            MXLog.info("Leveragers Voice: this account has no access to the agents.")
-            apply([])
-        } catch {
-            MXLog.warning("Leveragers Voice: rooms not fetched (\(error)).")
-            updateAccountRows()
-        }
-    }
-    
-    private func apply(_ list: [VoiceTopic]) {
-        guard isActive else { return }
-        topics = list
+        guard server?.topicsClient === topicsClient else { return }
         let directory = context.agentDirectory()
         let rooms = list.map { topic in
             VoiceAgentRoom(roomID: topic.roomID,
@@ -222,11 +209,15 @@ final class VoiceService {
         }
         VoiceAgentRoomsCache.save(rooms, to: defaults)
         showRooms(rooms)
-        updateAccountRows()
     }
     
     private func showRooms(_ rooms: [VoiceAgentRoom]) {
         callState.callableRoomIDs = Set(rooms.map(\.roomID))
+    }
+    
+    private func forgetRooms() {
+        VoiceAgentRoomsCache.clear(defaults)
+        showRooms([])
     }
     
     private func agentName(roomID: String, topic: VoiceTopic?, directory: VoiceAgentDirectoryProtocol?) -> String {
@@ -242,46 +233,20 @@ final class VoiceService {
         return VoiceAgentRoomsCache.load(from: defaults).first { $0.roomID == roomID }?.name ?? ""
     }
     
-    private func updateAccountRows() {
-        guard isActive else { return }
-        guard let auth else {
-            settingsStore.signInHandler = nil
-            settingsStore.signOutHandler = nil
-            return
-        }
-        
-        if auth.isSignedIn {
-            settingsStore.signInHandler = nil
-            settingsStore.signOutHandler = { [weak self] in self?.signOut() }
-        } else {
-            settingsStore.signOutHandler = nil
-            settingsStore.signInHandler = { [weak self] in
-                self?.presentSignIn(roomID: nil, onSignedIn: { }, onCancel: { })
-            }
-        }
-    }
-    
     // MARK: - The call
     
     func startCall(roomID: String) {
-        if model.callPresented {
-            if model.roomID == roomID {
-                showCall()
-            } else {
-                context.userIndicatorController?.submitIndicator(UserIndicator(title: LeveragersL10n.voiceCallButtonBusy(presentation.agentName),
-                                                                               icon: \.voiceCallSolid))
-            }
+        guard let model = server?.model else { return }
+        guard model.callPresented else {
+            openCall(roomID: roomID)
             return
         }
         
-        guard signInCoordinator == nil else { return }
-        
-        if isSignedIn {
-            openCall(roomID: roomID)
+        if model.roomID == roomID {
+            showCall()
         } else {
-            presentSignIn(roomID: roomID,
-                          onSignedIn: { [weak self] in self?.openCall(roomID: roomID) },
-                          onCancel: { })
+            context.userIndicatorController?.submitIndicator(UserIndicator(title: LeveragersL10n.voiceCallButtonBusy(presentation.agentName),
+                                                                           icon: \.voiceCallSolid))
         }
     }
     
@@ -290,15 +255,17 @@ final class VoiceService {
     }
     
     func agentDisplay(roomID: String) -> (name: String, avatar: UIImage?)? {
-        guard model.callPresented, model.roomID == roomID else { return nil }
+        guard let model = server?.model, model.callPresented, model.roomID == roomID else { return nil }
         return (presentation.agentName, presentation.agentAvatar)
     }
     
     private func openCall(roomID: String) {
-        guard !model.callPresented else { return }
+        // The call of the account that was just left may still be closing.
+        guard let server, !callState.isCallOpen else { return }
         
+        let model = server.model
         let directory = context.agentDirectory()
-        let topic = topics.first { $0.roomID == roomID }
+        let topic = server.topicsClient.cached?.first { $0.roomID == roomID }
         let name = agentName(roomID: roomID, topic: topic, directory: directory)
         let avatarURL = directory?.agent(inRoomID: roomID, agentName: topic?.agentName)?.avatarURL
         
@@ -316,7 +283,7 @@ final class VoiceService {
         
         let cachedAvatar = avatarURL.flatMap { directory?.cachedAvatar($0) }
         presentation.agentAvatar = cachedAvatar
-        liveActivity.callStarted(agentName: name, avatar: cachedAvatar)
+        liveActivity.callStarted(model: model, agentName: name, avatar: cachedAvatar)
         
         guard cachedAvatar == nil, let avatarURL, let directory else { return }
         Task { [weak self] in
@@ -331,6 +298,9 @@ final class VoiceService {
         callState.callClosed()
         liveActivity.callEnded()
         handleOverlay(.close)
+        
+        use(account?.frontDoor.current)
+        Task { await loadRooms() }
     }
     
     // MARK: - Overlay
@@ -342,19 +312,20 @@ final class VoiceService {
         let rootCoordinator = context.navigationRootCoordinator
         
         if next == .fullScreen {
-            dismissElementSheets { }
+            dismissElementSheets()
         }
         
         switch next {
         case .fullScreen where previous == .closed:
+            guard let model = server?.model else { return }
             let coordinator = VoiceCallOverlayCoordinator(model: model,
                                                           presentation: presentation,
                                                           onMinimize: { [weak self] in self?.handleOverlay(.minimize) },
                                                           onExpand: { [weak self] in self?.handleOverlay(.expand) },
-                                                          onHangUp: { [weak self] in self?.model.endCall() })
+                                                          onHangUp: { [weak model] in model?.endCall() })
             overlayCoordinator = coordinator
-            rootCoordinator.setOverlayCoordinator(coordinator, presentationMode: .fullScreen, animated: true) { [weak self] in
-                self?.overlayWasRemoved()
+            rootCoordinator.setOverlayCoordinator(coordinator, presentationMode: .fullScreen, animated: true) { [weak self, weak model] in
+                self?.overlayWasRemoved(model: model)
             }
         case .fullScreen:
             withAnimation(.elementDefault) { presentation.isMinimized = false }
@@ -370,135 +341,21 @@ final class VoiceService {
         }
     }
     
-    private func overlayWasRemoved() {
+    private func overlayWasRemoved(model: CallModel?) {
         guard overlayState != .closed else { return }
         MXLog.warning("Leveragers Voice: the call's overlay was replaced, hanging up.")
         overlayState = .closed
         overlayCoordinator = nil
-        model.endCall()
+        model?.endCall()
     }
     
     // MARK: - Element's sheets
     
-    private func dismissElementSheets(then completion: @escaping () -> Void) {
+    private func dismissElementSheets() {
         guard let root = context.window()?.rootViewController,
               let presented = root.presentedViewController,
-              !presented.isBeingDismissed else {
-            completion()
-            return
-        }
+              !presented.isBeingDismissed else { return }
         MXLog.info("Leveragers Voice: dismissing Element's sheets first.")
-        root.dismiss(animated: true, completion: completion)
+        root.dismiss(animated: true)
     }
-    
-    // MARK: - Sign-in
-    
-    private func signInRequiredDuringCall() {
-        presentSignIn(roomID: model.roomID,
-                      onSignedIn: { [weak self] in self?.model.retryAfterSignIn() },
-                      onCancel: { [weak self] in self?.model.endCall() })
-    }
-    
-    private func presentSignIn(roomID: String?, onSignedIn: @escaping () -> Void, onCancel: @escaping () -> Void) {
-        guard signInCoordinator == nil else { return }
-        
-        let account = context.accountEmail()
-        let remembered = defaults.string(forKey: Self.signInEmailKey) ?? auth?.signedInEmail
-        var calledAgentName: String?
-        if let roomID {
-            let name = agentName(roomID: roomID, topic: topics.first { $0.roomID == roomID }, directory: context.agentDirectory())
-            calledAgentName = name.isEmpty ? nil : name
-        }
-        let coordinator = VoiceSignInScreenCoordinator(parameters: .init(agentName: calledAgentName,
-                                                                         agentAvatar: roomID == model.roomID ? presentation.agentAvatar : nil,
-                                                                         accountDomain: account.domain,
-                                                                         knownEmail: VoiceSignInEmail.knownEmail(remembered: remembered,
-                                                                                                                 lastSignInEmail: account.lastSignInEmail,
-                                                                                                                 accountDomain: account.domain),
-                                                                         signIn: { [weak self] email in
-                                                                             await self?.signIn(email: email) ?? .cancelled
-                                                                         }))
-        signInCancellable = coordinator.actions
-            .sink { [weak self] action in
-                guard let self else { return }
-                switch action {
-                case .signedIn:
-                    let completion = signInCompletion
-                    signInCompletion = nil
-                    context.navigationRootCoordinator.setSheetCoordinator(nil)
-                    completion?.onSignedIn()
-                case .cancelled:
-                    context.navigationRootCoordinator.setSheetCoordinator(nil)
-                }
-            }
-        
-        signInCoordinator = coordinator
-        signInCompletion = (onSignedIn, onCancel)
-        dismissElementSheets { [weak self] in
-            self?.showSignIn(coordinator)
-        }
-    }
-    
-    private func showSignIn(_ coordinator: VoiceSignInScreenCoordinator) {
-        guard signInCoordinator === coordinator else { return }
-        let rootCoordinator = context.navigationRootCoordinator
-        
-        rootCoordinator.setSheetCoordinator(coordinator) { [weak self] in
-            guard let self else { return }
-            signInCoordinator = nil
-            signInCancellable = nil
-            let completion = signInCompletion
-            signInCompletion = nil
-            completion?.onCancel()
-        }
-        
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(1500))
-            guard let self, signInCoordinator === coordinator, rootCoordinator.sheetCoordinator === coordinator,
-                  context.window()?.rootViewController?.presentedViewController == nil else { return }
-            MXLog.error("Leveragers Voice: the sign-in sheet didn't show, dropped.")
-            rootCoordinator.setSheetCoordinator(nil)
-        }
-    }
-    
-    private func signIn(email: String) async -> VoiceSignInOutcome {
-        guard let auth else { return .signedIn }
-        
-        do {
-            try await auth.signIn(email: email)
-        } catch let error as VoiceAuthError {
-            return error == .cancelled ? .cancelled : .failed(message: error.message)
-        } catch {
-            return .failed(message: VoiceAuthError.invalidResponse.message)
-        }
-        
-        defaults.set(email, forKey: Self.signInEmailKey)
-        updateAccountRows()
-        Task { await refreshTopics(force: true) }
-        return .signedIn
-    }
-    
-    private func signOut(forgettingPerson: Bool = false) {
-        if model.callPresented {
-            model.endCall()
-        }
-        
-        topicsClient.invalidate()
-        topics = []
-        VoiceAgentRoomsCache.clear(defaults)
-        if forgettingPerson {
-            Self.forgetPerson(in: defaults)
-        }
-        showRooms([])
-        
-        Task {
-            await auth?.signOut()
-            updateAccountRows()
-        }
-    }
-}
-
-struct VoiceAccountEmail {
-    let domain: String?
-    let lastSignInEmail: String?
 }

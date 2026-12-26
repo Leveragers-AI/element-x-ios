@@ -288,6 +288,9 @@ protocol ClientProxyProtocol: AnyObject {
     /// `nil` when it can't be told.
     func leveragersVoiceEnabled(inSpaces spaceIDs: [String]) async -> Bool?
     
+    /// Leveragers: a short-lived token that proves who this account is to the Voice server. It opens nothing on the homeserver.
+    func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError>
+    
     // MARK: - Ignored users
     
     func ignoreUser(_ userID: String) async -> Result<Void, ClientProxyError>

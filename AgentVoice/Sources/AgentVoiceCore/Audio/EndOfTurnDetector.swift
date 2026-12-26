@@ -5,12 +5,14 @@ private let log = Logger(subsystem: "com.leveragers.agentvoice", category: "end-
 
 final class EndOfTurnDetector: @unchecked Sendable {
     private let url: URL
-    private let token: @Sendable () async -> String?
+    private let tokens: VoiceAccessTokenProviding
+    private let fetch: VoiceFetch
     private let timeout: TimeInterval = 3.0
     
-    init(url: URL, token: @escaping @Sendable () async -> String?) {
+    init(url: URL, tokens: VoiceAccessTokenProviding, fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
         self.url = url
-        self.token = token
+        self.tokens = tokens
+        self.fetch = fetch
         log.info("Fin de tour — endpoint=\(url.path, privacy: .public)")
     }
     
@@ -26,15 +28,13 @@ final class EndOfTurnDetector: @unchecked Sendable {
             }
         }
         
-        guard let token = await token() else { return nil }
-        
-        var req = VoiceHTTP.authorizedRequest(url, token: token, method: "POST", timeout: timeout)
+        var req = VoiceHTTP.request(url, method: "POST", timeout: timeout)
         req.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
         req.httpBody = body
         
         let t0 = Date()
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await VoiceHTTP.send(req, with: tokens, fetch: fetch)
             guard let http = resp as? HTTPURLResponse else { return nil }
             if http.statusCode == 503 {
                 log.error("EOU: 503 — indisponible")

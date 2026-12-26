@@ -82,36 +82,25 @@ public final class VoiceTopicsClient {
         self.fetch = fetch
     }
     
-    public func topics(forceRefresh: Bool = false) async throws -> [VoiceTopic] {
-        if !forceRefresh, let cached { return cached }
+    public func topics() async throws -> [VoiceTopic] {
+        if let cached { return cached }
         if let inFlight { return try await inFlight.value }
         let url = configuration.topicsURL
         let fetch = fetch
         let tokens = tokens
         let task = Task<[VoiceTopic], Error> { @MainActor in
-            let token: String
-            do { token = try await tokens.accessToken() } catch { throw VoiceHTTP.error(for: error) }
-            let data = try await VoiceHTTP.load(VoiceHTTP.authorizedRequest(url, token: token), fetch: fetch)
+            let data = try await VoiceHTTP.load(VoiceHTTP.request(url), with: tokens, fetch: fetch)
             do { return try VoiceTopic.decodeList(data) } catch { throw VoiceRequestError.badResponse }
         }
         inFlight = task
         defer { inFlight = nil }
-        do {
-            let list = try await task.value
-            cached = list
-            log.info("topics: \(list.count, privacy: .public) room(s)")
-            return list
-        } catch VoiceRequestError.signInRequired {
-            tokens.tokenRejected()
-            throw VoiceRequestError.signInRequired
-        }
+        let list = try await task.value
+        cached = list
+        log.info("topics: \(list.count, privacy: .public) room(s)")
+        return list
     }
     
     public func isCallable(roomID: String) -> Bool {
         cached?.contains { $0.roomID == roomID } ?? false
-    }
-    
-    public func invalidate() {
-        cached = nil
     }
 }

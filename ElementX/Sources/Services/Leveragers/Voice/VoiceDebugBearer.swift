@@ -25,7 +25,7 @@ final class VoiceDebugBearerTokenProvider: VoiceAccessTokenProviding {
         token
     }
     
-    func tokenRejected() {
+    func tokenRejected(_ token: String) {
         MXLog.warning("Leveragers Voice: the DEBUG bearer was refused by the server.")
     }
 }

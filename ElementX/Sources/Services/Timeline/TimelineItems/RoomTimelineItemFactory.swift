@@ -56,6 +56,11 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             if isDM, case .roomCreate = content {
                 return nil
             }
+            // Leveragers: all our rooms are encrypted from their creation, so the notice teaches nothing.
+            if case .roomEncryption = content,
+               RoomEncryptionChange(eventJSON: eventItemProxy.item.lazyProvider.debugInfo().originalJson) == .turnedOn {
+                return nil
+            }
             return buildStateTimelineItem(for: eventItemProxy, state: content, isOutgoing: isOutgoing)
         case .roomMembership(userId: let userID, let displayName, change: let change, let reason):
             if isDM, change == .joined, userID == self.userID {
