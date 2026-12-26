@@ -38,7 +38,15 @@ struct CreateRoomScreen: View {
     var body: some View {
         Form {
             roomSection
-            topicSection
+            // Leveragers: who answers in the room, in place of the topic, when our server lists the agents.
+            if let agentOffer = context.viewState.agentOffer {
+                AgentChoiceSection(offer: agentOffer, choice: $context.agentChoice, mediaProvider: context.mediaProvider) {
+                    focus = nil
+                    context.send(viewAction: .createRoomWithNewAgent)
+                }
+            } else {
+                topicSection
+            }
             if context.viewState.canSelectSpace {
                 selectSpaceSection
             }
@@ -68,10 +76,12 @@ struct CreateRoomScreen: View {
         } header: {
             HStack(alignment: .center, spacing: 16) {
                 roomAvatarButton
+                let hasAgents = context.viewState.agentOffer != nil
+                let name = hasAgents ? LeveragersL10n.roomAgentRoomName : L10n.commonName
                 let nameLabel = if #available(iOS 26, *) {
-                    L10n.commonName
+                    name
                 } else {
-                    L10n.commonName.uppercased()
+                    name.uppercased()
                 }
                 
                 VStack(alignment: .leading, spacing: 8) {
@@ -79,19 +89,25 @@ struct CreateRoomScreen: View {
                         .padding(.leading, ListRowPadding.horizontal)
                         .compoundListSectionHeader()
                     
-                    TextField(L10n.commonName,
+                    TextField(name,
                               text: roomNameBinding,
-                              prompt: Text(L10n.screenCreateRoomNamePlaceholder).foregroundColor(.compound.textSecondary),
+                              prompt: Text(hasAgents ? LeveragersL10n.roomAgentRoomNamePlaceholder : L10n.screenCreateRoomNamePlaceholder).foregroundColor(.compound.textSecondary),
                               axis: .horizontal)
                         .font(.compound.bodyLG)
                         .foregroundStyle(.compound.textPrimary)
                         .tint(.compound.iconAccentTertiary)
                         .focused($focus, equals: .name)
-                        .accessibilityLabel(L10n.commonName)
+                        .accessibilityLabel(name)
                         .accessibilityIdentifier(A11yIdentifiers.createRoomScreen.roomName)
                         .padding(.horizontal, ListRowPadding.horizontal)
                         .padding(.vertical, ListRowPadding.vertical)
                         .background(.compound.bgCanvasDefaultLevel1, in: .rect(cornerRadius: Compound.supportsGlass ? 26 : 12))
+                    
+                    if context.viewState.isNameOptional {
+                        Text(LeveragersL10n.roomAgentNameOptional)
+                            .padding(.horizontal, ListRowPadding.horizontal)
+                            .compoundListSectionFooter()
+                    }
                 }
             }
             .listRowInsets(.init())
@@ -252,7 +268,7 @@ struct CreateRoomScreen: View {
             if context.viewState.isLoadingEditableSpaces, !context.viewState.hasSpaceIfRequired {
                 ProgressView()
             } else {
-                ToolbarButton(role: .confirm(title: L10n.actionCreate)) {
+                ToolbarButton(role: .confirm(title: context.viewState.isNameOptional ? L10n.actionContinue : L10n.actionCreate)) {
                     focus = nil
                     context.send(viewAction: .createRoom)
                 }
@@ -458,16 +474,23 @@ struct CreateRoom_Previews: PreviewProvider, TestablePreview {
         .snapshotPreferences(expect: noSpaceViewModel.context.$viewState.map(\.hasNoSpaceToCreateIn))
     }
     
-    private static func makeViewModel(isKnockingEnabled: Bool = false,
-                                      isSpace: Bool = false,
-                                      selectionMode: CreateRoomScreenSpaceSelectionMode = .editableSpacesList(preSelectedSpace: nil),
-                                      isAliasAvailable: Bool = true,
-                                      editableSpaces: [SpaceServiceRoom] = .mockJoinedSpaces2) -> CreateRoomScreenViewModel {
+    static func makeViewModel(isKnockingEnabled: Bool = false,
+                              isSpace: Bool = false,
+                              selectionMode: CreateRoomScreenSpaceSelectionMode = .editableSpacesList(preSelectedSpace: nil),
+                              isAliasAvailable: Bool = true,
+                              editableSpaces: [SpaceServiceRoom] = .mockJoinedSpaces2,
+                              agentLabels: [String]? = nil) -> CreateRoomScreenViewModel {
         let userSettings = UserSettings.mock()
         userSettings.app.knockingEnabled = isKnockingEnabled
         
+        let userID = "@userid:example.com"
+        var stateEvents = [[String]: String]()
+        if let agentLabels, let space = editableSpaces.first {
+            stateEvents[[space.id, AgentOffer.eventType, ""]] = AgentOffer.mockEventJSON(labels: agentLabels, userID: userID)
+        }
         let clientProxy = ClientProxyMock(.init(userIDServerName: "example.org",
-                                                userID: "@userid:example.com"))
+                                                userID: userID,
+                                                stateEvents: stateEvents))
         clientProxy.isAliasAvailableReturnValue = .success(isAliasAvailable)
         clientProxy.spaceService = SpaceServiceProxyMock(.init(editableSpaces: editableSpaces))
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))

@@ -19,6 +19,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "ActiveCallTimelineItemView_Previews")
     }
 
+    func testAgentChoiceSection() async throws {
+        try await performAccessibilityAudit(named: "AgentChoiceSection_Previews")
+    }
+
     func testAnalyticsPromptScreen() async throws {
         try await performAccessibilityAudit(named: "AnalyticsPromptScreen_Previews")
     }
@@ -121,6 +125,10 @@ extension AccessibilityTests {
 
     func testCopyTextButton() async throws {
         try await performAccessibilityAudit(named: "CopyTextButton_Previews")
+    }
+
+    func testCreateRoomScreenAgents() async throws {
+        try await performAccessibilityAudit(named: "CreateRoomScreenAgents_Previews")
     }
 
     func testCreateRoomSpaceSelectionSheet() async throws {
@@ -557,6 +565,10 @@ extension AccessibilityTests {
 
     func testResolveVerifiedUserSendFailureScreen() async throws {
         try await performAccessibilityAudit(named: "ResolveVerifiedUserSendFailureScreen_Previews")
+    }
+
+    func testRoomAgentArrivalView() async throws {
+        try await performAccessibilityAudit(named: "RoomAgentArrivalView_Previews")
     }
 
     func testRoomAttachmentPicker() async throws {

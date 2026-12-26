@@ -291,6 +291,18 @@ protocol ClientProxyProtocol: AnyObject {
     /// Leveragers: a short-lived token that proves who this account is to the Voice server. It opens nothing on the homeserver.
     func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError>
     
+    /// Leveragers: the agents chosen for the rooms of this account.
+    var roomAgentStore: RoomAgentStore { get }
+    
+    /// Leveragers: a whole state event, with its sender and date, as JSON; `nil` when the room has none.
+    func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError>
+    
+    /// Leveragers: sends a state event that the SDK has no method for.
+    func leveragersSendStateEvent(roomID: String, eventType: String, stateKey: String, contentJSON: String) async -> Result<Void, ClientProxyError>
+    
+    /// Leveragers: the avatars of the joined members of a room, by user ID; empty when they can't be read.
+    func leveragersMemberAvatars(roomID: String) async -> [String: URL]
+    
     // MARK: - Ignored users
     
     func ignoreUser(_ userID: String) async -> Result<Void, ClientProxyError>

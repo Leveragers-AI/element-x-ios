@@ -222,6 +222,8 @@ class StartChatFlowCoordinator: FlowCoordinatorProtocol {
             switch action {
             case .createdRoom(let roomProxy, let spaceRoomListProxy):
                 stateMachine.tryEvent(.createdRoom, userInfo: CreatedRoomResult(roomProxy: roomProxy, spaceRoomListProxy: spaceRoomListProxy))
+            case .createdRoomWithAgent(let roomID):
+                actionsSubject.send(.finished(.room(id: roomID)))
             case .displayMediaPickerWithMode(let mode):
                 stateMachine.tryEvent(.presentRoomAvatarPicker, userInfo: mode)
             case .dismiss:

@@ -2662,6 +2662,11 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
         set(value) { underlyingIsSearchBackfillRunning = value }
     }
     nonisolated(unsafe) var underlyingIsSearchBackfillRunning: Bool!
+    var roomAgentStore: RoomAgentStore {
+        get { return underlyingRoomAgentStore }
+        set(value) { underlyingRoomAgentStore = value }
+    }
+    nonisolated(unsafe) var underlyingRoomAgentStore: RoomAgentStore!
     var liveLocationOwnInfoUpdatesPublisher: AnyPublisher<LiveLocationOwnInfoUpdate, Never> {
         get { return underlyingLiveLocationOwnInfoUpdatesPublisher }
         set(value) { underlyingLiveLocationOwnInfoUpdatesPublisher = value }
@@ -4381,6 +4386,132 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return await leveragersVoiceTokenClosure()
         } else {
             return leveragersVoiceTokenReturnValue
+        }
+    }
+    //MARK: - leveragersStateEvent
+
+    private let leveragersStateEventRoomIDEventTypeStateKeyCallsCountLock = NSLock()
+    private nonisolated(unsafe) var leveragersStateEventRoomIDEventTypeStateKeyUnderlyingCallsCount = 0
+    var leveragersStateEventRoomIDEventTypeStateKeyCallsCount: Int {
+        get { leveragersStateEventRoomIDEventTypeStateKeyCallsCountLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingCallsCount } }
+        set { leveragersStateEventRoomIDEventTypeStateKeyCallsCountLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingCallsCount = newValue } }
+    }
+    var leveragersStateEventRoomIDEventTypeStateKeyCalled: Bool {
+        return leveragersStateEventRoomIDEventTypeStateKeyCallsCount > 0
+    }
+    private let leveragersStateEventRoomIDEventTypeStateKeyReceivedArgumentsLock = NSLock()
+    private nonisolated(unsafe) var leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedArguments: (roomID: String, eventType: String, stateKey: String)?
+    var leveragersStateEventRoomIDEventTypeStateKeyReceivedArguments: (roomID: String, eventType: String, stateKey: String)? {
+        get { leveragersStateEventRoomIDEventTypeStateKeyReceivedArgumentsLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedArguments } }
+        set { leveragersStateEventRoomIDEventTypeStateKeyReceivedArgumentsLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedArguments = newValue } }
+    }
+    private let leveragersStateEventRoomIDEventTypeStateKeyReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedInvocations: [(roomID: String, eventType: String, stateKey: String)] = []
+    var leveragersStateEventRoomIDEventTypeStateKeyReceivedInvocations: [(roomID: String, eventType: String, stateKey: String)] {
+        get { leveragersStateEventRoomIDEventTypeStateKeyReceivedInvocationsLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedInvocations } }
+        set { leveragersStateEventRoomIDEventTypeStateKeyReceivedInvocationsLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let leveragersStateEventRoomIDEventTypeStateKeyReturnValueLock = NSLock()
+    private nonisolated(unsafe) var leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReturnValue: Result<Data?, ClientProxyError>!
+    var leveragersStateEventRoomIDEventTypeStateKeyReturnValue: Result<Data?, ClientProxyError>! {
+        get { leveragersStateEventRoomIDEventTypeStateKeyReturnValueLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReturnValue } }
+        set { leveragersStateEventRoomIDEventTypeStateKeyReturnValueLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var leveragersStateEventRoomIDEventTypeStateKeyClosure: ((String, String, String) async -> Result<Data?, ClientProxyError>)?
+
+    @concurrent func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError> {
+        leveragersStateEventRoomIDEventTypeStateKeyCallsCountLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingCallsCount += 1 }
+        leveragersStateEventRoomIDEventTypeStateKeyReceivedArguments = (roomID: roomID, eventType: eventType, stateKey: stateKey)
+        leveragersStateEventRoomIDEventTypeStateKeyReceivedInvocationsLock.withLock { leveragersStateEventRoomIDEventTypeStateKeyUnderlyingReceivedInvocations.append((roomID: roomID, eventType: eventType, stateKey: stateKey)) }
+        if let leveragersStateEventRoomIDEventTypeStateKeyClosure = leveragersStateEventRoomIDEventTypeStateKeyClosure {
+            return await leveragersStateEventRoomIDEventTypeStateKeyClosure(roomID, eventType, stateKey)
+        } else {
+            return leveragersStateEventRoomIDEventTypeStateKeyReturnValue
+        }
+    }
+    //MARK: - leveragersSendStateEvent
+
+    private let leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCallsCountLock = NSLock()
+    private nonisolated(unsafe) var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingCallsCount = 0
+    var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCallsCount: Int {
+        get { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCallsCountLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingCallsCount } }
+        set { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCallsCountLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingCallsCount = newValue } }
+    }
+    var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCalled: Bool {
+        return leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCallsCount > 0
+    }
+    private let leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedArgumentsLock = NSLock()
+    private nonisolated(unsafe) var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedArguments: (roomID: String, eventType: String, stateKey: String, contentJSON: String)?
+    var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedArguments: (roomID: String, eventType: String, stateKey: String, contentJSON: String)? {
+        get { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedArgumentsLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedArguments } }
+        set { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedArgumentsLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedArguments = newValue } }
+    }
+    private let leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedInvocations: [(roomID: String, eventType: String, stateKey: String, contentJSON: String)] = []
+    var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedInvocations: [(roomID: String, eventType: String, stateKey: String, contentJSON: String)] {
+        get { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedInvocationsLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedInvocations } }
+        set { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedInvocationsLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValueLock = NSLock()
+    private nonisolated(unsafe) var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReturnValue: Result<Void, ClientProxyError>!
+    var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValue: Result<Void, ClientProxyError>! {
+        get { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValueLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReturnValue } }
+        set { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValueLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONClosure: ((String, String, String, String) async -> Result<Void, ClientProxyError>)?
+
+    @concurrent func leveragersSendStateEvent(roomID: String, eventType: String, stateKey: String, contentJSON: String) async -> Result<Void, ClientProxyError> {
+        leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONCallsCountLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingCallsCount += 1 }
+        leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedArguments = (roomID: roomID, eventType: eventType, stateKey: stateKey, contentJSON: contentJSON)
+        leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReceivedInvocationsLock.withLock { leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONUnderlyingReceivedInvocations.append((roomID: roomID, eventType: eventType, stateKey: stateKey, contentJSON: contentJSON)) }
+        if let leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONClosure = leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONClosure {
+            return await leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONClosure(roomID, eventType, stateKey, contentJSON)
+        } else {
+            return leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValue
+        }
+    }
+    //MARK: - leveragersMemberAvatars
+
+    private let leveragersMemberAvatarsRoomIDCallsCountLock = NSLock()
+    private nonisolated(unsafe) var leveragersMemberAvatarsRoomIDUnderlyingCallsCount = 0
+    var leveragersMemberAvatarsRoomIDCallsCount: Int {
+        get { leveragersMemberAvatarsRoomIDCallsCountLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingCallsCount } }
+        set { leveragersMemberAvatarsRoomIDCallsCountLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingCallsCount = newValue } }
+    }
+    var leveragersMemberAvatarsRoomIDCalled: Bool {
+        return leveragersMemberAvatarsRoomIDCallsCount > 0
+    }
+    private let leveragersMemberAvatarsRoomIDReceivedRoomIDLock = NSLock()
+    private nonisolated(unsafe) var leveragersMemberAvatarsRoomIDUnderlyingReceivedRoomID: String?
+    var leveragersMemberAvatarsRoomIDReceivedRoomID: String? {
+        get { leveragersMemberAvatarsRoomIDReceivedRoomIDLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReceivedRoomID } }
+        set { leveragersMemberAvatarsRoomIDReceivedRoomIDLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReceivedRoomID = newValue } }
+    }
+    private let leveragersMemberAvatarsRoomIDReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var leveragersMemberAvatarsRoomIDUnderlyingReceivedInvocations: [String] = []
+    var leveragersMemberAvatarsRoomIDReceivedInvocations: [String] {
+        get { leveragersMemberAvatarsRoomIDReceivedInvocationsLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReceivedInvocations } }
+        set { leveragersMemberAvatarsRoomIDReceivedInvocationsLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let leveragersMemberAvatarsRoomIDReturnValueLock = NSLock()
+    private nonisolated(unsafe) var leveragersMemberAvatarsRoomIDUnderlyingReturnValue: [String: URL]!
+    var leveragersMemberAvatarsRoomIDReturnValue: [String: URL]! {
+        get { leveragersMemberAvatarsRoomIDReturnValueLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReturnValue } }
+        set { leveragersMemberAvatarsRoomIDReturnValueLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var leveragersMemberAvatarsRoomIDClosure: ((String) async -> [String: URL])?
+
+    @concurrent func leveragersMemberAvatars(roomID: String) async -> [String: URL] {
+        leveragersMemberAvatarsRoomIDCallsCountLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingCallsCount += 1 }
+        leveragersMemberAvatarsRoomIDReceivedRoomID = roomID
+        leveragersMemberAvatarsRoomIDReceivedInvocationsLock.withLock { leveragersMemberAvatarsRoomIDUnderlyingReceivedInvocations.append(roomID) }
+        if let leveragersMemberAvatarsRoomIDClosure = leveragersMemberAvatarsRoomIDClosure {
+            return await leveragersMemberAvatarsRoomIDClosure(roomID)
+        } else {
+            return leveragersMemberAvatarsRoomIDReturnValue
         }
     }
     //MARK: - ignoreUser

@@ -21,6 +21,7 @@ struct CreateRoomScreenCoordinatorParameters {
 
 enum CreateRoomScreenCoordinatorAction {
     case createdRoom(JoinedRoomProxyProtocol, SpaceRoomListProxyProtocol?)
+    case createdRoomWithAgent(roomID: String)
     case displayMediaPickerWithMode(MediaPickerScreenMode)
     case dismiss
 }
@@ -50,6 +51,8 @@ final class CreateRoomScreenCoordinator: CoordinatorProtocol {
             switch action {
             case .createdRoom(let roomProxy, let spaceRoomListProxy):
                 actionsSubject.send(.createdRoom(roomProxy, spaceRoomListProxy))
+            case .createdRoomWithAgent(let roomID):
+                actionsSubject.send(.createdRoomWithAgent(roomID: roomID))
             case .displayCameraPicker:
                 actionsSubject.send(.displayMediaPickerWithMode(.init(source: .camera, selectionType: .single)))
             case .displayMediaPicker:

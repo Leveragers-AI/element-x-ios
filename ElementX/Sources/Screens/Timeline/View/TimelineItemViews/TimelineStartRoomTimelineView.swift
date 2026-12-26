@@ -14,6 +14,15 @@ struct TimelineStartRoomTimelineView: View {
     @Environment(\.timelineContext) private var context
     
     var body: some View {
+        if let context {
+            // Leveragers: says who answers in a room created with a chosen agent.
+            RoomAgentStartView(context: context, roomName: timelineItem.name) { content }
+        } else {
+            content
+        }
+    }
+    
+    private var content: some View {
         VStack(spacing: 14) {
             if context?.viewState.hasPredecessor == true {
                 upgradeDialogue

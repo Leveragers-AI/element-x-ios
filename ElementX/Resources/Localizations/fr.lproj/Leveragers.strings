@@ -123,3 +123,43 @@
 "screen_recovery_key_confirm_leveragers_wrong" = "Cette clé ne correspond pas. Vérifiez chaque groupe de caractères.";
 /* Identity confirmation with the recovery key: below the button. */
 "screen_recovery_key_confirm_leveragers_help" = "Vous n'avez pas votre clé ? Demandez-la à l'équipe Leveragers.";
+/* Room creation with a choice of agent: label of the name field. */
+"room_agent_room_name" = "Nom du salon";
+/* Room creation with a choice of agent: example in the name field. */
+"room_agent_room_name_placeholder" = "Ex. Campagne de janvier";
+/* Room creation: above the list of agents. */
+"room_agent_legend" = "Avec quel agent ?";
+/* Room creation: under the name of the main agent. */
+"room_agent_main_agent" = "Agent principal";
+/* Room creation: search field above a long list of agents. */
+"room_agent_search" = "Rechercher un agent";
+/* Room creation: the search found nothing. */
+"room_agent_no_match" = "Aucun agent à ce nom.";
+/* Room creation: last row of the list of agents. */
+"room_agent_create" = "Créer un nouvel agent";
+/* Room creation: under "Create a new agent". The parameter is the main agent. */
+"room_agent_create_detail" = "%1$@ vous pose quelques questions";
+/* Room creation with a single agent: link that creates the room of a new agent. */
+"room_agent_create_instead" = "Créer plutôt un nouvel agent";
+/* Room creation for a new agent: under the name field. */
+"room_agent_name_optional" = "Facultatif : sinon, le salon prend le nom de l'agent.";
+/* Name of the room of a new agent, until it has one. */
+"room_agent_unnamed_room" = "Nouvel agent";
+/* Start of a room: the agent hasn't joined yet, animated dots follow. */
+"room_agent_arriving" = "%1$@ arrive";
+/* In place of the composer while the agent hasn't joined. */
+"room_agent_arriving_bar" = "%1$@ arrive…";
+/* Start of a room: the agent is there. */
+"room_agent_answers_here" = "%1$@ vous répond dans ce salon.";
+/* Start of a room for a new agent. The parameter is the main agent. */
+"room_agent_creating_here" = "%1$@ vous pose quelques questions pour créer votre nouvel agent.";
+/* Start of a room: the agent still hasn't joined. */
+"room_agent_missing_title" = "%1$@ n'a pas pu rejoindre ce salon";
+/* Start of a room: under the title when the agent hasn't joined. */
+"room_agent_missing_detail" = "Votre salon est bien créé.";
+/* Start of a room: button that asks for the main agent instead. */
+"room_agent_continue_with" = "Continuer avec %1$@";
+/* In place of the composer when the agent hasn't joined. */
+"room_agent_missing_bar" = "Choisissez qui vous répond";
+/* In place of the composer when the main agent hasn't joined. */
+"room_agent_missing_bar_main" = "Réessayez pour pouvoir écrire";
