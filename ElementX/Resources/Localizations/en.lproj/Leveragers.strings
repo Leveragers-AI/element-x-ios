@@ -123,3 +123,43 @@
 "screen_recovery_key_confirm_leveragers_wrong" = "This key doesn't match. Check each group of characters.";
 /* Identity confirmation with the recovery key: below the button. */
 "screen_recovery_key_confirm_leveragers_help" = "Don't have your key? Ask the Leveragers team for it.";
+/* Room creation with a choice of agent: label of the name field. */
+"room_agent_room_name" = "Room name";
+/* Room creation with a choice of agent: example in the name field. */
+"room_agent_room_name_placeholder" = "E.g. January campaign";
+/* Room creation: above the list of agents. */
+"room_agent_legend" = "With which agent?";
+/* Room creation: under the name of the main agent. */
+"room_agent_main_agent" = "Main agent";
+/* Room creation: search field above a long list of agents. */
+"room_agent_search" = "Search for an agent";
+/* Room creation: the search found nothing. */
+"room_agent_no_match" = "No agent with that name.";
+/* Room creation: last row of the list of agents. */
+"room_agent_create" = "Create a new agent";
+/* Room creation: under "Create a new agent". The parameter is the main agent. */
+"room_agent_create_detail" = "%1$@ asks you a few questions";
+/* Room creation with a single agent: link that creates the room of a new agent. */
+"room_agent_create_instead" = "Create a new agent instead";
+/* Room creation for a new agent: under the name field. */
+"room_agent_name_optional" = "Optional: otherwise, the room takes the agent's name.";
+/* Name of the room of a new agent, until it has one. */
+"room_agent_unnamed_room" = "New agent";
+/* Start of a room: the agent hasn't joined yet, animated dots follow. */
+"room_agent_arriving" = "%1$@ is on the way";
+/* In place of the composer while the agent hasn't joined. */
+"room_agent_arriving_bar" = "%1$@ is on the way…";
+/* Start of a room: the agent is there. */
+"room_agent_answers_here" = "%1$@ answers you in this room.";
+/* Start of a room for a new agent. The parameter is the main agent. */
+"room_agent_creating_here" = "%1$@ asks you a few questions to create your new agent.";
+/* Start of a room: the agent still hasn't joined. */
+"room_agent_missing_title" = "%1$@ couldn't join this room";
+/* Start of a room: under the title when the agent hasn't joined. */
+"room_agent_missing_detail" = "Your room has been created.";
+/* Start of a room: button that asks for the main agent instead. */
+"room_agent_continue_with" = "Continue with %1$@";
+/* In place of the composer when the agent hasn't joined. */
+"room_agent_missing_bar" = "Choose who answers you";
+/* In place of the composer when the main agent hasn't joined. */
+"room_agent_missing_bar_main" = "Try again to be able to write";

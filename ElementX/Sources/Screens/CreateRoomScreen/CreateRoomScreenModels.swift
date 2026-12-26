@@ -20,6 +20,8 @@ enum CreateRoomScreenErrorType: Error {
 
 enum CreateRoomScreenViewModelAction {
     case createdRoom(JoinedRoomProxyProtocol, SpaceRoomListProxyProtocol?)
+    /// Leveragers: the agent chosen for this room only joins it while the person is alone there, so nobody is invited.
+    case createdRoomWithAgent(roomID: String)
     case displayMediaPicker
     case displayCameraPicker
     case displayFilePicker
@@ -57,7 +59,15 @@ struct CreateRoomScreenViewState: BindableState {
     var avatarImage: UIImage?
     
     var canCreateRoom: Bool {
-        !roomName.isBlank && aliasErrors.isEmpty && hasSpaceIfRequired
+        (!roomName.isBlank || isNameOptional) && aliasErrors.isEmpty && hasSpaceIfRequired
+    }
+    
+    /// Leveragers: the agents to choose from in the selected space, `nil` without a list from our server.
+    var agentOffer: AgentOffer?
+    
+    /// Leveragers: the room of a new agent can go without a name, it then takes the agent's.
+    var isNameOptional: Bool {
+        agentOffer != nil && bindings.agentChoice == .new
     }
     
     /// Leveragers: whether a space is chosen when the room can't be created outside of one.
@@ -115,6 +125,8 @@ struct CreateRoomScreenViewStateBindings {
     var roomTopic: String
     var selectedAccessType: CreateRoomScreenAccessType
     var selectedSpace: SpaceServiceRoom?
+    /// Leveragers: who answers in the room, when there is a list of agents.
+    var agentChoice: AgentChoice?
     
     var showAttachmentConfirmationDialog = false
     var showSpaceSelectionSheet = false
@@ -126,6 +138,8 @@ struct CreateRoomScreenViewStateBindings {
 enum CreateRoomScreenViewAction {
     case dismiss
     case createRoom
+    /// Leveragers: with a single agent there is no list, the room of a new agent is created at once.
+    case createRoomWithNewAgent
     case displayCameraPicker
     case displayMediaPicker
     case displayFilePicker

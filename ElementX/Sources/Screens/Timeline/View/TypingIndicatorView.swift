@@ -147,7 +147,7 @@ struct TypingIndicatorView: View {
 }
 
 /// Leveragers: Element Web's typing dots, a wave that lifts, enlarges and darkens each dot in turn.
-private struct TypingDotsView: View {
+struct TypingDotsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     // Element Web's `lv-frappe` animation: dots 6 pt wide, 10 pt apart, one wave every 1.33 s.

@@ -34,6 +34,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private let userSettings: UserSettings
     private let analyticsService: AnalyticsServiceProtocol
     private let emojiProvider: EmojiProviderProtocol
+    private let roomAgentTracker: RoomAgentTracker?
     
     private let timelineInteractionHandler: TimelineInteractionHandler
     
@@ -64,8 +65,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
          analyticsService: AnalyticsServiceProtocol,
          emojiProvider: EmojiProviderProtocol,
          linkMetadataProvider: LinkMetadataProviderProtocol,
-         timelineControllerFactory: TimelineControllerFactoryProtocol) {
+         timelineControllerFactory: TimelineControllerFactoryProtocol,
+         roomAgentTracker: RoomAgentTracker? = nil) {
         self.roomProxy = roomProxy
+        self.roomAgentTracker = roomAgentTracker
         self.timelineController = timelineController
         self.userSession = userSession
         self.mediaPlayerProvider = mediaPlayerProvider
@@ -122,6 +125,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         setupSubscriptions()
+        setupRoomAgent()
         setupDirectRoomSubscriptionsIfNeeded()
         
         state.audioPlayerStateProvider = { [weak self] itemID -> AudioPlayerState? in
@@ -224,6 +228,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .displayThread(let itemID):
             actionsSubject.send(.displayThread(itemID: itemID))
         case .handlePasteOrDrop(let providers):
+            guard state.roomAgent?.isComposerClosed != true else { return } // Leveragers
             timelineInteractionHandler.handlePasteOrDrop(providers)
         case .handlePollAction(let pollAction):
             handlePollAction(pollAction)
@@ -252,6 +257,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
         case .voiceCallAgain:
             VoiceCallState.shared.requestCall(roomID: roomProxy.id)
+        case .roomAgent(let action):
+            process(roomAgentAction: action)
         }
     }
     
@@ -359,20 +366,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             hideFocusLoadingIndicator()
             analyticsService.signpost.finishTransaction(.notificationToMessage)
         }
-    }
-    
-    private func editLastMessage() {
-        guard let item = timelineController.timelineItems.reversed().first(where: {
-            guard let item = $0 as? EventBasedMessageTimelineItemProtocol else {
-                return false
-            }
-            
-            return item.sender.id == roomProxy.ownUserID && item.isEditable
-        }) else {
-            return
-        }
-        
-        timelineInteractionHandler.handleTimelineItemMenuAction(.edit, itemID: item.id)
     }
     
     private func attach(_ attachment: ComposerAttachmentType) {
@@ -1303,6 +1296,20 @@ private extension TimelineViewModel {
 // MARK: - Selection
 
 extension TimelineViewModel {
+    private func editLastMessage() {
+        guard let item = timelineController.timelineItems.reversed().first(where: {
+            guard let item = $0 as? EventBasedMessageTimelineItemProtocol else {
+                return false
+            }
+            
+            return item.sender.id == roomProxy.ownUserID && item.isEditable
+        }) else {
+            return
+        }
+        
+        timelineInteractionHandler.handleTimelineItemMenuAction(.edit, itemID: item.id)
+    }
+    
     private func startSelection(itemID: TimelineItemIdentifier) {
         guard let eventID = selectableEventID(for: itemID) else { return }
         
@@ -1378,6 +1385,41 @@ extension TimelineViewModel {
                                                               type: .toast,
                                                               title: L10n.screenRoomMaximumMessagesSelected,
                                                               icon: \.info))
+    }
+}
+
+// MARK: - Leveragers
+
+private extension TimelineViewModel {
+    /// The start of the room follows the agent chosen for it.
+    func setupRoomAgent() {
+        guard let roomAgentTracker else { return }
+        state.roomAgent = roomAgentTracker.arrivalPublisher.value
+        roomAgentTracker.arrivalPublisher
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .weakAssign(to: \.state.roomAgent, on: self)
+            .store(in: &cancellables)
+    }
+    
+    func process(roomAgentAction: TimelineViewRoomAgentAction) {
+        switch roomAgentAction {
+        case .startOfRoomAppeared:
+            roomAgentTracker?.startOfRoomAppeared()
+        case .askAgain:
+            Task { await askForRoomAgent { await $0.askAgain() } }
+        case .continueWithMainAgent:
+            Task { await askForRoomAgent { await $0.continueWithMainAgent() } }
+        }
+    }
+    
+    func askForRoomAgent(_ ask: (RoomAgentTracker) async -> Bool) async {
+        guard let roomAgentTracker, !state.isAskingForRoomAgent else { return }
+        state.isAskingForRoomAgent = true
+        if await !ask(roomAgentTracker) {
+            displayErrorToast(L10n.errorUnknown)
+        }
+        state.isAskingForRoomAgent = false
     }
 }
 

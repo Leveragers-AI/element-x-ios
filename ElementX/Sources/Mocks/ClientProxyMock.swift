@@ -24,6 +24,8 @@ struct ClientProxyMockConfiguration {
     var roomDirectorySearchProxy: RoomDirectorySearchProxyProtocol?
     var homeserverReachability: HomeserverReachability = .reachable
     var overrides = Overrides()
+    /// Leveragers: the state events that can be read, as JSON, by room ID, event type and state key.
+    var stateEvents: [[String]: String] = [:]
     
     var recoveryState: SecureBackupRecoveryState = .enabled
     
@@ -89,6 +91,12 @@ extension ClientProxyMock {
         
         webRoomListSectionsSkippingReturnValue = .success(.empty)
         leveragersVoiceEnabledInSpacesReturnValue = false
+        roomAgentStore = RoomAgentStore()
+        leveragersStateEventRoomIDEventTypeStateKeyClosure = { roomID, eventType, stateKey in
+            .success(configuration.stateEvents[[roomID, eventType, stateKey]].map { Data($0.utf8) })
+        }
+        leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValue = .success(())
+        leveragersMemberAvatarsRoomIDReturnValue = [:]
         leveragersVoiceTokenReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
