@@ -54,7 +54,8 @@ final class AgentCutTests: XCTestCase {
         return cut
     }
     
-    /// Fait jouer l'agent ; rend la première fois où le micro reste au-dessus du seuil assez longtemps pour couper.
+    /// Fait jouer l'agent ; rend la première fois où le micro reste au-dessus du seuil assez longtemps pour couper, une
+    /// fois l'écho mesuré.
     @discardableResult
     private func play(_ levels: [Double], heard: [Double], buffer: Double, from start: Double, on cut: inout AgentCut) -> Double? {
         cut.agentStops()
@@ -64,7 +65,7 @@ final class AgentCutTests: XCTestCase {
         for (i, mic) in heard.enumerated() {
             let now = start + Double(i + 1) * buffer
             loud = mic >= cut.hears(mic, for: buffer, at: now).threshold ? loud + buffer : 0
-            if first == nil, loud >= VoiceAudio.Config.call.bargeInOnset { first = now - start }
+            if first == nil, cut.isKnown, loud >= VoiceAudio.Config.call.bargeInOnset { first = now - start }
         }
         return first
     }
@@ -310,6 +311,32 @@ final class AgentCutTests: XCTestCase {
         XCTAssertFalse(silent.isKnown, "the loudspeaker played nothing")
     }
     
+    func testAnAnswerMeasuresWhatTheGreetingCouldNot() {
+        for ratio in [0.02, 0.3, 0.7] {
+            for seed in UInt64(1)...20 {
+                var cut = cut()
+                for (i, level) in FakeAgent(seconds: 2).levels.enumerated() { cut.agentPlays(level, at: Double(i) * FakeAgent.hop) }
+                for i in 1...25 {
+                    if i == 8 { cut.loseTrackOfTime() }
+                    _ = cut.hears(0.01, for: 0.085, at: Double(i) * 0.085)
+                }
+                cut.agentStops()
+                XCTAssertFalse(cut.isKnown, "the output changed during the greeting")
+                
+                var agent = FakeAgent(seconds: 12, seed: seed)
+                XCTAssertNil(play(agent.levels, heard: agent.echo(ratio, buffer: 0.085), buffer: 0.085, from: 100, on: &cut), "ratio \(ratio), seed \(seed)")
+                XCTAssertTrue(cut.isKnown, "before the answer is over")
+            }
+        }
+    }
+    
+    func testAnEchoLouderThanTheAgentIsNotMeasuredDuringAnAnswerEither() {
+        var cut = cut()
+        var agent = FakeAgent(seconds: 12)
+        play(agent.levels, heard: agent.echo(1.5, buffer: 0.085), buffer: 0.085, from: 0, on: &cut)
+        XCTAssertFalse(cut.isKnown)
+    }
+    
     func testTheMeasureBelongsToItsRoute() {
         var cut = cut()
         greet(0.4, on: &cut)
@@ -424,12 +451,32 @@ final class CutInTheEngineTests: XCTestCase {
     }
     
     func testWithoutAMeasureNothingChanges() {
+        for (voice, cuts) in [(0.055, 0), (0.065, 1)] {
+            let mic = mic()
+            mic.audio.setRoute(.speaker)
+            mic.audio.setAssistantSpeaking(true, echoSettled: true)
+            mic.audio.agentPlays([(0, 0.2)], from: mic.time.value)
+            mic.speak(0.5, level: 0)
+            mic.speak(0.4, level: voice)
+            XCTAssertEqual(bargeIns.value, cuts)
+        }
+    }
+    
+    func testTheFirstAnswerCanBeCutWhenTheOutputChangedDuringTheGreeting() {
         let mic = mic()
         mic.audio.setRoute(.speaker)
-        mic.audio.setAssistantSpeaking(true, echoSettled: true)
-        answer(3, echo: 0, voice: 0.055, at: 1, in: mic)
-        XCTAssertEqual(bargeIns.value, 0)
-        answer(3, echo: 0, voice: 0.065, at: 1, in: mic)
+        mic.audio.beginPlayback()
+        mic.audio.agentPlays((0..<48).map { (Double($0) * 0.04, 0.3) }, from: mic.time.value)
+        mic.speak(0.6, level: 0.01)
+        mic.audio.outputChanged()
+        mic.speak(1.6, level: 0.01)
+        mic.audio.beginPlayback()
+        XCTAssertFalse(mic.audio.knowsLoudspeaker)
+        
+        mic.audio.setAssistantSpeaking(true)
+        answer(6, echo: 0.05, in: mic)
+        XCTAssertEqual(bargeIns.value, 0, "its own voice")
+        answer(3, echo: 0.05, voice: 0.28, at: 1, in: mic)
         XCTAssertEqual(bargeIns.value, 1)
     }
     

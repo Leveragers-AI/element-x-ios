@@ -38,8 +38,8 @@ struct CrossTalk: Sendable, Equatable {
 /// Quel niveau, au micro, est une voix qui coupe l'agent ?
 ///
 /// Le micro entend aussi le haut-parleur, plus ou moins fort selon le volume et le téléphone. Ce rapport se mesure
-/// pendant l'accueil, puis à chaque réponse ; une voix coupe quand le micro dépasse nettement ce que l'écho seul
-/// donnerait.
+/// pendant l'accueil, puis à chaque réponse ; sans mesure, la réponse en cours en donne une dès qu'elle est assez longue.
+/// Une voix coupe quand le micro dépasse nettement ce que l'écho seul donnerait.
 struct AgentCut {
     /// Ce que le micro a entendu des dernières réponses, rapporté à ce que le haut-parleur jouait.
     struct Measure: Sendable {
@@ -95,6 +95,8 @@ struct AgentCut {
     var measures: [AudioRoute: Measure] = [:]
     /// La réponse en cours, qui comptera une fois finie.
     private var answer = Measure()
+    /// Son écho, tant qu'aucune mesure n'existe : l'accueil n'en laisse pas si la sortie audio change pendant qu'il joue.
+    private var echoSoFar: Double?
     private var heard: [(at: Double, level: Double)] = []
     private var played: [(at: Double, level: Double)] = []
     /// Le plus fort de la réponse, quand l'heure de ses sons est perdue.
@@ -104,7 +106,7 @@ struct AgentCut {
         self.unmeasured = unmeasured
     }
     
-    private var echo: Double? { measures[route]?.echo }
+    private var echo: Double? { measures[route]?.echo ?? echoSoFar }
     
     /// Sait-on ce qui sépare une voix de l'écho ? Oui avec un casque, sinon après une mesure. Le Bluetooth se mesure
     /// aussi : iOS ne distingue pas des écouteurs, que le micro n'entend pas, d'une voiture ou d'une enceinte.
@@ -147,11 +149,16 @@ struct AgentCut {
         heard.append((now, mic))
         guard speaker >= Self.audible else { return }
         answer.add(heard.reduce(0) { max($0, $1.level) } / speaker, for: seconds)
+        guard measures[route]?.echo == nil else { return }
+        var soFar = Measure()
+        soFar.add(answer)
+        echoSoFar = soFar.echo
     }
     
     private mutating func learn(on route: AudioRoute) {
         measures[route, default: Measure()].add(answer)
         answer = Measure()
+        echoSoFar = nil
         heard = []
     }
 }

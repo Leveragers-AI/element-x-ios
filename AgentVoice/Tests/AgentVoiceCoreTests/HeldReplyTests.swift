@@ -655,7 +655,8 @@ final class HeldReplyTests: XCTestCase {
             await ready()
             mic = FakeMic(engines[1], time: mic.time)
             mic.audio.setRoute(route)
-            await answer(turn: 1)
+            // Trop court pour une mesure : seule celle d'avant la coupure peut servir.
+            await answer(turn: 1, lasting: 0.6)
             mic.speak(0.6, level: 0.05)
             await pass(0.1)
             XCTAssertEqual(model.assistantSpeaking, !cuts, "\(route)")
@@ -670,7 +671,8 @@ final class HeldReplyTests: XCTestCase {
         await connected(2)
         await ready()
         mic = FakeMic(engines[1], time: mic.time)
-        await answer(turn: 1)
+        // Trop court pour une mesure : celle de l'appel d'avant ne sert pas.
+        await answer(turn: 1, lasting: 0.6)
         mic.speak(0.6, level: 0.2)
         await pass(0.1)
         XCTAssertTrue(model.assistantSpeaking)
