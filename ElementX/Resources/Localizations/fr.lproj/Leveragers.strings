@@ -123,3 +123,123 @@
 "screen_recovery_key_confirm_leveragers_wrong" = "Cette clé ne correspond pas. Vérifiez chaque groupe de caractères.";
 /* Identity confirmation with the recovery key: below the button. */
 "screen_recovery_key_confirm_leveragers_help" = "Vous n'avez pas votre clé ? Demandez-la à l'équipe Leveragers.";
+/* Platform card: a member. */
+"platform_notice_a_member" = "un membre";
+/* Platform card: app open. */
+"platform_notice_app_open" = "Ouvrir";
+/* Platform card: app shared; %1$@ = name. */
+"platform_notice_app_shared" = "%1$@ vient de te partager une application";
+/* Platform card: app shared member; %1$@ = name; %2$@ = person. */
+"platform_notice_app_shared_member" = "%1$@ vient de partager une application avec %2$@";
+/* Platform card: claude login. */
+"platform_notice_claude_login" = "Ton compte Claude est déconnecté";
+/* Platform card: claude login detail. */
+"platform_notice_claude_login_detail" = "Tes messages sont gardés et seront traités dès la reconnexion.";
+/* Platform card: claude login member; %1$@ = of. */
+"platform_notice_claude_login_member" = "Le compte Claude %1$@ est déconnecté";
+/* Platform card: claude login member detail. */
+"platform_notice_claude_login_member_detail" = "Ses messages sont gardés et seront traités dès la reconnexion.";
+/* Platform card: claude restored. */
+"platform_notice_claude_restored" = "Ton compte Claude est reconnecté";
+/* Platform card: claude restored detail. */
+"platform_notice_claude_restored_detail" = "Tu peux reprendre, tes messages en attente sont en cours de traitement.";
+/* Platform card: claude restored member; %1$@ = of. */
+"platform_notice_claude_restored_member" = "Le compte Claude %1$@ est reconnecté";
+/* Platform card: claude restored member detail. */
+"platform_notice_claude_restored_member_detail" = "Ses messages en attente sont en cours de traitement.";
+/* Platform card: connect. */
+"platform_notice_connect" = "Connecter";
+/* Platform card: connect detail minutes; %1$@ = minutes. */
+"platform_notice_connect_detail_minutes" = "Lien valable %1$@ minutes";
+/* Platform card: connect request; %1$@ = service; %2$@ = agent. */
+"platform_notice_connect_request" = "Pour utiliser %1$@, %2$@ a besoin que tu connectes ton compte";
+/* Platform card: connect request member; %1$@ = agent; %2$@ = of; %3$@ = service. */
+"platform_notice_connect_request_member" = "%1$@ a besoin du compte %3$@ %2$@";
+/* Platform card: connect title; %1$@ = service. */
+"platform_notice_connect_title" = "Compte %1$@";
+/* Platform card: integration broken; %1$@ = service. */
+"platform_notice_integration_broken" = "%1$@ ne fonctionne plus";
+/* Platform card: integration broken detail. */
+"platform_notice_integration_broken_detail" = "Reconnecte ton compte pour que tes agents puissent s'en servir.";
+/* Platform card: integration broken member; %1$@ = of; %2$@ = service. */
+"platform_notice_integration_broken_member" = "Le compte %2$@ %1$@ ne fonctionne plus";
+/* Platform card: integration broken member detail. */
+"platform_notice_integration_broken_member_detail" = "Ses agents ne peuvent plus s'en servir.";
+/* Platform card: key add. */
+"platform_notice_key_add" = "Ajouter ma clé";
+/* Platform card: key detail. */
+"platform_notice_key_detail" = "Page sécurisée";
+/* Platform card: key detail minutes; %1$@ = minutes. */
+"platform_notice_key_detail_minutes" = "Page sécurisée, ouverte %1$@ minutes";
+/* Platform card: key request; %1$@ = service; %2$@ = agent. */
+"platform_notice_key_request" = "Pour connecter %1$@, %2$@ a besoin de ta clé";
+/* Platform card: key request member; %1$@ = agent; %2$@ = of; %3$@ = service. */
+"platform_notice_key_request_member" = "%1$@ a besoin de la clé %3$@ %2$@";
+/* Platform card: key title; %1$@ = service. */
+"platform_notice_key_title" = "Clé %1$@";
+/* Platform card: message failed. */
+"platform_notice_message_failed" = "Ton message n'a pas été traité";
+/* Platform card: message failed detail. */
+"platform_notice_message_failed_detail" = "Réessaie dans quelques instants.";
+/* Platform card: message failed member; %1$@ = of. */
+"platform_notice_message_failed_member" = "Le message %1$@ n'a pas été traité";
+/* Platform card: message held. */
+"platform_notice_message_held" = "Ton message est en attente";
+/* Platform card: message held claude. */
+"platform_notice_message_held_claude" = "Il sera traité dès que ton compte Claude sera reconnecté.";
+/* Platform card: message held limit. */
+"platform_notice_message_held_limit" = "Il sera traité dès que ta limite d'utilisation sera réinitialisée.";
+/* Platform card: message held member; %1$@ = of. */
+"platform_notice_message_held_member" = "Le message %1$@ est en attente";
+/* Platform card: message held member claude. */
+"platform_notice_message_held_member_claude" = "Il sera traité dès que son compte Claude sera reconnecté.";
+/* Platform card: message held member limit. */
+"platform_notice_message_held_member_limit" = "Il sera traité dès que sa limite d'utilisation sera réinitialisée.";
+/* Platform card: message unread; %1$@ = agent. */
+"platform_notice_message_unread" = "%1$@ n'a pas pu lire ton message";
+/* Platform card: message unread detail. */
+"platform_notice_message_unread_detail" = "Envoie-le à nouveau pour avoir une réponse.";
+/* Platform card: message unread member; %1$@ = agent; %2$@ = of. */
+"platform_notice_message_unread_member" = "%1$@ n'a pas pu lire le message %2$@";
+/* Platform card: of member. */
+"platform_notice_of_member" = "d'un membre";
+/* Platform card: of name; %1$@ = name. */
+"platform_notice_of_name" = "de %1$@";
+/* Platform card: of name vowel; %1$@ = name. */
+"platform_notice_of_name_vowel" = "d'%1$@";
+/* Platform card: reconnect. */
+"platform_notice_reconnect" = "Reconnecter";
+/* Platform card: skill detail. */
+"platform_notice_skill_detail" = "Choisis les agents qui vont l'utiliser";
+/* Platform card: skill open. */
+"platform_notice_skill_open" = "Voir le skill";
+/* Platform card: skill shared; %1$@ = name. */
+"platform_notice_skill_shared" = "%1$@ vient de te partager un skill";
+/* Platform card: skill shared member; %1$@ = name; %2$@ = person. */
+"platform_notice_skill_shared_member" = "%1$@ vient de partager un skill avec %2$@";
+/* Platform card: usage limit. */
+"platform_notice_usage_limit" = "Tu as atteint ta limite d'utilisation";
+/* Platform card: usage limit date; %1$@ = day; %2$@ = time. */
+"platform_notice_usage_limit_date" = "Elle sera réinitialisée le %1$@ à %2$@.";
+/* Platform card: usage limit member; %1$@ = name. */
+"platform_notice_usage_limit_member" = "%1$@ a atteint sa limite d'utilisation";
+/* Platform card: usage limit member date; %1$@ = day; %2$@ = time. */
+"platform_notice_usage_limit_member_date" = "La limite sera réinitialisée le %1$@ à %2$@.";
+/* Platform card: usage limit member resume; %1$@ = agent. */
+"platform_notice_usage_limit_member_resume" = "%1$@ reprendra sa dernière demande à ce moment-là.";
+/* Platform card: usage limit member time; %1$@ = time. */
+"platform_notice_usage_limit_member_time" = "La limite sera réinitialisée à %1$@.";
+/* Platform card: usage limit resume; %1$@ = agent. */
+"platform_notice_usage_limit_resume" = "%1$@ reprendra ta dernière demande à ce moment-là.";
+/* Platform card: usage limit time; %1$@ = time. */
+"platform_notice_usage_limit_time" = "Elle sera réinitialisée à %1$@.";
+/* Platform card: usage restored; %1$@ = agent. */
+"platform_notice_usage_restored" = "%1$@ peut de nouveau te répondre";
+/* Platform card: usage restored detail. */
+"platform_notice_usage_restored_detail" = "Ta limite d'utilisation a été réinitialisée.";
+/* Platform card: usage restored member; %1$@ = agent; %2$@ = name. */
+"platform_notice_usage_restored_member" = "%1$@ peut de nouveau répondre à %2$@";
+/* Platform card: usage restored member detail. */
+"platform_notice_usage_restored_member_detail" = "Sa limite d'utilisation a été réinitialisée.";
+/* Platform card: your agent. */
+"platform_notice_your_agent" = "Ton agent";
