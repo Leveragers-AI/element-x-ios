@@ -18,7 +18,9 @@ public final class CallActivityController {
     public init() { }
     
     /// Whether a card is showing for the current call.
-    public var isActive: Bool { activity != nil }
+    public var isActive: Bool {
+        activity != nil
+    }
     
     // MARK: - Lifecycle
     

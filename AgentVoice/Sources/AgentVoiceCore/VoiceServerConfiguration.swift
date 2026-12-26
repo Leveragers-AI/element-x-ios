@@ -70,33 +70,47 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
     func url(_ path: String, _ items: [URLQueryItem] = [], scheme: String? = nil) -> URL {
         var c = URLComponents(url: server, resolvingAgainstBaseURL: false)!
         var base = c.path
-        while base.hasSuffix("/") { base.removeLast() }
+        while base.hasSuffix("/") {
+            base.removeLast()
+        }
         c.path = base + "/" + path
-        if let scheme { c.scheme = scheme }
+        if let scheme {
+            c.scheme = scheme
+        }
         c.queryItems = items.isEmpty ? nil : items
         return c.url!
     }
     
-    public func webSocketURL(roomID: String, language: AppLanguage, streamASR: Bool, resume: Bool) -> URL {
+    public func webSocketURL(roomID: String, language: AppLanguage, voice: SpokenVoice, streamASR: Bool, resume: Bool) -> URL {
         var items = [
             URLQueryItem(name: "topic", value: roomID),
             URLQueryItem(name: "device_id", value: "ios"),
-            URLQueryItem(name: "lang", value: language.rawValue)
+            URLQueryItem(name: "lang", value: language.rawValue),
+            URLQueryItem(name: "voice", value: voice.rawValue)
         ]
-        if streamASR { items.append(URLQueryItem(name: "asr", value: "stream")) }
-        if resume { items.append(URLQueryItem(name: "resume", value: "1")) }
+        if streamASR {
+            items.append(URLQueryItem(name: "asr", value: "stream"))
+        }
+        if resume {
+            items.append(URLQueryItem(name: "resume", value: "1"))
+        }
         let wsScheme = server.scheme?.lowercased() == "http" ? "ws" : "wss"
         return url("", items, scheme: wsScheme)
     }
     
-    public var topicsURL: URL { url("topics") }
-    
-    public func prewarmURL(roomID: String, language: AppLanguage) -> URL {
-        url("prewarm", [URLQueryItem(name: "topic", value: roomID),
-                        URLQueryItem(name: "lang", value: language.rawValue)])
+    public var topicsURL: URL {
+        url("topics")
     }
     
-    public var eouURL: URL { url("eou") }
+    public func prewarmURL(roomID: String, language: AppLanguage, voice: SpokenVoice) -> URL {
+        url("prewarm", [URLQueryItem(name: "topic", value: roomID),
+                        URLQueryItem(name: "lang", value: language.rawValue),
+                        URLQueryItem(name: "voice", value: voice.rawValue)])
+    }
+    
+    public var eouURL: URL {
+        url("eou")
+    }
     
     public func uploadURL(roomID: String) -> URL {
         url("upload", [URLQueryItem(name: "topic", value: roomID)])
@@ -104,7 +118,9 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
     
     public func attachmentURL(roomID: String, path: String, inline: Bool = false) -> URL {
         var items = [URLQueryItem(name: "topic", value: roomID), URLQueryItem(name: "path", value: path)]
-        if inline { items.append(URLQueryItem(name: "inline", value: "1")) }
+        if inline {
+            items.append(URLQueryItem(name: "inline", value: "1"))
+        }
         return url("attachment", items)
     }
 }

@@ -39,8 +39,12 @@ public final class MatrixVoiceTokens: VoiceAccessTokenProviding {
     }
     
     public func accessToken() async throws -> String {
-        if let kept, kept.end.timeIntervalSince(now()) > Self.margin { return kept.value }
-        if let inFlight { return try await inFlight.value }
+        if let kept, kept.end.timeIntervalSince(now()) > Self.margin {
+            return kept.value
+        }
+        if let inFlight {
+            return try await inFlight.value
+        }
         
         let task = Task {
             defer { inFlight = nil }
@@ -55,6 +59,8 @@ public final class MatrixVoiceTokens: VoiceAccessTokenProviding {
     
     public func tokenRejected(_ token: String) {
         log.info("token refused by the Voice server")
-        if kept?.value == token { kept = nil }
+        if kept?.value == token {
+            kept = nil
+        }
     }
 }

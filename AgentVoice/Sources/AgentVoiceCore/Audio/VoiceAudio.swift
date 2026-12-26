@@ -74,7 +74,10 @@ final class VoiceAudio: @unchecked Sendable {
     private var _eouFailures = 0
     private let eouFailuresBeforeDegraded = 2
     private let degradedSilenceTimeout = 1.5
-    private var endOfTurnHealthy: Bool { lock.withLock { _eouFailures < eouFailuresBeforeDegraded } }
+    private var endOfTurnHealthy: Bool {
+        lock.withLock { _eouFailures < eouFailuresBeforeDegraded }
+    }
+    
     private enum TurnDecision { case flush, continueListening }
     private var _pendingTurnDecision: TurnDecision?
     /// Jugée finie : elle part quand le silence a duré `TurnPatience`.
@@ -141,7 +144,9 @@ final class VoiceAudio: @unchecked Sendable {
         _cut = AgentCut(unmeasured: config.bargeInThreshold)
         self.transcriber = transcriber ?? (localASR ? TranscriberFactory.make(locale: asrLocale) : nil)
         self.streamASR = streamASR
-        if !localASR { log.info("ASR on-device DÉSACTIVÉE par réglage → transcription distante\(streamASR ? " (streaming)" : " (batch)")") }
+        if !localASR {
+            log.info("ASR on-device DÉSACTIVÉE par réglage → transcription distante\(streamASR ? " (streaming)" : " (batch)")")
+        }
         if let eouURL {
             endOfTurn = EndOfTurnDetector(url: eouURL, tokens: tokens, fetch: fetch)
             log.info("TURN fin de tour ACTIF (\(eouURL.path, privacy: .public))")
@@ -155,7 +160,9 @@ final class VoiceAudio: @unchecked Sendable {
         }
     }
     
-    func update(config: Config) { self.config = config }
+    func update(config: Config) {
+        self.config = config
+    }
     
     /// `echoSettled` : l'annulation d'écho a eu le temps de faire ses preuves, l'agent peut être coupé sans mesure.
     func setAssistantSpeaking(_ v: Bool, echoSettled: Bool = false) {
@@ -188,7 +195,9 @@ final class VoiceAudio: @unchecked Sendable {
             _bargeInArmedNotified = armed
             return true
         }
-        if changed { onBargeInArmed?(armed) }
+        if changed {
+            onBargeInArmed?(armed)
+        }
     }
     
     private func setUserSpeaking(_ v: Bool) {
@@ -211,11 +220,15 @@ final class VoiceAudio: @unchecked Sendable {
         /// Une phrase d'avant est close, et ce qu'elle disait n'est pas encore connu.
         var awaitsText = false
         
-        var hasTheFloor: Bool { speech > 0 || awaitsText }
+        var hasTheFloor: Bool {
+            speech > 0 || awaitsText
+        }
         
         mutating func hears(_ levels: CrossLevels, speech: Double) {
             self.speech = speech
-            if levels.mic * loudest.threshold >= loudest.mic * levels.threshold { loudest = levels }
+            if levels.mic * loudest.threshold >= loudest.mic * levels.threshold {
+                loudest = levels
+            }
         }
     }
     
@@ -245,9 +258,13 @@ final class VoiceAudio: @unchecked Sendable {
     }
     
     /// Sait-on déjà distinguer une voix de l'écho, sans attendre que l'annulation d'écho ait fait ses preuves ?
-    var knowsLoudspeaker: Bool { lock.withLock { _cut.isKnown } }
+    var knowsLoudspeaker: Bool {
+        lock.withLock { _cut.isKnown }
+    }
     
-    func setRoute(_ route: AudioRoute) { lock.withLock { _cut.route = route } }
+    func setRoute(_ route: AudioRoute) {
+        lock.withLock { _cut.route = route }
+    }
     
     func crossTalk(_ event: CrossTalk.Event, levels: CrossLevels? = nil) -> CrossTalk {
         lock.withLock {
@@ -265,7 +282,9 @@ final class VoiceAudio: @unchecked Sendable {
     
     // MARK: - Micro coupé (mute)
     
-    var isMuted: Bool { lock.withLock { _muted } }
+    var isMuted: Bool {
+        lock.withLock { _muted }
+    }
     
     func setMuted(_ v: Bool) {
         lock.withLock {
@@ -284,11 +303,15 @@ final class VoiceAudio: @unchecked Sendable {
         // Après tant de parole, c'est la personne qui parlait, pas quelqu'un à côté : rien ne se perd.
         let long = isSpeaking && Double(speechCount) / sr >= longSpeechMin
         if speechEnded || tapNoise || long, enough {
-            if tapNoise { log.info("micro coupé sur le bruit du tap (\(String(format: "%.0f", Double(self.speechSinceRealPause) / self.sr * 1000), privacy: .public)ms de « parole » depuis la dernière vraie pause) → phrase considérée finie") }
+            if tapNoise {
+                log.info("micro coupé sur le bruit du tap (\(String(format: "%.0f", Double(self.speechSinceRealPause) / self.sr * 1000), privacy: .public)ms de « parole » depuis la dernière vraie pause) → phrase considérée finie")
+            }
             log.info("micro coupé après une phrase terminée → clôture et envoi (\(String(format: "%.0f", Double(self.speechCount) / self.sr * 1000), privacy: .public)ms de parole, \(String(format: "%.0f", Double(self.silenceCount) / self.sr * 1000), privacy: .public)ms de silence)")
             flush()
         } else {
-            if isSpeaking { log.info("micro coupé pendant la parole → utterance jetée") }
+            if isSpeaking {
+                log.info("micro coupé pendant la parole → utterance jetée")
+            }
             cancelTranscriptionSegment()
             resetUtterance()
         }
@@ -312,17 +335,38 @@ final class VoiceAudio: @unchecked Sendable {
         beginStreamSegment()
     }
     
-    func pttEnd() { lock.withLock { _pttActive = false }; flush() }
+    func pttEnd() {
+        lock.withLock { _pttActive = false }; flush()
+    }
     
     // MARK: - Mode réunion (flux continu)
     
-    private var assistantSpeaking: Bool { lock.withLock { _assistantSpeaking && (_echoSettled || _cut.isKnown) } }
-    private var pttActive: Bool { lock.withLock { _pttActive } }
-    private var playbackPending: Bool { lock.withLock { _pendingPlayback > 0 } }
-    private var assistantHeard: Bool { lock.withLock { _assistantHeard } }
-    func markAssistantHeard() { lock.withLock { _assistantHeard = true } }
+    private var assistantSpeaking: Bool {
+        lock.withLock { _assistantSpeaking && (_echoSettled || _cut.isKnown) }
+    }
+    
+    private var pttActive: Bool {
+        lock.withLock { _pttActive }
+    }
+    
+    private var playbackPending: Bool {
+        lock.withLock { _pendingPlayback > 0 }
+    }
+    
+    private var assistantHeard: Bool {
+        lock.withLock { _assistantHeard }
+    }
+    
+    func markAssistantHeard() {
+        lock.withLock { _assistantHeard = true }
+    }
+    
     private func claimBargeIn() -> Bool {
-        lock.withLock { if _bargeInFired { return false }; _bargeInFired = true; return true }
+        lock.withLock {
+            if _bargeInFired {
+                return false
+            }; _bargeInFired = true; return true
+        }
     }
     
     // MARK: - Cycle de vie
@@ -350,7 +394,9 @@ final class VoiceAudio: @unchecked Sendable {
             guard let self, self.running else { return }
             let input = self.engine.inputNode
             self.installTap()
-            if !self.engine.isRunning { try? self.engine.start() }
+            if !self.engine.isRunning {
+                try? self.engine.start()
+            }
             self.outputChanged()
             self.player.play()
             log.info("config audio changée → tap ré-installé (VPIO/AEC=\(input.isVoiceProcessingEnabled) inFmt=\(input.outputFormat(forBus: 0).sampleRate, privacy: .public)Hz)")
@@ -402,7 +448,9 @@ final class VoiceAudio: @unchecked Sendable {
     
     private func resumeAfterInterruption() throws {
         installTap()
-        if !engine.isRunning { try engine.start() }
+        if !engine.isRunning {
+            try engine.start()
+        }
         player.play()
         interrupted = false
         log.info("moteur repris après interruption — inFmt=\(self.engine.inputNode.outputFormat(forBus: 0).sampleRate, privacy: .public)Hz")
@@ -417,12 +465,18 @@ final class VoiceAudio: @unchecked Sendable {
     }
     
     func hear(_ buf: AVAudioPCMBuffer) {
-        if isMuted { discardMutedFrame(); return }
+        if isMuted {
+            discardMutedFrame(); return
+        }
         resumeFromMuteIfNeeded()
         let pcm = convert(buf)
         process(pcm)
-        if segmentActive { transcriber?.append(buf) }
-        if streamActive, !pcm.isEmpty { onAudioChunk?(Self.data(fromInt16: pcm)) }
+        if segmentActive {
+            transcriber?.append(buf)
+        }
+        if streamActive, !pcm.isEmpty {
+            onAudioChunk?(Self.data(fromInt16: pcm))
+        }
         pushPreRoll(buf)
         pushPreRollPCM(pcm)
     }
@@ -456,8 +510,12 @@ final class VoiceAudio: @unchecked Sendable {
     
     func enqueue(_ chunk: Data) {
         guard running, acceptingAudio else { return }
-        if !engine.isRunning { try? engine.start() }
-        if !player.isPlaying { player.play() }
+        if !engine.isRunning {
+            try? engine.start()
+        }
+        if !player.isPlaying {
+            player.play()
+        }
         var data = playLeftover
         data.append(chunk)
         let usable = data.count - (data.count % 2)
@@ -497,7 +555,9 @@ final class VoiceAudio: @unchecked Sendable {
         let start = max(now, playCursor)
         playCursor = start + Double(frames) / outSR
         let gen = playGeneration
-        for l in levels { notifyOutputLevel(l.rms, audibleAt: start + l.offset, now: now, gen: gen) }
+        for l in levels {
+            notifyOutputLevel(l.rms, audibleAt: start + l.offset, now: now, gen: gen)
+        }
         notifyOutputLevel(0, audibleAt: playCursor, now: now, gen: gen, onlyIfLastAt: playCursor)
         
         lock.withLock { _pendingPlayback += 1 }
@@ -505,13 +565,21 @@ final class VoiceAudio: @unchecked Sendable {
         player.scheduleBuffer(buf, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             guard let self else { return }
             let finished = self.lock.withLock { () -> Bool in
-                if self._pendingPlayback > 0 { self._pendingPlayback -= 1 }
-                if self._countingPlayback { self._playedFrames += AVAudioFramePosition(frames) }
+                if self._pendingPlayback > 0 {
+                    self._pendingPlayback -= 1
+                }
+                if self._countingPlayback {
+                    self._playedFrames += AVAudioFramePosition(frames)
+                }
                 let done = self._pendingPlayback == 0 && self._streamEnded
-                if done { self._streamEnded = false }
+                if done {
+                    self._streamEnded = false
+                }
                 return done
             }
-            if finished { self.onPlaybackFinished?() }
+            if finished {
+                self.onPlaybackFinished?()
+            }
         }
     }
     
@@ -519,24 +587,32 @@ final class VoiceAudio: @unchecked Sendable {
     func agentPlays(_ levels: [(offset: Double, rms: Float)], from start: Double) {
         lock.withLock {
             _assistantHeard = true
-            for level in levels { _cut.agentPlays(Double(level.rms), at: start + level.offset) }
+            for level in levels {
+                _cut.agentPlays(Double(level.rms), at: start + level.offset)
+            }
         }
         markFirstSoundPlayed()
     }
     
-    var playedMs: Double { lock.withLock { Double(_playedFrames) / playFormat.sampleRate * 1000 } }
+    var playedMs: Double {
+        lock.withLock { Double(_playedFrames) / playFormat.sampleRate * 1000 }
+    }
     
     private func notifyOutputLevel(_ level: Float, audibleAt when: Double,
                                    now: Double, gen: UInt64, onlyIfLastAt tail: Double? = nil) {
         guard let notify = onOutputLevel else { return }
         let delay = when - now
         guard delay > 0.005 else {
-            if tail == nil { notify(level) }
+            if tail == nil {
+                notify(level)
+            }
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.playGeneration == gen else { return }
-            if let tail, self.playCursor > tail { return }
+            if let tail, self.playCursor > tail {
+                return
+            }
             notify(level)
         }
     }
@@ -560,7 +636,9 @@ final class VoiceAudio: @unchecked Sendable {
         lock.withLock { _pendingPlayback = 0; _streamEnded = false; _playedFrames = 0; _countingPlayback = true; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
         guard running else { return }
-        if !engine.isRunning { try? engine.start() }
+        if !engine.isRunning {
+            try? engine.start()
+        }
         player.play()
     }
     
@@ -577,10 +655,14 @@ final class VoiceAudio: @unchecked Sendable {
         let finished = lock.withLock { () -> Bool in
             _streamEnded = true
             let done = _pendingPlayback == 0
-            if done { _streamEnded = false }
+            if done {
+                _streamEnded = false
+            }
             return done
         }
-        if finished { onPlaybackFinished?() }
+        if finished {
+            onPlaybackFinished?()
+        }
     }
     
     // MARK: - Conversion 16 kHz mono Int16
@@ -597,7 +679,9 @@ final class VoiceAudio: @unchecked Sendable {
         var fed = false
         var err: NSError?
         converter.convert(to: out, error: &err) { _, status in
-            if fed { status.pointee = .noDataNow; return nil }
+            if fed {
+                status.pointee = .noDataNow; return nil
+            }
             fed = true; status.pointee = .haveData; return buffer
         }
         guard err == nil, let ch = out.int16ChannelData else { return [] }
@@ -606,11 +690,13 @@ final class VoiceAudio: @unchecked Sendable {
     
     // MARK: - VAD + barge-in (thread audio)
     
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func process(_ samples: [Int16]) {
         guard !samples.isEmpty else { return }
         var sum = 0.0
-        for s in samples { let f = Double(s) / 32768.0; sum += f * f }
+        for s in samples {
+            let f = Double(s) / 32768.0; sum += f * f
+        }
         let rms = sqrt(sum / Double(samples.count))
         let levels = lock.withLock { _cut.hears(rms, for: Double(samples.count) / sr, at: now()) }
         onLevel?(Float(rms))
@@ -619,13 +705,17 @@ final class VoiceAudio: @unchecked Sendable {
         let speaking = rms >= config.threshold
         
         if assistantHeard {
-            if speechBeforeAssistant == nil { speechBeforeAssistant = isSpeaking ? speechCount : 0 }
+            if speechBeforeAssistant == nil {
+                speechBeforeAssistant = isSpeaking ? speechCount : 0
+            }
         } else {
             speechBeforeAssistant = nil
         }
         
         if config.pushToTalk {
-            if pttActive { append(samples) }
+            if pttActive {
+                append(samples)
+            }
             return
         }
         
@@ -648,7 +738,9 @@ final class VoiceAudio: @unchecked Sendable {
             }
             append(samples)
             let before = Int(Double(speechCount) / sr / 6)
-            if Double(silenceCount) / sr >= realPauseMin { speechSinceRealPause = 0 }
+            if Double(silenceCount) / sr >= realPauseMin {
+                speechSinceRealPause = 0
+            }
             speechSinceRealPause += samples.count
             silenceCount = 0
             speechCount += samples.count
@@ -658,7 +750,11 @@ final class VoiceAudio: @unchecked Sendable {
             }
             onsetCount += samples.count
             lock.withLock { _voice.hears(levels, speech: Double(speechCount) / sr) }
-            if rms >= levels.threshold { loudCount += samples.count } else { loudCount = 0 }
+            if rms >= levels.threshold {
+                loudCount += samples.count
+            } else {
+                loudCount = 0
+            }
             if assistantSpeaking, bargeInReady, config.bargeIn,
                Double(loudCount) / sr >= config.bargeInOnset, claimBargeIn() {
                 log.info("⚡️ BARGE-IN VAD déclenché (rms=\(String(format: "%.3f", rms), privacy: .public) ≥ seuil=\(String(format: "%.3f", levels.threshold), privacy: .public), paroleForte=\(String(format: "%.0f", Double(self.loudCount) / self.sr * 1000), privacy: .public)ms) — l'assistant va être coupé")
@@ -666,11 +762,15 @@ final class VoiceAudio: @unchecked Sendable {
                 onBargeIn?()
             }
         } else {
-            if candidateCount > 0, !isSpeaking { cancelTranscriptionSegment() }
+            if candidateCount > 0, !isSpeaking {
+                cancelTranscriptionSegment()
+            }
             candidateCount = 0
             buffersSinceVoice += 1
             // Rester au-dessus du seuil : un trou recommence le compte. Sans mesure, la règle d'avant ne le faisait pas.
-            if knowsLoudspeaker { loudCount = 0 }
+            if knowsLoudspeaker {
+                loudCount = 0
+            }
             if isSpeaking {
                 append(samples)
                 silenceCount += samples.count
@@ -681,7 +781,11 @@ final class VoiceAudio: @unchecked Sendable {
                     flush(); return
                 }
                 if let d = consumePendingTurnDecision() {
-                    if d == .flush { turnFinished = true } else { samplesSinceLastEval = 0 }
+                    if d == .flush {
+                        turnFinished = true
+                    } else {
+                        samplesSinceLastEval = 0
+                    }
                 } else if !turnFinished, !endOfTurnEvaluating, let st = endOfTurn {
                     let threshold = firstEval ? firstEvalAfter : reevalAfter
                     if Double(samplesSinceLastEval) / sr >= threshold {
@@ -711,7 +815,9 @@ final class VoiceAudio: @unchecked Sendable {
                 }
             }
         }
-        if Double(utteranceLength) / sr >= config.maxUtterance { flush() }
+        if Double(utteranceLength) / sr >= config.maxUtterance {
+            flush()
+        }
     }
     
     // MARK: - Fin de tour
@@ -751,13 +857,17 @@ final class VoiceAudio: @unchecked Sendable {
         }
     }
     
-    private var pendingDecisionExists: Bool { lock.withLock { _pendingTurnDecision != nil } }
+    private var pendingDecisionExists: Bool {
+        lock.withLock { _pendingTurnDecision != nil }
+    }
     
     private func invalidateEvals() {
         lock.withLock { _evalGen &+= 1; _pendingTurnDecision = nil }
     }
     
-    private var evalGen: Int { lock.withLock { _evalGen } }
+    private var evalGen: Int {
+        lock.withLock { _evalGen }
+    }
     
     private func consumePendingTurnDecision() -> TurnDecision? {
         let d: TurnDecision? = lock.withLock {
@@ -765,7 +875,9 @@ final class VoiceAudio: @unchecked Sendable {
             _pendingTurnDecision = nil
             return x
         }
-        if d != nil { endOfTurnEvaluating = false }
+        if d != nil {
+            endOfTurnEvaluating = false
+        }
         return d
     }
     
@@ -789,7 +901,9 @@ final class VoiceAudio: @unchecked Sendable {
         setUserSpeaking(false)
         utterance.removeAll(); utteranceLength = 0
         lock.withLock {
-            if closing { _closed.append(_voice) }
+            if closing {
+                _closed.append(_voice)
+            }
             _voice = Voice(rank: _voice.rank + 1)
         }
         turnFinished = false
@@ -805,7 +919,9 @@ final class VoiceAudio: @unchecked Sendable {
         let preexisting = Double(speechBeforeAssistant ?? 0) / sr >= Self.preexistingSpeechMin
         let overAgent = !config.pushToTalk && (assistantSpeaking || playbackPending) && assistantHeard
         let isEcho = overAgent && !preexisting
-        if isEcho { log.debug("flush ignoré: écho de l'assistant (lecture en cours)") }
+        if isEcho {
+            log.debug("flush ignoré: écho de l'assistant (lecture en cours)")
+        }
         if !isEcho, assistantSpeaking || playbackPending {
             let why = assistantHeard
                 ? "je parlais déjà (\(Int(Double(speechBeforeAssistant ?? 0) / sr * 1000)) ms avant son 1er son)"
@@ -823,7 +939,9 @@ final class VoiceAudio: @unchecked Sendable {
         
         guard let data else {
             cancelTranscriptionSegment()
-            if let dropped { onCrossTalk?(dropped) }
+            if let dropped {
+                onCrossTalk?(dropped)
+            }
             return
         }
         
@@ -886,7 +1004,9 @@ final class VoiceAudio: @unchecked Sendable {
             return
         }
         segmentActive = true
-        for buf in preRoll { transcriber.append(buf) }
+        for buf in preRoll {
+            transcriber.append(buf)
+        }
     }
     
     // MARK: - Segment de streaming
@@ -902,7 +1022,9 @@ final class VoiceAudio: @unchecked Sendable {
     private func endStreamSegment(envoyer: Bool) {
         guard streamActive else { return }
         streamActive = false
-        if envoyer { onStreamFlush?(); return }
+        if envoyer {
+            onStreamFlush?(); return
+        }
         onStreamDiscard?()
         onPartialTranscript?(nil)
     }
@@ -914,7 +1036,9 @@ final class VoiceAudio: @unchecked Sendable {
     private func pushPreRollPCM(_ pcm: [Int16]) {
         guard streamASR, !pcm.isEmpty else { return }
         preRollPCM.append(pcm)
-        if preRollPCM.count > preRollMax { preRollPCM.removeFirst(preRollPCM.count - preRollMax) }
+        if preRollPCM.count > preRollMax {
+            preRollPCM.removeFirst(preRollPCM.count - preRollMax)
+        }
     }
     
     private func cancelTranscriptionSegment() {
@@ -930,7 +1054,9 @@ final class VoiceAudio: @unchecked Sendable {
     private func pushPreRoll(_ buf: AVAudioPCMBuffer) {
         guard let copy = Self.copyBuffer(buf) else { return }
         preRoll.append(copy)
-        if preRoll.count > preRollMax { preRoll.removeFirst(preRoll.count - preRollMax) }
+        if preRoll.count > preRollMax {
+            preRoll.removeFirst(preRoll.count - preRollMax)
+        }
     }
     
     private static func copyBuffer(_ src: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
@@ -940,11 +1066,17 @@ final class VoiceAudio: @unchecked Sendable {
         let frames = Int(src.frameLength)
         let channels = Int(src.format.channelCount)
         if let s = src.floatChannelData, let d = dst.floatChannelData {
-            for ch in 0..<channels { d[ch].update(from: s[ch], count: frames) }
+            for ch in 0..<channels {
+                d[ch].update(from: s[ch], count: frames)
+            }
         } else if let s = src.int16ChannelData, let d = dst.int16ChannelData {
-            for ch in 0..<channels { d[ch].update(from: s[ch], count: frames) }
+            for ch in 0..<channels {
+                d[ch].update(from: s[ch], count: frames)
+            }
         } else if let s = src.int32ChannelData, let d = dst.int32ChannelData {
-            for ch in 0..<channels { d[ch].update(from: s[ch], count: frames) }
+            for ch in 0..<channels {
+                d[ch].update(from: s[ch], count: frames)
+            }
         } else {
             return nil
         }

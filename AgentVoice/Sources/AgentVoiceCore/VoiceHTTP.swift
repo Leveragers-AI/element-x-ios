@@ -59,8 +59,12 @@ public enum VoiceHTTP {
     }
     
     public static func error(for error: Error) -> VoiceRequestError {
-        if let e = error as? VoiceRequestError { return e }
-        if error is URLError { return .noNetwork }
+        if let e = error as? VoiceRequestError {
+            return e
+        }
+        if error is URLError {
+            return .noNetwork
+        }
         return .noNetwork
     }
     
@@ -77,13 +81,17 @@ public enum VoiceHTTP {
             throw Self.error(for: error)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if let e = Self.error(forStatus: status) { throw e }
+        if let e = Self.error(forStatus: status) {
+            throw e
+        }
         return data
     }
     
     static func multipartBody(boundary: String, fileName: String, mimeType: String, data: Data) -> Data {
         var body = Data()
-        func append(_ s: String) { body.append(Data(s.utf8)) }
+        func append(_ s: String) {
+            body.append(Data(s.utf8))
+        }
         let safeName = fileName.replacingOccurrences(of: "\"", with: "_")
             .replacingOccurrences(of: "\r", with: "_").replacingOccurrences(of: "\n", with: "_")
         append("--\(boundary)\r\n")

@@ -151,8 +151,8 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.reconnecting)
     }
     
-    func testCallStartIsTheFirstReadyAndSurvivesAReconnect() async {
-        model.startCall(roomID: "!room:x", agentName: "Atlas")
+    func testCallStartAndVoiceSurviveAReconnect() async throws {
+        model.startCall(roomID: "!room:x", agentName: "Atlas", voice: .male)
         XCTAssertNil(model.callStartedAt)
         await waitUntil { self.transport.requests.count == 1 }
         transport.yield(.connected)
@@ -167,6 +167,9 @@ final class CallModelTests: XCTestCase {
         transport.yield(.ready(chatID: "2", intro: false))
         await waitUntil { self.model.sessionReady }
         XCTAssertEqual(model.callStartedAt, start)
+        for request in transport.requests {
+            XCTAssertTrue(try XCTUnwrap(request.url).absoluteString.contains("voice=male"))
+        }
     }
     
     func testForbiddenStopsWithoutRetry() async {
@@ -179,6 +182,8 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.reconnecting)
         XCTAssertTrue(model.callPresented, "the overlay stays to say why")
         try? await Task.sleep(for: .milliseconds(2300))
+        model.redial()
+        XCTAssertEqual(model.connection, .disconnected, "calling again can't help")
         XCTAssertEqual(transport.requests.count, 1, "no retry")
         model.endCall()
         XCTAssertEqual(ended.first?.notice, .noAccess)
@@ -235,13 +240,22 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(tokens.calls, 2)
     }
     
-    func testPoolFullEndsWithoutRetry() async {
+    func testPoolFullEndsWithoutRetry() async throws {
         await connect(intro: false)
         transport.yield(.error(code: "no_slot", turn: nil))
         transport.finish()
         await waitUntil { self.model.connection == .disconnected }
         XCTAssertEqual(model.notice, .callUnavailable)
         XCTAssertFalse(model.reconnecting)
+        
+        model.redial()
+        XCTAssertTrue(model.callPresented)
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.callStartedAt)
+        await waitUntil { self.transport.requests.count == 2 }
+        XCTAssertFalse(try XCTUnwrap(transport.requests[1].url?.absoluteString.contains("resume")), "a new call, not a resumed one")
+        XCTAssertTrue(ended.isEmpty, "the call screen stays")
     }
     
     func testHangingUpDuringServerFarewell() async {

@@ -45,17 +45,19 @@ public struct CallPillOverlay: View {
     private let agentName: String
     private let agentAvatar: UIImage?
     private let startedAt: Date?
+    private let portraitNamespace: Namespace.ID?
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
     @State private var edge: VerticalEdge
     
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
-                initialEdge: VerticalEdge = .top,
+                initialEdge: VerticalEdge = .top, portraitNamespace: Namespace.ID? = nil,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
         self.agentAvatar = agentAvatar
         self.startedAt = startedAt
+        self.portraitNamespace = portraitNamespace
         self.onExpand = onExpand
         self.onHangUp = onHangUp
         _edge = State(initialValue: initialEdge)
@@ -64,7 +66,7 @@ public struct CallPillOverlay: View {
     public var body: some View {
         FloatingPill(edge: $edge) {
             PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                        onExpand: onExpand, onHangUp: onHangUp)
+                        portraitNamespace: portraitNamespace, onExpand: onExpand, onHangUp: onHangUp)
         }
     }
 }
@@ -80,16 +82,22 @@ struct FloatingPill<Content: View>: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                if edge == .bottom { Spacer(minLength: 0) }
+                if edge == .bottom {
+                    Spacer(minLength: 0)
+                }
                 content()
                     .offset(x: drag.width * 0.35, y: drag.height)
                     .scaleEffect(drag == .zero ? 1 : 1.03)
                     .gesture(dragGesture(height: geometry.size.height))
                     .transition(.move(edge: edge == .top ? .top : .bottom).combined(with: .opacity))
-                if edge == .top { Spacer(minLength: 0) }
+                if edge == .top {
+                    Spacer(minLength: 0)
+                }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            // Clear of the room's bars: its title and back button above, its composer below.
+            .padding(.top, 52)
+            .padding(.bottom, 68)
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .sensoryFeedback(.selection, trigger: edge)
@@ -122,15 +130,24 @@ struct PillContent<Model: CallScreenModel>: View {
     let agentName: String
     let agentAvatar: UIImage?
     let startedAt: Date?
+    var portraitNamespace: Namespace.ID?
     let onExpand: () -> Void
     let onHangUp: () -> Void
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hangUpTaps = 0
     
-    private var visual: CallVisualState { model.visual }
-    private var tone: CallActivityAttributes.ContentState.Tone { .init(visual.orbTone) }
-    private var displayName: String { agentName.isEmpty ? "Agent" : agentName }
+    private var visual: CallVisualState {
+        model.visual
+    }
+    
+    private var tone: CallActivityAttributes.ContentState.Tone {
+        .init(visual.orbTone)
+    }
+    
+    private var displayName: String {
+        agentName.isEmpty ? "Agent" : agentName
+    }
     
     var body: some View {
         HStack(spacing: 10) {
@@ -141,12 +158,13 @@ struct PillContent<Model: CallScreenModel>: View {
         .padding(.trailing, 10)
         .frame(height: pillHeight)
         .frame(maxWidth: 480)
+        // Not clipped: the portrait arrives from the call screen, over the capsule's edge.
         .background {
-            LinearGradient(colors: [VoiceBrand.nightTop, VoiceBrand.nightBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Capsule()
+                .fill(LinearGradient(colors: [VoiceBrand.nightTop, VoiceBrand.nightBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay { LiveEdge(tone: tone, level: model.speakerLevel) }
+                .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         }
-        .overlay { LiveEdge(tone: tone, level: model.speakerLevel, muted: visual.showsMuted) }
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         // A fixed-height capsule: text grows up to a point, VoiceOver and the expanded call
         // carry the rest.
@@ -157,7 +175,8 @@ struct PillContent<Model: CallScreenModel>: View {
     /// Orb, name and status: the part that expands the call.
     private var summary: some View {
         HStack(spacing: 10) {
-            AgentOrb(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar, diameter: 40, level: model.speakerLevel)
+            CallPortrait(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
+                         level: model.speakerLevel, diameter: 40, namespace: portraitNamespace)
                 .frame(width: 48, height: 48)
             
             VStack(alignment: .leading, spacing: 2) {
@@ -174,15 +193,12 @@ struct PillContent<Model: CallScreenModel>: View {
                             .fixedSize()
                     }
                 }
-                HStack(spacing: 6) {
-                    CallOrbGlyph(tone: tone, muted: visual.showsMuted, size: 6)
-                    Text(visual.status)
-                        .font(.caption)
-                        .foregroundStyle(visual.showsMuted ? VoiceBrand.nightAlert : .white.opacity(0.66))
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-                .animation(.easeInOut(duration: 0.2), value: visual.status)
+                Text(visual.status)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.2), value: visual.status)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -197,15 +213,14 @@ struct PillContent<Model: CallScreenModel>: View {
     
     private var controls: some View {
         HStack(spacing: 8) {
-            let muted = model.micMuted
+            let muted = visual.showsMuted
             Button { model.toggleMicMuted() } label: {
                 Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(muted ? VoiceBrand.nightAlert : .white)
+                    .foregroundStyle(muted ? VoiceBrand.nightBottom : .white)
                     .frame(width: 40, height: 40)
-                    .background(VoiceBrand.nightControl, in: Circle())
-                    .overlay(Circle().strokeBorder(muted ? VoiceBrand.nightAlert.opacity(0.85) : .white.opacity(0.08), lineWidth: 1.2))
+                    .background(muted ? .white : VoiceBrand.nightControl, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!model.isConnected)
@@ -231,14 +246,15 @@ struct PillContent<Model: CallScreenModel>: View {
 }
 
 /// The capsule's rim: a band of light in the colour of whose turn it is, turning slowly and
-/// brightening with the voice. Red while muted. Still with Reduce Motion.
+/// brightening with the voice. Still with Reduce Motion.
 private struct LiveEdge: View {
     let tone: CallActivityAttributes.ContentState.Tone
     let level: CGFloat
-    let muted: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    private var color: Color { muted ? VoiceBrand.nightAlert : tone.nightColor }
+    private var color: Color {
+        tone.nightColor
+    }
     
     var body: some View {
         Group {

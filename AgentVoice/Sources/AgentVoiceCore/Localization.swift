@@ -22,12 +22,16 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
         }
     }
     
-    public var voicePrefix: String { rawValue }
+    public var voicePrefix: String {
+        rawValue
+    }
     
     public static var systemDefault: AppLanguage {
         for id in Locale.preferredLanguages {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
-            if let lang = AppLanguage(rawValue: base.lowercased()) { return lang }
+            if let lang = AppLanguage(rawValue: base.lowercased()) {
+                return lang
+            }
         }
         return .fr
     }
@@ -35,7 +39,9 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
     public static var appDefault: AppLanguage {
         for id in Bundle.main.preferredLocalizations {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
-            if let lang = AppLanguage(rawValue: base.lowercased()) { return lang }
+            if let lang = AppLanguage(rawValue: base.lowercased()) {
+                return lang
+            }
         }
         return systemDefault
     }

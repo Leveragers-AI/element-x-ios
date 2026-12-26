@@ -50,6 +50,11 @@
 "voice_call_card_duration_minutes" = "%1$d min";
 /* Voice: button of the call card, calling the agent again. */
 "voice_call_card_call_again" = "Call again";
+/* Voice settings: which voice the agents speak with, then its two choices and the note under them. */
+"voice_settings_agent_voice" = "Agents' voice";
+"voice_settings_agent_voice_female" = "Female";
+"voice_settings_agent_voice_male" = "Male";
+"voice_settings_agent_voice_footer" = "The voice you choose applies from your next call.";
 /* Voice: the call button in an agent room's header. */
 "voice_call_button" = "Call %1$@";
 /* Voice: the call button while the call with this room's agent is open. */

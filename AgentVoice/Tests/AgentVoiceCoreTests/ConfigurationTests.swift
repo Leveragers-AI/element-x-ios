@@ -73,19 +73,20 @@ final class RequestBuildingTests: XCTestCase {
     
     func testWebSocketURL() {
         let url = testConfiguration.webSocketURL(roomID: "!abc:example.com", language: .en,
-                                                 streamASR: true, resume: true)
+                                                 voice: .male, streamASR: true, resume: true)
         XCTAssertEqual(url.scheme, "wss")
         XCTAssertEqual(url.host, "voice.leveragers.com")
         XCTAssertEqual(url.path(percentEncoded: false), "/voice/")
         XCTAssertEqual(query(url), ["topic": "!abc:example.com", "device_id": "ios",
-                                    "lang": "en", "asr": "stream", "resume": "1"])
-        let plain = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, streamASR: false, resume: false)
+                                    "lang": "en", "voice": "male", "asr": "stream", "resume": "1"])
+        let plain = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, voice: .female, streamASR: false, resume: false)
+        XCTAssertEqual(query(plain)["voice"], "female")
         XCTAssertNil(query(plain)["asr"])
         XCTAssertNil(query(plain)["resume"])
     }
     
     func testWebSocketRequestCarriesBearerAndNoTokenInURL() throws {
-        let url = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, streamASR: false, resume: false)
+        let url = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, voice: .female, streamASR: false, resume: false)
         let req = webSocketRequest(url: url, token: "secret-token")
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer secret-token")
         XCTAssertFalse(try XCTUnwrap(req.url?.absoluteString.contains("secret-token")))
@@ -96,9 +97,9 @@ final class RequestBuildingTests: XCTestCase {
         let c = testConfiguration
         XCTAssertEqual(c.topicsURL.absoluteString, "https://voice.leveragers.com/voice/topics")
         XCTAssertEqual(c.eouURL.absoluteString, "https://voice.leveragers.com/voice/eou")
-        let prewarm = c.prewarmURL(roomID: "!r:x", language: .fr)
+        let prewarm = c.prewarmURL(roomID: "!r:x", language: .fr, voice: .male)
         XCTAssertEqual(prewarm.path, "/voice/prewarm")
-        XCTAssertEqual(query(prewarm), ["topic": "!r:x", "lang": "fr"])
+        XCTAssertEqual(query(prewarm), ["topic": "!r:x", "lang": "fr", "voice": "male"])
         let upload = c.uploadURL(roomID: "!r:x")
         XCTAssertEqual(upload.path, "/voice/upload")
         XCTAssertEqual(query(upload), ["topic": "!r:x"])

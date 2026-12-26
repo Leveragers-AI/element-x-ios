@@ -354,7 +354,9 @@ final class VoiceServiceTests {
     private func accountWaitingForItsCallToken() -> ClientProxyMock {
         let jane = clientProxy("@jane:one.example.com", token: "jane's")
         jane.leveragersVoiceTokenClosure = { [unowned jane] in
-            if jane.leveragersVoiceTokenCallsCount > 1 { try? await Task.sleep(for: .seconds(2)) }
+            if jane.leveragersVoiceTokenCallsCount > 1 {
+                try? await Task.sleep(for: .seconds(2))
+            }
             return .success(Self.token("jane's", lifetime: 30))
         }
         return jane

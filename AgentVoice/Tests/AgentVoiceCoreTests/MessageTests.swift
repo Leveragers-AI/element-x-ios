@@ -2,7 +2,9 @@
 import XCTest
 
 final class ServerMessageTests: XCTestCase {
-    private func decode(_ json: String) -> ServerMessage? { ServerMessage(json: Data(json.utf8)) }
+    private func decode(_ json: String) -> ServerMessage? {
+        ServerMessage(json: Data(json.utf8))
+    }
     
     func testSessionFrames() {
         XCTAssertEqual(decode(#"{"type":"ready","chat_id":"12","intro":true}"#), .ready(chatID: "12", intro: true))

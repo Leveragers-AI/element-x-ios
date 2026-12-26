@@ -38,7 +38,7 @@ public struct CallActivityAttributes: ActivityAttributes {
         /// Whose turn it is (`CallVisualState.orbTone`). Paints the ring around the avatar.
         public let tone: Tone
         /// Muted microphone. Separate from `tone`: muting does not change whose turn it is; the
-        /// status dot and the microphone button say it, the ring does not.
+        /// status and the microphone button say it, the ring does not.
         public let micMuted: Bool
         /// Start of the conversation (the server's first `ready`, `CallModel.callStartedAt`), the
         /// same date as the call screen's and the pill's timers; the system draws the timer from it.
@@ -56,7 +56,7 @@ public struct CallActivityAttributes: ActivityAttributes {
         public enum Tone: String, Codable, Hashable, Sendable {
             /// The floor is mine: indigo.
             case open
-            /// The floor is the agent's (it speaks, thinks, a tool runs): amber.
+            /// The floor is the agent's (it speaks, thinks, a tool runs): turquoise.
             case blocked
             /// No conversation (connecting, reconnecting, lost): grey.
             case dormant

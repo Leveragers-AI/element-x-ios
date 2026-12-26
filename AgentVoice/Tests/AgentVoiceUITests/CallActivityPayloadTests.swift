@@ -59,7 +59,9 @@ final class CallActivityPayloadTests: XCTestCase {
     
     func testIncompressiblePortraitNeverBreaksTheLimit() throws {
         let portrait = CallActivityAttributes.encodePortrait(noiseImage())
-        if let portrait { XCTAssertLessThanOrEqual(portrait.count, CallActivityAttributes.portraitBudget) }
+        if let portrait {
+            XCTAssertLessThanOrEqual(portrait.count, CallActivityAttributes.portraitBudget)
+        }
         let size = try payloadSize(portrait: portrait, name: "Atlas")
         XCTAssertLessThanOrEqual(size, CallActivityAttributes.payloadLimit, "payload is \(size) bytes")
     }

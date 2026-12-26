@@ -24,6 +24,7 @@ protocol CallScreenModel: AnyObject, Observable {
     var downloadError: String? { get set }
     
     func toggleMicMuted()
+    func redial()
     func startListening()
     func pttBegin()
     func pttEnd()
@@ -33,14 +34,20 @@ protocol CallScreenModel: AnyObject, Observable {
 extension CallModel: CallScreenModel { }
 
 extension CallScreenModel {
-    var visual: CallVisualState { CallVisualState(visualInput) }
+    var visual: CallVisualState {
+        CallVisualState(visualInput)
+    }
     
     /// The orb's loudness: whoever has the floor. The agent's voice while it answers; otherwise
     /// mine, but only when it is really heard (`acceptsSpeech`): the aura must not promise
     /// "I hear you" while a tool runs or before the session is ready.
     var speakerLevel: CGFloat {
-        if assistantSpeaking { return CGFloat(outputLevel) }
-        if !acceptsSpeech { return 0 }
+        if assistantSpeaking {
+            return CGFloat(outputLevel)
+        }
+        if !acceptsSpeech {
+            return 0
+        }
         return CGFloat(micLevel)
     }
 }

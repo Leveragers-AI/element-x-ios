@@ -57,7 +57,9 @@ private final class RedirectingServer: @unchecked Sendable {
     /// Kept open after an answer, as a real server does.
     private var connections: [NWConnection] = []
     
-    var requests: [String] { queue.sync { received } }
+    var requests: [String] {
+        queue.sync { received }
+    }
     
     init() async throws {
         let listener = try NWListener(using: .tcp)

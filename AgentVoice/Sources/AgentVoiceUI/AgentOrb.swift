@@ -15,7 +15,7 @@ import SwiftUI
 ///
 /// Two independent axes:
 /// - `mode` drives the motion: what the agent does (listens, speaks, thinks, absent);
-/// - `tone` drives the colour: whose turn it is (indigo mine, amber the agent's, grey none).
+/// - `tone` drives the colour: whose turn it is (indigo mine, turquoise the agent's, grey none).
 ///
 /// The muted microphone is not in this table on purpose: it does not change whose turn it is. The
 /// status pill (red, crossed microphone) and the mute button say it.
@@ -30,7 +30,7 @@ public struct AgentOrb: View {
     public enum Tone: Sendable {
         /// Indigo: the floor is mine.
         case open
-        /// Amber: the floor is the agent's, or no one's because the audio engine did not start.
+        /// Turquoise: the floor is the agent's, or no one's because the audio engine did not start.
         case blocked
         /// Grey: there is no conversation.
         case dormant
@@ -74,11 +74,15 @@ public struct AgentOrb: View {
         // Capped: after coming back to the foreground the gap counts in seconds.
         let dt = lastVoiceTick > 0 ? min(now - lastVoiceTick, 0.1) : 0
         lastVoiceTick = now
-        if dt > 0 { voiceLevel *= CGFloat(exp(-dt / Self.voiceFallTau)) }
+        if dt > 0 {
+            voiceLevel *= CGFloat(exp(-dt / Self.voiceFallTau))
+        }
         let raw = max(0, min(1, level))
         if raw != lastRawLevel {
             lastRawLevel = raw
-            if raw > voiceLevel { voiceLevel = raw }
+            if raw > voiceLevel {
+                voiceLevel = raw
+            }
         }
     }
     
@@ -88,7 +92,7 @@ public struct AgentOrb: View {
     }
     
     /// Diameter of the visible sphere on the call screen.
-    public static let coreDiameter: CGFloat = 168
+    public static let coreDiameter: CGFloat = 196
     
     /// Frame of the smoke, wider than the orb's (the aura always fades at the edge of its frame).
     static let auraFrame: CGFloat = 2.1
@@ -96,9 +100,13 @@ public struct AgentOrb: View {
     static let auraInner: CGFloat = 0.5 / (auraFrame / 2)
     /// The orb's frame is 1.7× the sphere to hold the halo and the rings. That transparent crown
     /// must not be tappable: callers inset their hit shape by this amount.
-    public static func haloInset(for diameter: CGFloat = coreDiameter) -> CGFloat { diameter * 0.35 }
+    public static func haloInset(for diameter: CGFloat = coreDiameter) -> CGFloat {
+        diameter * 0.35
+    }
     
-    private var size: CGFloat { diameter }
+    private var size: CGFloat {
+        diameter
+    }
     
     public var body: some View {
         Group {
@@ -113,9 +121,15 @@ public struct AgentOrb: View {
                         outerGlow
                         // Before the core: "behind". The disc is clipped, so the smoke only
                         // shows around it.
-                        if showsAura { smokeAura(t) }
-                        if ringStrength > 0.02 { escapingHalos(t, strength: ringStrength) }
-                        if mode == .thinking || mode == .connecting { thinkingRing(t) }
+                        if showsAura {
+                            smokeAura(t)
+                        }
+                        if ringStrength > 0.02 {
+                            escapingHalos(t, strength: ringStrength)
+                        }
+                        if mode == .thinking || mode == .connecting {
+                            thinkingRing(t)
+                        }
                         core(t)
                     }
                     .frame(width: size * 1.7, height: size * 1.7)
@@ -146,13 +160,15 @@ public struct AgentOrb: View {
                                                  .init(color: palette.light, location: 0.85),
                                                  .init(color: skyFloor, location: 1.00)],
                                          startPoint: .top, endPoint: .bottom))
-                // A short fade on tone changes only: amber to indigo reads as "it just opened",
+                // A short fade on tone changes only: turquoise to indigo reads as "it just opened",
                 // a cut reads as a glitch.
                 .animation(.easeInOut(duration: 0.18), value: tone)
             
             // The cloud, with or without portrait, but never out of conversation: the grey says
             // nothing happens, and its stillness says it. Nothing over a portrait: it is opaque.
-            if tone != .dormant, avatar == nil { cloudVeil(t) }
+            if tone != .dormant, avatar == nil {
+                cloudVeil(t)
+            }
             
             if let avatar {
                 Image(uiImage: avatar)
@@ -192,14 +208,20 @@ public struct AgentOrb: View {
     }
     
     /// The agent's voice alone, which raises the cloud's swell.
-    private var agentVoice: CGFloat { mode == .speaking ? vLevel : 0 }
+    private var agentVoice: CGFloat {
+        mode == .speaking ? vLevel : 0
+    }
     
     /// My voice, the exact complement: the aura gives each its own reach and wave rhythm.
-    private var userVoice: CGFloat { mode == .speaking ? 0 : vLevel }
+    private var userVoice: CGFloat {
+        mode == .speaking ? 0 : vLevel
+    }
     
     /// Smoke around the disc, with or without portrait: it ties a face and a sky together so two
     /// agents never look like two products. Never out of conversation.
-    private var showsAura: Bool { tone != .dormant }
+    private var showsAura: Bool {
+        tone != .dormant
+    }
     
     private func smokeAura(_ t: TimeInterval) -> some View {
         let phase = Float(clock.surge.truncatingRemainder(dividingBy: 3600))
@@ -223,7 +245,7 @@ public struct AgentOrb: View {
             .animation(.easeInOut(duration: 0.18), value: tone)
     }
     
-    /// Diffuse light behind the orb: what lights up the cream background.
+    /// Diffuse light behind the orb: what lights up the background.
     private var outerGlow: some View {
         Circle()
             .fill(tint.opacity(tone == .dormant ? 0.10 : 0.28))
@@ -284,8 +306,8 @@ public struct AgentOrb: View {
     
     // MARK: - Palette
     
-    /// Light, mid and deep per tone: the light-to-deep gradient makes a volume. Blue against
-    /// amber survives the three common colour-vision deficiencies.
+    /// Light, mid and deep per tone: the light-to-deep gradient makes a volume. The motion
+    /// says whose turn it is too: the colour is never the only sign.
     struct Palette { let light: Color; let mid: Color; let deep: Color }
     
     var palette: Palette {
@@ -296,13 +318,17 @@ public struct AgentOrb: View {
         }
     }
     
-    private var tint: Color { palette.mid }
+    private var tint: Color {
+        palette.mid
+    }
     
     /// Bottom of the sky: each tone ends in its own white.
-    private var skyFloor: Color { palette.light.mix(with: .white, by: 0.62) }
+    private var skyFloor: Color {
+        palette.light.mix(with: .white, by: 0.62)
+    }
     
     /// Third person on purpose: this is the screen describing an element, not the agent speaking.
-    /// The blue/amber distinction is visual only, so it must be said here.
+    /// The indigo/turquoise distinction is visual only, so it must be said here.
     private var accessibilityText: String {
         switch mode {
         case .speaking:

@@ -12,7 +12,9 @@ public struct VoiceTopic: Codable, Hashable, Identifiable, Sendable {
     public let icon: String?
     public let lastActivityAt: Date?
     
-    public var id: String { roomID }
+    public var id: String {
+        roomID
+    }
     
     public init(roomID: String, name: String, agentID: String? = nil, agentName: String? = nil,
                 iconKind: String? = nil, icon: String? = nil, lastActivityAt: Date? = nil) {
@@ -59,7 +61,9 @@ public struct VoiceTopic: Codable, Hashable, Identifiable, Sendable {
     public static func decodeList(_ data: Data) throws -> [VoiceTopic] {
         struct Lenient: Decodable {
             let topic: VoiceTopic?
-            init(from decoder: Decoder) throws { topic = try? VoiceTopic(from: decoder) }
+            init(from decoder: Decoder) throws {
+                topic = try? VoiceTopic(from: decoder)
+            }
         }
         struct Response: Decodable { let topics: [Lenient] }
         return try JSONDecoder().decode(Response.self, from: data).topics.compactMap(\.topic)
@@ -83,8 +87,12 @@ public final class VoiceTopicsClient {
     }
     
     public func topics() async throws -> [VoiceTopic] {
-        if let cached { return cached }
-        if let inFlight { return try await inFlight.value }
+        if let cached {
+            return cached
+        }
+        if let inFlight {
+            return try await inFlight.value
+        }
         let url = configuration.topicsURL
         let fetch = fetch
         let tokens = tokens

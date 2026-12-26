@@ -28,6 +28,22 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "voice_call_card_call_again")
     }
     
+    static var voiceSettingsAgentVoice: String {
+        L10n.tr("Leveragers", "voice_settings_agent_voice")
+    }
+    
+    static var voiceSettingsAgentVoiceFemale: String {
+        L10n.tr("Leveragers", "voice_settings_agent_voice_female")
+    }
+    
+    static var voiceSettingsAgentVoiceMale: String {
+        L10n.tr("Leveragers", "voice_settings_agent_voice_male")
+    }
+    
+    static var voiceSettingsAgentVoiceFooter: String {
+        L10n.tr("Leveragers", "voice_settings_agent_voice_footer")
+    }
+    
     static func voiceCallButton(_ agentName: String) -> String {
         L10n.tr("Leveragers", "voice_call_button", agentName)
     }

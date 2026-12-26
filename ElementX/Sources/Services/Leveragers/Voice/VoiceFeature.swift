@@ -21,7 +21,9 @@ final class VoiceFeature {
     
     private(set) var isOn = false {
         didSet {
-            if isOn != oldValue { isOnSubject.send(isOn) }
+            if isOn != oldValue {
+                isOnSubject.send(isOn)
+            }
         }
     }
     

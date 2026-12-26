@@ -54,7 +54,9 @@ final class SentenceTests: XCTestCase {
     func testTheEndOfTheSentenceIsJudgedOnWhatWasJustSaid() async throws {
         judge(finished: false)
         let mic = mic()
-        for second in 0..<45 { mic.speak(1, level: 0.05 + Double(second) / 1000) }
+        for second in 0..<45 {
+            mic.speak(1, level: 0.05 + Double(second) / 1000)
+        }
         await mic.pause(0.5, checks: checks)
         let body = try XCTUnwrap(checks.requests.first?.httpBody)
         // Le jugement part au cinquième tampon de silence.
@@ -64,8 +66,12 @@ final class SentenceTests: XCTestCase {
     
     func testTheFallbackSoundIsTheLastThirtySeconds() throws {
         let mic = mic(checked: false)
-        for second in 0..<45 { mic.speak(1, level: 0.05 + Double(second) / 1000) }
-        while sent.value.isEmpty { mic.hear(0) }
+        for second in 0..<45 {
+            mic.speak(1, level: 0.05 + Double(second) / 1000)
+        }
+        while sent.value.isEmpty {
+            mic.hear(0)
+        }
         let sound = try XCTUnwrap(sent.value.first)
         XCTAssertEqual(sound, WavEncoder.wav(fromInt16: Array(mic.heard.suffix(30 * 16000))))
         XCTAssertLessThan(sound.count, 1024 * 1024)
@@ -73,7 +79,9 @@ final class SentenceTests: XCTestCase {
     
     func testASentenceLeavesAfterEightMinutes() {
         let mic = mic(checked: false)
-        for _ in 0..<(8 * 60 - 1) { mic.hear(0.1, samples: 16000) }
+        for _ in 0..<(8 * 60 - 1) {
+            mic.hear(0.1, samples: 16000)
+        }
         XCTAssertEqual(sent.value.count, 0)
         mic.hear(0.1, samples: 16000)
         XCTAssertEqual(sent.value.count, 1)
@@ -83,7 +91,9 @@ final class SentenceTests: XCTestCase {
         judge(finished: false)
         let mic = mic()
         for _ in 0..<4 {
-            for _ in 0..<118 { mic.hear(0.1, samples: 16000) }
+            for _ in 0..<118 {
+                mic.hear(0.1, samples: 16000)
+            }
             await mic.pause(2, checks: checks)
         }
         XCTAssertEqual(sent.value.count, 1, "8 minutes, pauses included")
@@ -100,7 +110,9 @@ final class SentenceTests: XCTestCase {
         await mic.pause(3, checks: checks)
         mic.speak(14)
         XCTAssertEqual(reports.value.map(\.on), [true, true, true, true])
-        for (report, expected) in zip(reports.value, [0.1, 10.1, 20.1, 30.1]) { XCTAssertEqual(report.at, expected, accuracy: 0.4) }
+        for (report, expected) in zip(reports.value, [0.1, 10.1, 20.1, 30.1]) {
+            XCTAssertEqual(report.at, expected, accuracy: 0.4)
+        }
         await mic.pause(4.2, checks: checks)
         XCTAssertEqual(reports.value.last?.on, false)
         let count = reports.value.count

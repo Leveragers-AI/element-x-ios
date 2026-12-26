@@ -42,6 +42,7 @@ final class VoiceService {
     private let context: Context
     private let feature: VoiceFeature
     private let callState: VoiceCallState
+    private let settings: VoiceSettingsStore
     private let defaults: UserDefaults
     private let fetch: VoiceFetch
     
@@ -59,12 +60,14 @@ final class VoiceService {
          context: Context,
          feature: VoiceFeature = .shared,
          callState: VoiceCallState = .shared,
+         settings: VoiceSettingsStore = .shared,
          defaults: UserDefaults = LeveragersVoice.sharedDefaults,
          fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
         self.frontDoorURL = frontDoorURL
         self.context = context
         self.feature = feature
         self.callState = callState
+        self.settings = settings
         self.defaults = defaults
         self.fetch = fetch
         
@@ -272,7 +275,7 @@ final class VoiceService {
         NotificationCenter.default.post(name: .leveragersVoiceCallWillOpen, object: nil)
         
         presentation.reset(agentName: name)
-        model.startCall(roomID: roomID, agentName: name)
+        model.startCall(roomID: roomID, agentName: name, voice: settings.voice)
         guard model.callPresented else {
             MXLog.error("Leveragers Voice: the call didn't open.")
             return

@@ -30,7 +30,7 @@ public struct CallActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let startedAt = context.state.startedAt {
-                        CallTimer(since: startedAt)
+                        CallTimer(since: startedAt, alignment: .trailing)
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(.white.opacity(0.62))
                             .padding(.trailing, 4)
@@ -53,28 +53,58 @@ public struct CallActivityWidget: Widget {
                         .padding(.top, 2)
                 }
             } compactLeading: {
-                // The orb, not a dot. Unlike the card's ring it shows the muted microphone: the
-                // island has room for one object only, so it says the exception.
-                CallOrbGlyph(tone: context.state.tone, muted: context.state.micMuted, size: 12)
+                // The agent, not a dot: it is who is on the line.
+                CallAgentBadge(initial: context.attributes.initial, portrait: context.attributes.portrait,
+                               tone: context.state.tone, size: 22)
             } compactTrailing: {
-                if let startedAt = context.state.startedAt {
-                    CallTimer(since: startedAt)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.72))
-                } else {
-                    // Connecting: the handset until the conversation starts.
-                    Image(systemName: "phone.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(VoiceBrand.turquoise)
-                }
+                CompactCallStatus(state: context.state)
             } minimal: {
-                CallOrbGlyph(tone: context.state.tone, muted: context.state.micMuted, size: 12)
+                if context.state.micMuted {
+                    MutedGlyph()
+                } else {
+                    CallAgentBadge(initial: context.attributes.initial, portrait: context.attributes.portrait,
+                                   tone: context.state.tone, size: 22)
+                }
             }
-            .keylineTint(context.state.micMuted ? VoiceBrand.nightAlert : context.state.tone.nightColor)
+            .keylineTint(context.state.tone.nightColor)
         }
         // No Apple Watch Smart Stack or Mac mirror: the card was not drawn for a watch face, and
         // "call in progress" on a wrist in a meeting is not a default we want.
         .supplementalActivityFamilies([])
+    }
+}
+
+/// Beside the island's camera: the timer, the muted microphone when it is, or the handset until the
+/// conversation starts.
+public struct CompactCallStatus: View {
+    let state: CallActivityAttributes.ContentState
+    
+    public init(state: CallActivityAttributes.ContentState) {
+        self.state = state
+    }
+    
+    public var body: some View {
+        if state.micMuted {
+            MutedGlyph()
+        } else if let startedAt = state.startedAt {
+            CallTimer(since: startedAt, alignment: .trailing)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.8))
+        } else {
+            Image(systemName: "phone.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(VoiceBrand.turquoise)
+        }
+    }
+}
+
+public struct MutedGlyph: View {
+    public init() { }
+    
+    public var body: some View {
+        Image(systemName: "mic.slash.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
     }
 }
 

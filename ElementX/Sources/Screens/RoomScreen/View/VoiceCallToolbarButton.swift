@@ -8,60 +8,43 @@
 import AgentVoiceActivity
 import SwiftUI
 
+/// Calls the room's agent. Turquoise while that call is open: it then brings the call back.
 struct VoiceCallToolbarButton: View {
     let state: VoiceCallButtonState
     let agentName: String
     let action: () -> Void
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isBreathing = false
-    
-    private static let diameter: CGFloat = 34
     
     var body: some View {
         Button(action: action) {
-            ZStack {
-                if state == .inCall {
-                    Circle()
-                        .stroke(VoiceBrand.turquoise.opacity(isBreathing ? 0 : 0.7), lineWidth: 2)
-                        .frame(width: Self.diameter, height: Self.diameter)
-                        .scaleEffect(isBreathing ? 1.45 : 1)
-                }
-                
-                Circle()
-                    .fill(LinearGradient(colors: [Color(voiceHex: 0x25224F), VoiceBrand.navy],
-                                         startPoint: .topLeading,
-                                         endPoint: .bottomTrailing))
-                    .overlay {
-                        Circle().strokeBorder(VoiceBrand.turquoise.opacity(0.35), lineWidth: 0.75)
-                    }
-                    .frame(width: Self.diameter, height: Self.diameter)
-                    .shadow(color: VoiceBrand.turquoise.opacity(state == .busyElsewhere ? 0 : 0.35), radius: 6)
-                
-                glyph
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-            .saturation(state == .busyElsewhere ? 0 : 1)
-            .opacity(state == .busyElsewhere ? 0.45 : 1)
+            Image(systemName: state == .inCall ? "waveform" : "phone.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .symbolEffect(.variableColor.iterative, isActive: state == .inCall && !reduceMotion)
+                .foregroundStyle(glyphColor)
+                .frame(width: 34, height: 34)
+                .background(backgroundColor, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.25), value: state)
         .accessibilityLabel(accessibilityLabel)
-        .onAppear { updateBreathing() }
-        .onChange(of: state) { updateBreathing() }
     }
     
-    @ViewBuilder
-    private var glyph: some View {
-        if state == .inCall {
-            Image(systemName: "waveform")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(VoiceBrand.turquoise)
-                .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
-        } else {
-            Image(systemName: "phone.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(VoiceBrand.turquoise)
+    private var backgroundColor: Color {
+        switch state {
+        case .inCall: VoiceBrand.turquoise
+        case .busyElsewhere: VoiceBrand.surfaceElevated
+        case .hidden, .available: VoiceBrand.ink
+        }
+    }
+    
+    private var glyphColor: Color {
+        switch state {
+        case .inCall: VoiceBrand.navy
+        case .busyElsewhere: VoiceBrand.inkFaint
+        case .hidden, .available: VoiceBrand.canvas
         }
     }
     
@@ -71,17 +54,6 @@ struct VoiceCallToolbarButton: View {
             LeveragersL10n.voiceCallButtonShowCall
         case .hidden, .available, .busyElsewhere:
             LeveragersL10n.voiceCallButton(agentName)
-        }
-    }
-    
-    private func updateBreathing() {
-        guard state == .inCall, !reduceMotion else {
-            isBreathing = false
-            return
-        }
-        isBreathing = false
-        withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) {
-            isBreathing = true
         }
     }
 }

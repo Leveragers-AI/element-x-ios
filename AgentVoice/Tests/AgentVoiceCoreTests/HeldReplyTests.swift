@@ -33,7 +33,9 @@ final class HeldReplyRuleTests: XCTestCase {
     
     func testAClosedSentenceWaitsForItsTextAndTheNextVoiceIsJudgedAfterIt() {
         var held = HeldReply(since: start)
-        func canPlay(_ voice: VoiceAudio.Voice, at time: Double) -> Bool { held.canPlay(over: voice, lastWordAt: nil, now: start + .seconds(time)) }
+        func canPlay(_ voice: VoiceAudio.Voice, at time: Double) -> Bool {
+            held.canPlay(over: voice, lastWordAt: nil, now: start + .seconds(time))
+        }
         XCTAssertFalse(canPlay(.init(speech: 0, awaitsText: true), at: 10))
         XCTAssertFalse(canPlay(.init(speech: 3, awaitsText: true), at: 12))
         XCTAssertFalse(canPlay(.init(speech: 4), at: 13))
@@ -113,7 +115,9 @@ final class HeldReplyTests: XCTestCase {
         transcriber.onPartial?(words)
     }
     
-    private func pass(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+    private func pass(_ seconds: Double) async {
+        try? await Task.sleep(for: .seconds(seconds))
+    }
     
     /// Ce qui part au serveur, sans les signaux de parole, les nombres et les morceaux de son.
     private var sent: [ClientFrame] {
@@ -125,7 +129,9 @@ final class HeldReplyTests: XCTestCase {
         }
     }
     
-    private var bubbles: [String] { model.messages.map(\.text) }
+    private var bubbles: [String] {
+        model.messages.map(\.text)
+    }
     
     private let first = ClientFrame.utterance("Je voudrais partir samedi")
     private let second = ClientFrame.utterance("ou plutôt dimanche")
@@ -612,7 +618,9 @@ final class HeldReplyTests: XCTestCase {
     private func answer(turn: Int, lasting seconds: Double = 3) async {
         let pings = transport.sent.filter { $0 == .ping }.count
         await model.sendUtterance(text: "Question \(turn)", audioFallback: Data())
-        if transport.sent.filter({ $0 == .ping }).count > pings { transport.yield(.pong) }
+        if transport.sent.filter({ $0 == .ping }).count > pings {
+            transport.yield(.pong)
+        }
         await reply("Réponse \(turn)", turn: turn)
         XCTAssertTrue(model.assistantAudible)
         mic.audio.agentPlays((0..<Int(seconds / 0.04)).map { (Double($0) * 0.04, 0.1) }, from: mic.time.value)
@@ -627,7 +635,13 @@ final class HeldReplyTests: XCTestCase {
         mic.speak(0.6, level: 0.05)
         await waitUntil { !self.model.assistantSpeaking }
         XCTAssertEqual(sent.last, .interrupt(playedMs: 1))
-        XCTAssertTrue(transport.sent.contains { if case .crossTalk(let talk, reply: 2) = $0 { talk.event == .cut } else { false } })
+        XCTAssertTrue(transport.sent.contains {
+            if case .crossTalk(let talk, reply: 2) = $0 {
+                talk.event == .cut
+            } else {
+                false
+            }
+        })
     }
     
     func testWithoutAMeasureTheFirstTwoRepliesAreProtected() async {
@@ -696,7 +710,9 @@ final class HeldReplyTests: XCTestCase {
     func testNumbersLeaveOncePerSecondAtMost() async {
         await ready()
         let talk = CrossTalk(event: .dropped, levels: CrossLevels(mic: 0.03, speaker: 0.1, threshold: 0.04), ms: 500, route: .speaker)
-        for _ in 0..<5 { mic.audio.onCrossTalk?(talk) }
+        for _ in 0..<5 {
+            mic.audio.onCrossTalk?(talk)
+        }
         await pass(0.1)
         XCTAssertEqual(transport.sent, [.crossTalk(talk, reply: 0)])
         await pass(1)
@@ -709,7 +725,13 @@ final class HeldReplyTests: XCTestCase {
         say("ou plutôt", for: 1)
         mic.close()
         await reply()
-        let talks = transport.sent.compactMap { if case .crossTalk(let talk, _) = $0 { talk } else { nil } }
+        let talks = transport.sent.compactMap {
+            if case .crossTalk(let talk, _) = $0 {
+                talk
+            } else {
+                nil
+            }
+        }
         let talk = try XCTUnwrap(talks.first)
         XCTAssertEqual(talk.event, .held)
         XCTAssertEqual(talk.levels.mic, 0.1, accuracy: 0.001)

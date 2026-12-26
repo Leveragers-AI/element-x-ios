@@ -19,7 +19,9 @@ private struct FakeAgent {
             for _ in 0..<Int(noise.between(6, 14)) {
                 let peak = noise.between(0.08, Self.loudest)
                 let length = Int(noise.between(3, 7))
-                for i in 0..<length { levels.append(peak * sin(.pi * (Double(i) + 0.5) / Double(length))) }
+                for i in 0..<length {
+                    levels.append(peak * sin(.pi * (Double(i) + 0.5) / Double(length)))
+                }
             }
             levels.append(contentsOf: [Double](repeating: 0, count: Int(noise.between(4, 15))))
         }
@@ -59,13 +61,17 @@ final class AgentCutTests: XCTestCase {
     @discardableResult
     private func play(_ levels: [Double], heard: [Double], buffer: Double, from start: Double, on cut: inout AgentCut) -> Double? {
         cut.agentStops()
-        for (i, level) in levels.enumerated() { cut.agentPlays(level, at: start + Double(i) * FakeAgent.hop) }
+        for (i, level) in levels.enumerated() {
+            cut.agentPlays(level, at: start + Double(i) * FakeAgent.hop)
+        }
         var loud = 0.0
         var first: Double?
         for (i, mic) in heard.enumerated() {
             let now = start + Double(i + 1) * buffer
             loud = mic >= cut.hears(mic, for: buffer, at: now).threshold ? loud + buffer : 0
-            if first == nil, cut.isKnown, loud >= VoiceAudio.Config.call.bargeInOnset { first = now - start }
+            if first == nil, cut.isKnown, loud >= VoiceAudio.Config.call.bargeInOnset {
+                first = now - start
+            }
         }
         return first
     }
@@ -176,7 +182,9 @@ final class AgentCutTests: XCTestCase {
                     let heard = agent.echo(ratio, buffer: 0.085)
                     return play(agent.levels, heard: heard, buffer: 0.085, from: Double(index) * 100, on: &cut)
                 }
-                for index: UInt64 in 1...10 { _ = answer(before, index, on: &changed) }
+                for index: UInt64 in 1...10 {
+                    _ = answer(before, index, on: &changed)
+                }
                 for index: UInt64 in 11...20 {
                     _ = answer(after, index, on: &changed)
                     _ = answer(after, index, on: &always)
@@ -217,9 +225,13 @@ final class AgentCutTests: XCTestCase {
                 for lead in [0.0, 0.03, 0.06, 0.2] {
                     var greeting = FakeAgent(seconds: length - 0.32, seed: seed, before: silence, after: silence)
                     var cut = cut()
-                    for (i, level) in greeting.levels.enumerated() { cut.agentPlays(level, at: lead + Double(i) * FakeAgent.hop) }
+                    for (i, level) in greeting.levels.enumerated() {
+                        cut.agentPlays(level, at: lead + Double(i) * FakeAgent.hop)
+                    }
                     let echo = greeting.echo(ratio, buffer: buffer, late: 0.08 + lead)
-                    for i in 0..<Int((length + lead) / buffer) { _ = cut.hears(echo[i], for: buffer, at: Double(i + 1) * buffer) }
+                    for i in 0..<Int((length + lead) / buffer) {
+                        _ = cut.hears(echo[i], for: buffer, at: Double(i + 1) * buffer)
+                    }
                     cut.agentStops()
                     XCTAssertTrue(cut.isKnown, "length \(length), ratio \(ratio), seed \(seed), lead \(lead)")
                     var answer = FakeAgent(seconds: 30, seed: seed + 50)
@@ -234,7 +246,9 @@ final class AgentCutTests: XCTestCase {
         var cut = cut()
         let sound = [Double](repeating: 0.15, count: 10)
         let levels = [Double](repeating: 0, count: 4) + sound + [Double](repeating: 0, count: 12) + sound + [Double](repeating: 0, count: 4)
-        for (i, level) in levels.enumerated() { cut.agentPlays(level, at: Double(i) * FakeAgent.hop) }
+        for (i, level) in levels.enumerated() {
+            cut.agentPlays(level, at: Double(i) * FakeAgent.hop)
+        }
         for i in 0..<Int(1.6 / 0.085) {
             let now = Double(i + 1) * 0.085
             let hop = Int((now - 0.08) / FakeAgent.hop)
@@ -249,7 +263,9 @@ final class AgentCutTests: XCTestCase {
         var cut = cut()
         greet(0.4, on: &cut)
         cut.agentStops()
-        for i in 0..<50 { cut.agentPlays(0.2, at: 50 + Double(i) * FakeAgent.hop) }
+        for i in 0..<50 {
+            cut.agentPlays(0.2, at: 50 + Double(i) * FakeAgent.hop)
+        }
         cut.loseTrackOfTime()
         XCTAssertGreaterThan(cut.hears(0, for: 0.085, at: 56).threshold, 0.1, "the end of the answer may still be playing")
         cut.agentPlays(0.25, at: 53)
@@ -315,9 +331,13 @@ final class AgentCutTests: XCTestCase {
         for ratio in [0.02, 0.3, 0.7] {
             for seed in UInt64(1)...20 {
                 var cut = cut()
-                for (i, level) in FakeAgent(seconds: 2).levels.enumerated() { cut.agentPlays(level, at: Double(i) * FakeAgent.hop) }
+                for (i, level) in FakeAgent(seconds: 2).levels.enumerated() {
+                    cut.agentPlays(level, at: Double(i) * FakeAgent.hop)
+                }
                 for i in 1...25 {
-                    if i == 8 { cut.loseTrackOfTime() }
+                    if i == 8 {
+                        cut.loseTrackOfTime()
+                    }
                     _ = cut.hears(0.01, for: 0.085, at: Double(i) * 0.085)
                 }
                 cut.agentStops()

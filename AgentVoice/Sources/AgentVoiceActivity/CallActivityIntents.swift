@@ -41,7 +41,9 @@ public final class CallActivityActions {
         // removing it would take away the hang-up button.
         guard let toggleMic else { return }
         let now = ContinuousClock.now
-        if let lastToggle, now - lastToggle < Self.toggleGrace { return }
+        if let lastToggle, now - lastToggle < Self.toggleGrace {
+            return
+        }
         lastToggle = now
         await toggleMic()
     }
