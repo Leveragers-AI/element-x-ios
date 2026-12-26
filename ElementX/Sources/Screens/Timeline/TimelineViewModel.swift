@@ -44,6 +44,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
+    /// Leveragers: the message the new messages line is drawn above, until the room is left.
+    private var unreadFromEventID: String?
+    private(set) var isMarkedAsUnreadFromHere = false
+    
     private var currentUserProxy: RoomMemberProxyProtocol?
     
     private var paginateBackwardsTask: Task<Void, Never>?
@@ -56,6 +60,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     init(roomProxy: JoinedRoomProxyProtocol,
          focussedEventID: String? = nil,
+         unreadFromEventID: String? = nil,
          timelineController: TimelineControllerProtocol,
          userSession: UserSessionProtocol,
          mediaPlayerProvider: MediaPlayerProviderProtocol,
@@ -74,6 +79,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         self.userIndicatorController = userIndicatorController
         self.appMediator = appMediator
         self.emojiProvider = emojiProvider
+        self.unreadFromEventID = unreadFromEventID
         
         let voiceMessageRecorder = VoiceMessageRecorder(audioRecorder: AudioRecorder(), mediaPlayerProvider: mediaPlayerProvider)
         
@@ -189,6 +195,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             Task { await scrollToReadMarker() }
         case .markAllAsRead:
             state.bindings.hasNewMessagesAtBottom = false
+            forgetUnreadFrom()
             Task {
                 _ = await roomProxy.markAsRead(receiptType: .fullyRead)
                 // Clear locally so the jump-to-unread button hides without waiting
@@ -199,6 +206,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             timelineInteractionHandler.displayTimelineItemActionMenu(for: itemID)
         case .handleTimelineItemMenuAction(let itemID, .forward) where state.canSelectMessages:
             startSelection(itemID: itemID)
+        case .handleTimelineItemMenuAction(let itemID, .markAsUnreadFromHere):
+            Task { await markAsUnread(from: itemID) }
         case .handleTimelineItemMenuAction(let itemID, let action):
             timelineInteractionHandler.handleTimelineItemMenuAction(action, itemID: itemID)
         case .redactConfirmed(let itemID, let reason):
@@ -730,12 +739,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
     }
     
-    private func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
-        guard appMediator.appState == .active else { return }
-        
-        await timelineController.sendReadReceipt(for: lastVisibleItemID)
-    }
-    
     private func handleMediaTapped(with itemID: TimelineItemIdentifier, galleryIndex: Int? = nil) async {
         // Building the media timeline takes ~100ms from the event cache, however its possible that
         // a focussed timeline may hit /context so we need to show a spinner when it's actually slow.
@@ -912,6 +915,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     // MARK: - Timeline Item Building
     
     private func buildTimelineViews(timelineItems: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool = false) {
+        let timelineItems = UnreadFrom.movingLine(above: unreadFromEventID, in: timelineItems)
         var timelineItemsDictionary = OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState>()
         
         timelineItems.filter { $0 is RedactedRoomTimelineItem }.forEach { timelineItem in
@@ -1059,17 +1063,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         state.bindings.reactionSummaryInfo = .init(reactions: eventTimelineItem.properties.reactions, selectedKey: selectedKey)
     }
     
-    // MARK: - Read Receipts
-    
-    private func displayReadReceipts(for itemID: TimelineItemIdentifier) {
-        guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
-              let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol else {
-            return
-        }
-        
-        state.bindings.readReceiptsSummaryInfo = .init(orderedReceipts: eventTimelineItem.properties.orderedReadReceipts, id: eventTimelineItem.id)
-    }
-    
     // MARK: Pills
     
     private func pillContextUpdater(_ pillContext: PillContext) {
@@ -1184,6 +1177,50 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                               type: .toast,
                                                               title: title,
                                                               icon: \.close))
+    }
+}
+
+// MARK: - Read receipts and unread mark
+
+private extension TimelineViewModel {
+    func displayReadReceipts(for itemID: TimelineItemIdentifier) {
+        guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
+              let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol else {
+            return
+        }
+        
+        state.bindings.readReceiptsSummaryInfo = .init(orderedReceipts: eventTimelineItem.properties.orderedReadReceipts, id: eventTimelineItem.id)
+    }
+    
+    func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
+        // Leveragers: the SDK clears the room's unread mark along with each receipt.
+        guard appMediator.appState == .active, !isMarkedAsUnreadFromHere else { return }
+        
+        await timelineController.sendReadReceipt(for: lastVisibleItemID)
+    }
+    
+    func markAsUnread(from itemID: TimelineItemIdentifier) async {
+        guard let eventID = itemID.eventID else { return }
+        
+        // Set before the request, so that no receipt clears the mark once it's there.
+        let wasMarked = isMarkedAsUnreadFromHere
+        isMarkedAsUnreadFromHere = true
+        
+        switch await userSession.clientProxy.markRoomAsUnread(roomID: roomProxy.id, fromEventID: eventID) {
+        case .success:
+            unreadFromEventID = eventID
+            buildTimelineViews(timelineItems: timelineController.timelineItems)
+        case .failure:
+            isMarkedAsUnreadFromHere = wasMarked
+            displayErrorToast(L10n.errorUnknown)
+        }
+    }
+    
+    func forgetUnreadFrom() {
+        guard unreadFromEventID != nil else { return }
+        unreadFromEventID = nil
+        isMarkedAsUnreadFromHere = false
+        buildTimelineViews(timelineItems: timelineController.timelineItems)
     }
 }
 

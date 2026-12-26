@@ -33,7 +33,7 @@ struct TimelineItemMenuActionProvider {
         }
         
         if timelineItem is EncryptedRoomTimelineItem {
-            return makeEncryptedItemActions()
+            return makeEncryptedItemActions(item)
         }
         
         var actions: [TimelineItemMenuAction] = []
@@ -81,6 +81,10 @@ struct TimelineItemMenuActionProvider {
         
         if item.isRemoteMessage {
             actions.append(.copyPermalink)
+        }
+        
+        if canMarkAsUnread(from: item) {
+            actions.append(.markAsUnreadFromHere)
         }
         
         if canCurrentUserPin, let eventID = item.id.eventID {
@@ -147,8 +151,12 @@ struct TimelineItemMenuActionProvider {
         return .init(isReactable: isReactable, actions: actions, secondaryActions: secondaryActions, emojiProvider: emojiProvider)
     }
     
-    private func makeEncryptedItemActions() -> TimelineItemMenuActions? {
+    private func makeEncryptedItemActions(_ item: EventBasedTimelineItemProtocol) -> TimelineItemMenuActions? {
         var actions: [TimelineItemMenuAction] = [.copyPermalink]
+        
+        if canMarkAsUnread(from: item) {
+            actions.append(.markAsUnreadFromHere)
+        }
         
         if isViewSourceEnabled {
             actions.append(.viewSource)
@@ -158,6 +166,11 @@ struct TimelineItemMenuActionProvider {
                      actions: actions,
                      secondaryActions: [],
                      emojiProvider: emojiProvider)
+    }
+    
+    /// Leveragers: only in the room's main timeline, on a message that was sent.
+    private func canMarkAsUnread(from item: EventBasedTimelineItemProtocol) -> Bool {
+        (timelineKind == .live || timelineKind == .detached) && item.isRemoteMessage
     }
     
     private func canRedactItem(_ item: EventBasedTimelineItemProtocol) -> Bool {

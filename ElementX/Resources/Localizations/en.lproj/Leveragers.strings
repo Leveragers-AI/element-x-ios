@@ -123,3 +123,5 @@
 "screen_recovery_key_confirm_leveragers_wrong" = "This key doesn't match. Check each group of characters.";
 /* Identity confirmation with the recovery key: below the button. */
 "screen_recovery_key_confirm_leveragers_help" = "Don't have your key? Ask the Leveragers team for it.";
+/* Menu of a message: marks the room as unread, this message being the first unread one. */
+"screen_room_mark_as_unread_from_here" = "Mark as unread from here";

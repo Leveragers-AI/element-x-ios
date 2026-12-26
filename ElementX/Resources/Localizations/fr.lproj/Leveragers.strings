@@ -123,3 +123,5 @@
 "screen_recovery_key_confirm_leveragers_wrong" = "Cette clé ne correspond pas. Vérifiez chaque groupe de caractères.";
 /* Identity confirmation with the recovery key: below the button. */
 "screen_recovery_key_confirm_leveragers_help" = "Vous n'avez pas votre clé ? Demandez-la à l'équipe Leveragers.";
+/* Menu of a message: marks the room as unread, this message being the first unread one. */
+"screen_room_mark_as_unread_from_here" = "Marquer comme non lu à partir d'ici";

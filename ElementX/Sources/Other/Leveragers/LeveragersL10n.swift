@@ -10,6 +10,11 @@ import Foundation
 /// Leveragers: our own texts, in `Leveragers.strings` (English and French), kept apart from Element's string files
 /// that each sync replaces.
 nonisolated enum LeveragersL10n {
+    /// Mark as unread from here
+    static var markAsUnreadFromHere: String {
+        tr("screen_room_mark_as_unread_from_here")
+    }
+    
     /// You don't have a space to create a room in. Contact us.
     static var createRoomNoSpace: String {
         tr("screen_create_room_no_space")

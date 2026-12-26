@@ -22,6 +22,7 @@ struct JoinedRoomProxyMockConfiguration {
     var avatarURL: URL?
     var isDirect = false
     var isSpace = false
+    var isMarkedUnread = false
     var isEncrypted = true
     var isEncryptionStateKnown = true
     var hasOngoingCall = true
@@ -161,6 +162,7 @@ extension RoomInfoProxyMock {
         isSpace = configuration.isSpace
         successor = configuration.successor
         isFavourite = false
+        isMarkedUnread = configuration.isMarkedUnread
         canonicalAlias = configuration.canonicalAlias
         alternativeAliases = configuration.alternativeAliases
         membership = configuration.membership

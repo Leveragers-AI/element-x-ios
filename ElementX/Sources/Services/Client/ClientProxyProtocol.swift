@@ -291,6 +291,12 @@ protocol ClientProxyProtocol: AnyObject {
     /// Leveragers: a short-lived token that proves who this account is to the Voice server. It opens nothing on the homeserver.
     func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError>
     
+    /// Leveragers: the message the room is marked as unread from; `nil` without one, or when it can't be read.
+    func unreadFromEventID(roomID: String) async -> String?
+    
+    /// Leveragers: marks the room as unread from this message, which becomes the first unread one.
+    func markRoomAsUnread(roomID: String, fromEventID eventID: String) async -> Result<Void, ClientProxyError>
+    
     // MARK: - Ignored users
     
     func ignoreUser(_ userID: String) async -> Result<Void, ClientProxyError>

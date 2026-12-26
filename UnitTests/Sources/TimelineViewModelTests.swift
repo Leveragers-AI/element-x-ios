@@ -944,6 +944,53 @@ final class TimelineViewModelTests {
         }
     }
     
+    // MARK: - Mark as unread from here
+    
+    @Test("Marking as unread from a message draws the line above it and stops the read receipts")
+    func markAsUnreadFromHere() async throws {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
+        let clientProxy = ClientProxyMock(.init())
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(timelineController: timelineController, clientProxy: clientProxy)
+        #expect(viewModel.state.timelineState.uniqueIDs == items.map(\.id.uniqueID))
+        #expect(!viewModel.isMarkedAsUnreadFromHere)
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.readMarkerUniqueID == UnreadFrom.lineID }
+        viewModel.process(viewAction: .handleTimelineItemMenuAction(itemID: items[1].id, action: .markAsUnreadFromHere))
+        try await deferred.fulfill()
+        
+        #expect(viewModel.state.timelineState.uniqueIDs == [items[0].id.uniqueID, UnreadFrom.lineID, items[1].id.uniqueID])
+        #expect(viewModel.isMarkedAsUnreadFromHere)
+        #expect(clientProxy.markRoomAsUnreadRoomIDFromEventIDReceivedArguments?.eventID == items[1].id.eventID)
+        
+        await waitForConfirmation("No receipt is sent", expectedCount: 0, timeout: .seconds(1)) { confirmation in
+            timelineController.sendReadReceiptForClosure = { _ in confirmation() }
+            viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[1].id))
+        }
+    }
+    
+    @Test("Failing to mark as unread shows an error and leaves the room as it was")
+    func markAsUnreadFromHereFailure() async {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice")]
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.markRoomAsUnreadRoomIDFromEventIDReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
+        let userIndicatorController = UserIndicatorControllerMock()
+        let viewModel = makeViewModel(timelineController: TimelineControllerMock(.init(timelineItems: items)),
+                                      userIndicatorController: userIndicatorController,
+                                      clientProxy: clientProxy)
+        
+        await waitForConfirmation("The error is shown") { confirmation in
+            userIndicatorController.submitIndicatorDelayClosure = { indicator, _ in
+                #expect(indicator.title == L10n.errorUnknown)
+                confirmation()
+            }
+            viewModel.process(viewAction: .handleTimelineItemMenuAction(itemID: items[0].id, action: .markAsUnreadFromHere))
+        }
+        
+        #expect(viewModel.state.timelineState.readMarkerUniqueID == nil)
+        #expect(!viewModel.isMarkedAsUnreadFromHere)
+    }
+    
     // MARK: - Reaction effects
     
     @Test("Adding a celebration reaction plays its effect from the reaction",
@@ -1147,11 +1194,12 @@ final class TimelineViewModelTests {
                                timelineController: TimelineControllerProtocol,
                                userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock(),
                                appMediator: AppMediatorProtocol = AppMediatorMock(.init()),
+                               clientProxy: ClientProxyProtocol = ClientProxyMock(.init()),
                                userSettings: UserSettings = .mock()) -> TimelineViewModel {
         TimelineViewModel(roomProxy: roomProxy ?? JoinedRoomProxyMock(.init(name: "")),
                           focussedEventID: focussedEventID,
                           timelineController: timelineController,
-                          userSession: UserSessionMock(.init(userSettings: userSettings)),
+                          userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings)),
                           mediaPlayerProvider: MediaPlayerProviderMock(),
                           userIndicatorController: userIndicatorController,
                           appMediator: appMediator,

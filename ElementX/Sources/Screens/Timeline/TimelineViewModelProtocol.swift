@@ -13,6 +13,8 @@ import SwiftUI
 protocol TimelineViewModelProtocol {
     var actions: AnyPublisher<TimelineViewModelAction, Never> { get }
     var context: TimelineViewModel.Context { get }
+    /// Leveragers: the user marked the room as unread from a message during this visit.
+    var isMarkedAsUnreadFromHere: Bool { get }
     
     func process(composerAction: ComposerToolbarViewModelAction)
     /// Updates the timeline to show and highlight the item with the corresponding event ID.
