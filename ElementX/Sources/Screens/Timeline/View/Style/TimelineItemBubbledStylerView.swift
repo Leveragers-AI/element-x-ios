@@ -266,7 +266,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                               insets: timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure),
                               color: hasContentScanningFailure ? .compound.bgCriticalSubtle : timelineItem.bubbleBackgroundColor,
                               borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : timelineItem.bubbleBorderColor)
-            .frame(maxWidth: timelineItem.bubbleMaxWidth)
+            .frame(maxWidth: timelineItem.bubbleMaxWidth, alignment: timelineItem.isOutgoing ? .trailing : .leading)
             .environment(\.isInOutgoingBubble, timelineItem.isOutgoing)
     }
     
@@ -344,7 +344,7 @@ private extension EventBasedTimelineItemProtocol {
         case is ImageRoomTimelineItem, is VideoRoomTimelineItem:
             // In case a reply detail or a thread decorator is present we render the color and the padding
             return properties.replyDetails != nil || properties.isThreaded || hasMediaCaption ? defaultColor : nil
-        case is StickerRoomTimelineItem:
+        case is StickerRoomTimelineItem, is PlatformNoticeRoomTimelineItem: // Leveragers: the card replaces the bubble.
             return nil
         default:
             return defaultColor
@@ -365,7 +365,7 @@ private extension EventBasedTimelineItemProtocol {
     
     /// Leveragers: every file card has the same width, the bubble's unless the screen is wider, like the polls'.
     var bubbleMaxWidth: CGFloat? {
-        (AppSettings.hasWebFileCard && self is FileRoomTimelineItem) || self is VoiceCallRoomTimelineItem ? 450 : nil
+        (AppSettings.hasWebFileCard && self is FileRoomTimelineItem) || self is VoiceCallRoomTimelineItem || self is PlatformNoticeRoomTimelineItem ? 450 : nil
     }
     
     /// The insets for the full bubble content.
@@ -381,6 +381,9 @@ private extension EventBasedTimelineItemProtocol {
         switch self {
         case is StickerRoomTimelineItem:
             return .zero
+        case is PlatformNoticeRoomTimelineItem:
+            // Room for the send info, below the card.
+            return .init(top: 0, leading: 0, bottom: 2, trailing: 0)
         case is PollRoomTimelineItem:
             return .init(top: 12, leading: 12, bottom: 4, trailing: 12)
         // In case a reply detail or a thread decorator is present we render the color and the padding

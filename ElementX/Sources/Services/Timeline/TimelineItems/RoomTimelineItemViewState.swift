@@ -73,6 +73,8 @@ enum RoomTimelineItemType: Equatable {
     case liveLocation(LiveLocationRoomTimelineItem)
     /// Leveragers Voice: the call card.
     case voiceCall(VoiceCallRoomTimelineItem)
+    /// Leveragers: a message of the platform, as a card.
+    case platformNotice(PlatformNoticeRoomTimelineItem)
     
     init(item: RoomTimelineItemProtocol) {
         switch item {
@@ -126,6 +128,8 @@ enum RoomTimelineItemType: Equatable {
             self = .liveLocation(item)
         case let item as VoiceCallRoomTimelineItem:
             self = .voiceCall(item)
+        case let item as PlatformNoticeRoomTimelineItem:
+            self = .platformNotice(item)
         default:
             fatalError("Unknown timeline item")
         }
@@ -157,7 +161,8 @@ enum RoomTimelineItemType: Equatable {
              .callInvite(let item as RoomTimelineItemProtocol),
              .callNotification(let item as RoomTimelineItemProtocol),
              .liveLocation(let item as RoomTimelineItemProtocol),
-             .voiceCall(let item as RoomTimelineItemProtocol):
+             .voiceCall(let item as RoomTimelineItemProtocol),
+             .platformNotice(let item as RoomTimelineItemProtocol):
             return item.id
         }
     }
@@ -209,6 +214,8 @@ enum RoomTimelineItemType: Equatable {
         case .liveLocation(let item):
             return item.timestamp
         case .voiceCall(let item):
+            return item.timestamp
+        case .platformNotice(let item):
             return item.timestamp
         case .group(let item):
             return (item.items.first { $0 is EventBasedTimelineItemProtocol } as? EventBasedTimelineItemProtocol)?.timestamp
