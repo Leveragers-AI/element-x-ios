@@ -1,7 +1,7 @@
 @testable import AgentVoiceCore
 import XCTest
 
-final class VoiceJSONValidationTests: XCTestCase {
+final class VoiceFileValidationTests: XCTestCase {
     private func parse(_ json: String, allowLocalhost: Bool = false) throws -> VoiceServerConfiguration {
         try VoiceServerConfiguration(fileData: Data(json.utf8), allowLocalhost: allowLocalhost)
     }
@@ -14,42 +14,54 @@ final class VoiceJSONValidationTests: XCTestCase {
     }
     
     func testGoodFile() throws {
-        let c = try parse(#"{"v":1,"server":"https://voice.example.com/voice","auth":"https://sign-in.leveragers.com","ios":{"min_build":0,"recommended_build":0,"update_url":"https://x"}}"#)
-        XCTAssertEqual(c.server.absoluteString, "https://voice.example.com/voice")
-        XCTAssertEqual(c.auth.absoluteString, "https://sign-in.leveragers.com")
-        XCTAssertNoThrow(try parse(#"{"v":1,"server":"https://calls.leveragers.com","auth":"https://sign-in.leveragers.com"}"#))
+        let c = try parse(#"{"v":1,"server":"https://voice.leveragers.com/voice"}"#)
+        XCTAssertEqual(c.server.absoluteString, "https://voice.leveragers.com/voice")
+        XCTAssertNoThrow(try parse(#"{"v":1,"server":"https://calls.eu.leveragers.com"}"#))
+        XCTAssertNoThrow(try parse(#"{"v":1,"server":"https://calls.leveragers.com:8443/voice"}"#))
     }
     
     func testWrongVersion() {
-        assertRefused(#"{"v":2,"server":"https://a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#, .wrongVersion)
-        assertRefused(#"{"v":"1","server":"https://a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#, .wrongVersion)
-        assertRefused(#"{"v":true,"server":"https://a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#, .wrongVersion)
-        assertRefused(#"{"server":"https://a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#, .wrongVersion)
+        assertRefused(#"{"v":2,"server":"https://voice.leveragers.com/voice"}"#, .wrongVersion)
+        assertRefused(#"{"v":"1","server":"https://voice.leveragers.com/voice"}"#, .wrongVersion)
+        assertRefused(#"{"v":true,"server":"https://voice.leveragers.com/voice"}"#, .wrongVersion)
+        assertRefused(#"{"server":"https://voice.leveragers.com/voice"}"#, .wrongVersion)
     }
     
-    func testHTTPRefused() {
-        assertRefused(#"{"v":1,"server":"http://a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#, .insecureServer)
-        assertRefused(#"{"v":1,"server":"https://a.example.com/voice","auth":"http://sign-in.leveragers.com"}"#, .insecureAuth)
-        assertRefused(#"{"v":1,"server":"https://a.example.com/voice?token=x","auth":"https://sign-in.leveragers.com"}"#, .insecureServer)
-        assertRefused(#"{"v":1,"server":"https://u:p@a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#, .insecureServer)
+    func testOnlyPlainHTTPS() {
+        assertRefused(#"{"v":1,"server":"http://voice.leveragers.com/voice"}"#, .insecureServer)
+        assertRefused(#"{"v":1,"server":"wss://voice.leveragers.com/voice"}"#, .insecureServer)
+        assertRefused(#"{"v":1,"server":"https://voice.leveragers.com/voice?token=x"}"#, .insecureServer)
+        assertRefused(#"{"v":1,"server":"https://u:p@voice.leveragers.com/voice"}"#, .insecureServer)
+        assertRefused(#"{"v":1,"server":"https://voice.leveragers.com@evil.com/voice"}"#, .insecureServer)
     }
     
-    func testForeignHostsRefused() {
-        assertRefused(#"{"v":1,"server":"https://a.example.com/voice","auth":"https://auth.evil.com"}"#, .foreignAuthHost)
-        assertRefused(#"{"v":1,"server":"https://a.example.com/voice","auth":"https://leveragers.com"}"#, .foreignAuthHost)
-        assertRefused(#"{"v":1,"server":"https://a.example.com/voice","auth":"https://auth.example.com"}"#, .foreignAuthHost)
-        assertRefused(#"{"v":1,"server":"https://a.example.com/voice","auth":"https://evilleveragers.com"}"#, .foreignAuthHost)
+    func testOnlyOurHosts() {
+        for host in ["evil.com", "voice.example.com", "evilleveragers.com", "voice.leveragers.com.evil.com", "leveragers.com", "leveragers.com.",
+                     "voice.leveragers.com%0A", "evil.com%2F.leveragers.com", "127.0.0.1", "localhost"] {
+            assertRefused(#"{"v":1,"server":"https://\#(host)/voice"}"#, .foreignServerHost)
+        }
+    }
+    
+    func testOneMoreDomainForABuild() throws {
+        let domains = VoiceServerConfiguration.domains(adding: "calls.example")
+        for (host, accepted) in [("one.calls.example", true), ("voice.leveragers.com", true), ("calls.example", false), ("evilcalls.example", false),
+                                 ("one.calls.example.evil.com", false)] {
+            XCTAssertEqual(try VoiceServerConfiguration.isAccepted(XCTUnwrap(URL(string: "https://\(host)/voice")), domains: domains), accepted, host)
+        }
+        XCTAssertEqual(VoiceServerConfiguration.domains(adding: ""), ["leveragers.com"])
+        XCTAssertEqual(VoiceServerConfiguration.domains(adding: nil), ["leveragers.com"])
     }
     
     func testUnreadable() {
         assertRefused("not json", .unreadable)
-        assertRefused(#"{"v":1,"auth":"https://sign-in.leveragers.com"}"#, .unreadable)
+        assertRefused(#"{"v":1}"#, .unreadable)
     }
     
     func testLocalhostOnlyWithDebugFlag() throws {
-        let json = #"{"v":1,"server":"http://localhost:8790/voice","auth":"http://127.0.0.1:8080"}"#
+        let json = #"{"v":1,"server":"http://localhost:8790/voice"}"#
         XCTAssertThrowsError(try parse(json))
         XCTAssertNoThrow(try parse(json, allowLocalhost: true))
+        XCTAssertThrowsError(try parse(#"{"v":1,"server":"https://evil.com/voice"}"#, allowLocalhost: true))
     }
 }
 
@@ -63,7 +75,7 @@ final class RequestBuildingTests: XCTestCase {
         let url = testConfiguration.webSocketURL(roomID: "!abc:example.com", language: .en,
                                                  voice: .male, streamASR: true, resume: true)
         XCTAssertEqual(url.scheme, "wss")
-        XCTAssertEqual(url.host, "voice.example.com")
+        XCTAssertEqual(url.host, "voice.leveragers.com")
         XCTAssertEqual(url.path(percentEncoded: false), "/voice/")
         XCTAssertEqual(query(url), ["topic": "!abc:example.com", "device_id": "ios",
                                     "lang": "en", "voice": "male", "asr": "stream", "resume": "1"])
@@ -83,8 +95,8 @@ final class RequestBuildingTests: XCTestCase {
     
     func testHTTPRoutes() {
         let c = testConfiguration
-        XCTAssertEqual(c.topicsURL.absoluteString, "https://voice.example.com/voice/topics")
-        XCTAssertEqual(c.eouURL.absoluteString, "https://voice.example.com/voice/eou")
+        XCTAssertEqual(c.topicsURL.absoluteString, "https://voice.leveragers.com/voice/topics")
+        XCTAssertEqual(c.eouURL.absoluteString, "https://voice.leveragers.com/voice/eou")
         let prewarm = c.prewarmURL(roomID: "!r:x", language: .fr, voice: .male)
         XCTAssertEqual(prewarm.path, "/voice/prewarm")
         XCTAssertEqual(query(prewarm), ["topic": "!r:x", "lang": "fr", "voice": "male"])
@@ -100,20 +112,20 @@ final class RequestBuildingTests: XCTestCase {
     }
     
     func testServerWithTrailingSlash() throws {
-        let c = try VoiceServerConfiguration(server: XCTUnwrap(URL(string: "https://a.example.com/voice/")),
-                                             auth: XCTUnwrap(URL(string: "https://sign-in.leveragers.com")))
-        XCTAssertEqual(c.topicsURL.absoluteString, "https://a.example.com/voice/topics")
+        let c = try VoiceServerConfiguration(server: XCTUnwrap(URL(string: "https://a.leveragers.com/voice/")))
+        XCTAssertEqual(c.topicsURL.absoluteString, "https://a.leveragers.com/voice/topics")
     }
     
     func testAuthorizedRequest() {
-        let req = VoiceHTTP.authorizedRequest(testConfiguration.topicsURL, token: "T", method: "POST")
+        let req = VoiceHTTP.authorized(VoiceHTTP.request(testConfiguration.topicsURL, method: "POST"), token: "T")
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer T")
         XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertEqual(req.url, testConfiguration.topicsURL)
     }
     
     func testStatusMapping() {
         XCTAssertNil(VoiceHTTP.error(forStatus: 200))
-        XCTAssertEqual(VoiceHTTP.error(forStatus: 401), .signInRequired)
+        XCTAssertEqual(VoiceHTTP.error(forStatus: 401), .forbidden)
         XCTAssertEqual(VoiceHTTP.error(forStatus: 403), .forbidden)
         XCTAssertEqual(VoiceHTTP.error(forStatus: 502), .server(status: 502))
         XCTAssertEqual(VoiceHTTP.error(for: URLError(.cannotFindHost)), .noNetwork)
@@ -129,53 +141,76 @@ final class RequestBuildingTests: XCTestCase {
 }
 
 final class FrontDoorTests: XCTestCase {
-    private let good = #"{"v":1,"server":"https://voice.example.com/voice","auth":"https://sign-in.leveragers.com"}"#
+    private let good = #"{"v":1,"server":"https://voice.leveragers.com/voice"}"#
+    
+    private func makeDoor(_ chatServer: String = "chat.example.com", store: UserDefaults, fetch: @escaping VoiceFetch) throws -> VoiceFrontDoor {
+        try VoiceFrontDoor(frontDoorURL: XCTUnwrap(URL(string: "https://login.leveragers.com")), chatServer: chatServer, store: store, fetch: fetch)
+    }
     
     func testRefreshKeepsGoodFile() async throws {
         let fake = FakeFetch()
         let store = freshDefaults()
         fake.enqueue(status: 200, json: good)
-        let door = try VoiceFrontDoor(frontDoorURL: XCTUnwrap(URL(string: "https://login.leveragers.com")), store: store, fetch: fake.fetch)
+        let door = try makeDoor(store: store, fetch: fake.fetch)
+        XCTAssertNil(door.current)
         let config = await door.refresh()
         XCTAssertEqual(config, testConfiguration)
-        XCTAssertEqual(fake.requests.first?.url?.absoluteString, "https://login.leveragers.com/app/voice.json")
-        XCTAssertEqual(try VoiceFrontDoor(frontDoorURL: XCTUnwrap(URL(string: "https://login.leveragers.com")), store: store).current, testConfiguration)
+        XCTAssertEqual(fake.requests.first?.url?.absoluteString, "https://login.leveragers.com/v/chat.example.com.json")
+        XCTAssertNil(fake.requests.first?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(try makeDoor(store: store, fetch: fake.fetch).current, testConfiguration)
         fake.enqueue(error: URLError(.notConnectedToInternet))
         let offline = await door.refresh()
         XCTAssertEqual(offline, testConfiguration)
     }
     
+    func testEachChatServerHasItsOwnCopy() async throws {
+        let fake = FakeFetch()
+        let store = freshDefaults()
+        fake.enqueue(status: 200, json: good)
+        try await makeDoor("one.example.com", store: store, fetch: fake.fetch).refresh()
+        let other = try makeDoor("two.example.com", store: store, fetch: fake.fetch)
+        XCTAssertNil(other.current, "never the address of another chat server")
+        fake.enqueue(status: 404, json: "")
+        await other.refresh()
+        XCTAssertEqual(fake.requests.last?.url?.absoluteString, "https://login.leveragers.com/v/two.example.com.json")
+        XCTAssertEqual(try makeDoor("one.example.com", store: store, fetch: fake.fetch).current, testConfiguration)
+    }
+    
+    func testAChatServerNameStaysOnePathComponent() async throws {
+        let fake = FakeFetch()
+        fake.handler = { _ in (404, Data()) }
+        try await makeDoor("a/../b?c#d", store: freshDefaults(), fetch: fake.fetch).refresh()
+        XCTAssertEqual(fake.requests.first?.url?.absoluteString, "https://login.leveragers.com/v/a%2F..%2Fb%3Fc%23d.json")
+    }
+    
     func testMissingOrInvalidFileMeansUnavailable() async throws {
         let fake = FakeFetch()
         let store = freshDefaults()
-        let door = try VoiceFrontDoor(frontDoorURL: XCTUnwrap(URL(string: "https://login.leveragers.com")), store: store, fetch: fake.fetch)
-        fake.enqueue(status: 200, json: good)
-        _ = await door.refresh()
-        fake.enqueue(status: 404, json: "")
-        let missing = await door.refresh()
-        XCTAssertNil(missing)
-        XCTAssertNil(door.current)
-        fake.enqueue(status: 200, json: #"{"v":1,"server":"http://a.example.com/voice","auth":"https://sign-in.leveragers.com"}"#)
-        let invalid = await door.refresh()
-        XCTAssertNil(invalid)
+        let door = try makeDoor(store: store, fetch: fake.fetch)
+        for (status, json) in [(404, ""), (410, ""), (200, #"{"v":1,"server":"http://voice.leveragers.com/voice"}"#), (200, #"{"v":1,"server":"https://voice.example.com/voice"}"#)] {
+            fake.enqueue(status: 200, json: good)
+            await door.refresh()
+            XCTAssertNotNil(door.current)
+            fake.enqueue(status: status, json: json)
+            let missing = await door.refresh()
+            XCTAssertNil(missing)
+            XCTAssertNil(door.current)
+            XCTAssertNil(try makeDoor(store: store, fetch: fake.fetch).current, "nor at the next launch")
+        }
     }
     
     func testServerErrorKeepsLastGoodFile() async throws {
         let fake = FakeFetch()
         let store = freshDefaults()
-        let door = try VoiceFrontDoor(frontDoorURL: XCTUnwrap(URL(string: "https://login.leveragers.com")), store: store, fetch: fake.fetch)
+        let door = try makeDoor(store: store, fetch: fake.fetch)
         fake.enqueue(status: 200, json: good)
-        _ = await door.refresh()
+        await door.refresh()
         for status in [500, 502, 503, 403, 429] {
             fake.enqueue(status: status, json: "")
             let kept = await door.refresh()
             XCTAssertEqual(kept, testConfiguration, "status \(status)")
         }
-        XCTAssertEqual(try VoiceFrontDoor(frontDoorURL: XCTUnwrap(URL(string: "https://login.leveragers.com")), store: store).current, testConfiguration)
-        fake.enqueue(status: 410, json: "")
-        let gone = await door.refresh()
-        XCTAssertNil(gone)
-        XCTAssertNil(door.current)
+        XCTAssertEqual(try makeDoor(store: store, fetch: fake.fetch).current, testConfiguration)
     }
 }
 
@@ -215,13 +250,15 @@ final class TopicsTests: XCTestCase {
         let tokens = FakeTokens()
         let client = VoiceTopicsClient(configuration: testConfiguration, tokens: tokens, fetch: fake.fetch)
         fake.enqueue(status: 401, json: "{}")
-        await assertThrows(VoiceRequestError.signInRequired) { _ = try await client.topics() }
-        XCTAssertEqual(tokens.rejected, 1)
+        fake.enqueue(status: 401, json: "{}")
+        await assertThrows(VoiceRequestError.forbidden) { _ = try await client.topics() }
+        XCTAssertEqual(fake.requests.count, 2)
         fake.enqueue(status: 403, json: "{}")
         await assertThrows(VoiceRequestError.forbidden) { _ = try await client.topics() }
         fake.enqueue(error: URLError(.cannotFindHost))
         await assertThrows(VoiceRequestError.noNetwork) { _ = try await client.topics() }
-        tokens.error = VoiceAuthError.signInRequired
-        await assertThrows(VoiceRequestError.signInRequired) { _ = try await client.topics() }
+        tokens.error = URLError(.notConnectedToInternet)
+        await assertThrows(VoiceRequestError.noNetwork) { _ = try await client.topics() }
+        XCTAssertNil(client.cached)
     }
 }

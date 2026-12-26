@@ -48,10 +48,6 @@ final nonisolated class AccountSettings: @unchecked Sendable {
     @UserPreference
     var webRoomListSectionsData: Data?
     
-    /// Leveragers Voice: the domain of the email address this account signed in with (`LeveragersVoiceAccount`).
-    @UserPreference
-    var leveragersVoiceEmailDomain: String?
-    
     /// The rooms this account is sharing its live location in.
     @UserPreference(key: "liveLocationSharingTimeoutDatesByRoomID", defaultValue: [String: LiveLocationSession]())
     var liveLocationSharingSessionsByRoomID: [String: LiveLocationSession]

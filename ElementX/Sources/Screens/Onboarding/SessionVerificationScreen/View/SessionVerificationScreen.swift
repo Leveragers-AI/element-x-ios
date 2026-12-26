@@ -19,6 +19,14 @@ struct SessionVerificationScreen: View {
     @AccessibilityFocusState private var accessibilityFocus: AccessibilityFocus?
     
     var body: some View {
+        if context.viewState.isBranded {
+            LeveragersSessionVerificationView(context: context)
+        } else {
+            elementBody
+        }
+    }
+    
+    private var elementBody: some View {
         FullscreenDialog {
             VStack(spacing: 32) {
                 screenHeader
@@ -307,6 +315,19 @@ struct SessionVerification_Previews: PreviewProvider, TestablePreview {
         
         sessionVerificationScreen(state: .cancelled)
             .previewDisplayName("Cancelled")
+        
+        unansweredRequestScreen
+            .previewDisplayName("Unanswered request")
+    }
+    
+    /// Leveragers: the other device hasn't answered the request.
+    static var unansweredRequestScreen: some View {
+        let viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: SessionVerificationControllerProxyMock.configureMock(),
+                                                           flow: .deviceInitiator,
+                                                           userSession: UserSessionMock(.init()),
+                                                           verificationState: .requestingVerification)
+        viewModel.state.isRequestUnanswered = true
+        return SessionVerificationScreen(context: viewModel.context)
     }
     
     static func sessionVerificationScreen(state: SessionVerificationScreenStateMachine.State,

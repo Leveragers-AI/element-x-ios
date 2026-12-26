@@ -43,7 +43,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
     }
     
     var secondaryButton: AnnouncementView.ButtonDetails? {
-        guard state == .recoveryOutOfSync else { return nil }
+        guard state == .recoveryOutOfSync, AppSettings.offersIdentityReset else { return nil }
         return .init(title: L10n.confirmRecoveryKeyBannerSecondaryButtonTitle) { context.send(viewAction: .resetEncryption) }
     }
     

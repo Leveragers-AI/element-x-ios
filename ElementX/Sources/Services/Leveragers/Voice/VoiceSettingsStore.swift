@@ -9,15 +9,12 @@
 import Foundation
 import Observation
 
-/// Leveragers Voice: what the settings show, the sign-in state (set by `VoiceService`) and the agents' voice.
+/// Leveragers Voice: the voice the agents speak with, chosen in the settings for every account of the device.
 @MainActor @Observable
 final class VoiceSettingsStore {
     static let shared = VoiceSettingsStore(defaults: LeveragersVoice.sharedDefaults)
     
     private static let voiceKey = "voice.spokenVoice"
-    
-    var signOutHandler: (() -> Void)?
-    var signInHandler: (() -> Void)?
     
     /// Used from the next call on.
     var voice: SpokenVoice {
@@ -29,11 +26,5 @@ final class VoiceSettingsStore {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         voice = defaults.string(forKey: Self.voiceKey).flatMap(SpokenVoice.init) ?? .female
-    }
-    
-    /// Back to the default voice, nothing kept.
-    func forgetVoice() {
-        voice = .female
-        defaults.removeObject(forKey: Self.voiceKey)
     }
 }

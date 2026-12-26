@@ -44,62 +44,6 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "voice_settings_agent_voice_footer")
     }
     
-    static var voiceSettingsSignOut: String {
-        L10n.tr("Leveragers", "voice_settings_sign_out")
-    }
-    
-    static var voiceSettingsSignIn: String {
-        L10n.tr("Leveragers", "voice_settings_sign_in")
-    }
-    
-    static func voiceSignInTitleAgent(_ agentName: String) -> String {
-        L10n.tr("Leveragers", "voice_sign_in_title_agent", agentName)
-    }
-    
-    static var voiceSignInTitle: String {
-        L10n.tr("Leveragers", "voice_sign_in_title")
-    }
-    
-    static var voiceSignInMessage: String {
-        L10n.tr("Leveragers", "voice_sign_in_message")
-    }
-    
-    static func voiceSignInTitleResume(_ agentName: String) -> String {
-        L10n.tr("Leveragers", "voice_sign_in_title_resume", agentName)
-    }
-    
-    static var voiceSignInMessageResume: String {
-        L10n.tr("Leveragers", "voice_sign_in_message_resume")
-    }
-    
-    static var voiceSignInDone: String {
-        L10n.tr("Leveragers", "voice_sign_in_done")
-    }
-    
-    static var voiceSignInHint: String {
-        L10n.tr("Leveragers", "voice_sign_in_hint")
-    }
-    
-    static var voiceSignInEmailLabel: String {
-        L10n.tr("Leveragers", "voice_sign_in_email_label")
-    }
-    
-    static var voiceSignInEmailPlaceholder: String {
-        L10n.tr("Leveragers", "voice_sign_in_email_placeholder")
-    }
-    
-    static func voiceSignInEmailPlaceholderDomain(_ domain: String) -> String {
-        L10n.tr("Leveragers", "voice_sign_in_email_placeholder_domain", domain)
-    }
-    
-    static var voiceSignInContinue: String {
-        L10n.tr("Leveragers", "voice_sign_in_continue")
-    }
-    
-    static var voiceSignInOtherEmail: String {
-        L10n.tr("Leveragers", "voice_sign_in_other_email")
-    }
-    
     static func voiceCallButton(_ agentName: String) -> String {
         L10n.tr("Leveragers", "voice_call_button", agentName)
     }

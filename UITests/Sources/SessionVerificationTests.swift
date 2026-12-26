@@ -11,7 +11,6 @@ import XCTest
 @MainActor
 class SessionVerificationUITests: XCTestCase {
     enum Step {
-        static let initialState = 0
         static let waitingForOtherDevice = 1
         static let compareEmojis = 2
         static let acceptingEmojis = 3
@@ -20,10 +19,8 @@ class SessionVerificationUITests: XCTestCase {
     }
     
     func testChallengeMatches() async throws {
+        // Leveragers: the request is sent as soon as the screen opens.
         let app = Application.launch(.sessionVerification)
-        try await app.assertScreenshot(step: Step.initialState)
-        
-        app.buttons[A11yIdentifiers.sessionVerificationScreen.requestVerification].tap()
         try await app.assertScreenshot(step: Step.waitingForOtherDevice)
         
         XCTAssert(app.buttons[A11yIdentifiers.sessionVerificationScreen.acceptChallenge].waitForExistence(timeout: 20.0))
@@ -37,10 +34,8 @@ class SessionVerificationUITests: XCTestCase {
     }
     
     func testChallengeDoesNotMatch() async throws {
+        // Leveragers: the request is sent as soon as the screen opens.
         let app = Application.launch(.sessionVerification)
-        try await app.assertScreenshot(step: Step.initialState)
-        
-        app.buttons[A11yIdentifiers.sessionVerificationScreen.requestVerification].tap()
         try await app.assertScreenshot(step: Step.waitingForOtherDevice)
         
         XCTAssert(app.buttons[A11yIdentifiers.sessionVerificationScreen.acceptChallenge].waitForExistence(timeout: 20.0))
@@ -51,10 +46,8 @@ class SessionVerificationUITests: XCTestCase {
     }
     
     func testSessionVerificationCancelation() async throws {
+        // Leveragers: the request is sent as soon as the screen opens.
         let app = Application.launch(.sessionVerification)
-        try await app.assertScreenshot(step: Step.initialState)
-        
-        app.buttons[A11yIdentifiers.sessionVerificationScreen.requestVerification].tap()
         try await app.assertScreenshot(step: Step.waitingForOtherDevice)
         
         XCTAssert(app.buttons[A11yIdentifiers.sessionVerificationScreen.acceptChallenge].waitForExistence(timeout: 20.0))

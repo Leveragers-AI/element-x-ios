@@ -5,26 +5,23 @@ private let log = Logger(subsystem: "com.leveragers.agentvoice", category: "fron
 
 public struct VoiceServerConfiguration: Sendable, Equatable {
     public let server: URL
-    public let auth: URL
+    
+    /// The person's token is sent to no other host. A build can name one more domain, `voiceHostDomain` in its Info.plist.
+    private static let allowedDomains = domains(adding: Bundle.main.object(forInfoDictionaryKey: "voiceHostDomain") as? String)
     
     public enum ValidationError: Error, Equatable {
         case unreadable
         case wrongVersion
         case insecureServer
-        case insecureAuth
-        case foreignAuthHost
+        case foreignServerHost
     }
     
-    public init(server: URL, auth: URL, allowLocalhost: Bool = false) throws {
+    public init(server: URL, allowLocalhost: Bool = false) throws {
         if !(allowLocalhost && Self.isLocalhost(server)) {
             guard Self.isPlainHTTPS(server) else { throw ValidationError.insecureServer }
-        }
-        if !(allowLocalhost && Self.isLocalhost(auth)) {
-            guard Self.isPlainHTTPS(auth) else { throw ValidationError.insecureAuth }
-            guard Self.host(auth, isUnder: "leveragers.com") else { throw ValidationError.foreignAuthHost }
+            guard Self.isAccepted(server, domains: Self.allowedDomains) else { throw ValidationError.foreignServerHost }
         }
         self.server = server
-        self.auth = auth
     }
     
     public init(fileData: Data, allowLocalhost: Bool = false) throws {
@@ -34,14 +31,21 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         guard let v = obj["v"] as? NSNumber, CFGetTypeID(v) != CFBooleanGetTypeID(), v.doubleValue == 1 else {
             throw ValidationError.wrongVersion
         }
-        guard let serverString = obj["server"] as? String, let server = URL(string: serverString),
-              let authString = obj["auth"] as? String, let auth = URL(string: authString) else {
+        guard let serverString = obj["server"] as? String, let server = URL(string: serverString) else {
             throw ValidationError.unreadable
         }
-        try self.init(server: server, auth: auth, allowLocalhost: allowLocalhost)
+        try self.init(server: server, allowLocalhost: allowLocalhost)
     }
     
     // MARK: - Validation helpers
+    
+    static func domains(adding extra: String?) -> [String] {
+        ["leveragers.com", extra ?? ""].filter { !$0.isEmpty }
+    }
+    
+    static func isAccepted(_ server: URL, domains: [String]) -> Bool {
+        domains.contains { host(server, isUnder: $0) }
+    }
     
     private static func isPlainHTTPS(_ url: URL) -> Bool {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
@@ -53,7 +57,7 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         guard let host = url.host?.lowercased(), host == url.host else { return false }
         let label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
         let escaped = NSRegularExpression.escapedPattern(for: suffix)
-        return host.range(of: "^(?:\(label)\\.)+\(escaped)$", options: .regularExpression) != nil
+        return host.range(of: "^(?:\(label)\\.)+\(escaped)\\z", options: .regularExpression) != nil
     }
     
     private static func isLocalhost(_ url: URL) -> Bool {
@@ -121,22 +125,28 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
     }
 }
 
+/// The address of the Voice server of a chat server, published in `v/<chat server>.json`. No file: no Voice there.
+/// The last good copy is kept for each chat server.
 public final class VoiceFrontDoor: @unchecked Sendable {
     public static let fetchTimeout: TimeInterval = 8
-    static let storeKey = "voice.frontDoor.file"
     public static let debugOverrideKey = "voice.debugFrontDoorURL"
     
     private let fileURL: URL
+    private let storeKey: String
     private let store: UserDefaults
     private let fetch: VoiceFetch
     private let lock = NSLock()
     private var _current: VoiceServerConfiguration?
     
-    public init(frontDoorURL: URL, store: UserDefaults = .standard, fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
-        fileURL = frontDoorURL.appending(path: "app/voice.json")
+    public init(frontDoorURL: URL, chatServer: String, store: UserDefaults = .standard, fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
+        fileURL = frontDoorURL.appending(components: "v", "\(chatServer).json")
+        storeKey = "voice.address.\(chatServer)"
         self.store = store
         self.fetch = fetch
-        if let data = store.data(forKey: Self.storeKey) {
+        #if DEBUG
+        guard Self.debugOverride() == nil else { return }
+        #endif
+        if let data = store.data(forKey: storeKey) {
             _current = try? VoiceServerConfiguration(fileData: data)
         }
     }
@@ -160,31 +170,31 @@ public final class VoiceFrontDoor: @unchecked Sendable {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else {
                 if status == 404 || status == 410 {
-                    log.info("voice.json: status \(status, privacy: .public), Voice unavailable")
+                    log.info("address: status \(status, privacy: .public), Voice unavailable")
                     drop()
                     return nil
                 }
-                log.info("voice.json: status \(status, privacy: .public), the last good copy stays")
+                log.info("address: status \(status, privacy: .public), the last good copy stays")
                 return current
             }
             do {
                 let config = try VoiceServerConfiguration(fileData: data)
-                store.set(data, forKey: Self.storeKey)
+                store.set(data, forKey: storeKey)
                 lock.withLock { _current = config }
                 return config
             } catch {
-                log.error("voice.json refused: \(String(describing: error), privacy: .public)")
+                log.error("address refused: \(String(describing: error), privacy: .public)")
                 drop()
                 return nil
             }
         } catch {
-            log.info("voice.json: fetch failed, the last good copy stays")
+            log.info("address: fetch failed, the last good copy stays")
             return current
         }
     }
     
     private func drop() {
-        store.removeObject(forKey: Self.storeKey)
+        store.removeObject(forKey: storeKey)
         lock.withLock { _current = nil }
     }
     
@@ -211,10 +221,10 @@ public final class VoiceFrontDoor: @unchecked Sendable {
             data = nil
         }
         guard let data else {
-            log.error("voice.json DEBUG override unreadable")
+            log.error("address: DEBUG override unreadable")
             return nil
         }
-        log.info("voice.json from the DEBUG override")
+        log.info("address: from the DEBUG override")
         return try? VoiceServerConfiguration(fileData: data, allowLocalhost: true)
     }
     #endif

@@ -18,7 +18,8 @@ struct VoiceCallRoomTimelineView: View {
             VoiceCallCard(recap: timelineItem.recap,
                           text: timelineItem.content.formattedBody ?? AttributedString(timelineItem.content.body),
                           trailingReservedSize: timelineItem.trailingReservedSize,
-                          isCallOpen: VoiceCallState.shared.isCallOpen) {
+                          isCallOpen: VoiceCallState.shared.isCallOpen,
+                          offersCalls: context.map { VoiceCallState.shared.offersCalls(inRoomID: $0.viewState.roomID) } ?? false) {
                 context?.send(viewAction: .voiceCallAgain)
             }
         }
@@ -30,6 +31,7 @@ struct VoiceCallCard: View {
     let text: AttributedString
     var trailingReservedSize: CGSize = .zero
     var isCallOpen = false
+    var offersCalls = true
     let callAgain: () -> Void
     
     @ScaledMetric(relativeTo: .subheadline) private var badgeSize: CGFloat = 32
@@ -43,9 +45,12 @@ struct VoiceCallCard: View {
             }
             
             HStack(alignment: .bottom, spacing: 0) {
-                callAgainButton
+                if offersCalls {
+                    callAgainButton
+                }
                 Spacer(minLength: trailingReservedSize.width + 12)
             }
+            .frame(minHeight: trailingReservedSize.height)
             .padding(.top, 2)
         }
     }
@@ -84,15 +89,17 @@ struct VoiceCallCard_Previews: PreviewProvider {
         VStack(spacing: 24) {
             card(seconds: 184, text: "Nous avons revu le planning de la semaine : la démo client passe à jeudi, et je prépare le compte rendu pour Claire.")
             card(seconds: 42, text: "Rappel envoyé à l'équipe.", isCallOpen: true)
+            card(seconds: 97, text: "Le devis est parti ce matin.", offersCalls: false)
         }
         .padding()
         .background(.compound.bgCanvasDefault)
     }
     
-    private static func card(seconds: Int, text: String, isCallOpen: Bool = false) -> some View {
+    private static func card(seconds: Int, text: String, isCallOpen: Bool = false, offersCalls: Bool = true) -> some View {
         VoiceCallCard(recap: .init(durationSeconds: seconds, callID: UUID().uuidString),
                       text: AttributedString(text),
-                      isCallOpen: isCallOpen) { }
+                      isCallOpen: isCallOpen,
+                      offersCalls: offersCalls) { }
             .padding(14)
             .background(LeveragersTheme.noticeCardBackground, in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(LeveragersTheme.noticeCardBorder))

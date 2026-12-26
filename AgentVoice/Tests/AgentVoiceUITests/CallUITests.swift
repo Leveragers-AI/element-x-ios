@@ -106,7 +106,7 @@ struct CallVisualStateTests {
     }
     
     @Test("Calling again is offered only when it can help", arguments: [(CallModel.CallNotice.lost, true), (.unreachable, true), (.noSession, true),
-                                                                        (.callUnavailable, true), (.noAccess, false), (.signInRequired, false)])
+                                                                        (.callUnavailable, true), (.noAccess, false)])
     func failedCall(notice: CallModel.CallNotice, canRedial: Bool) {
         let v = makeVisual(.init(connection: .disconnected, micMuted: true, notice: notice))
         #expect(v.status == notice.status)

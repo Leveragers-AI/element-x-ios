@@ -94,6 +94,9 @@ final class ClientFrameTests: XCTestCase {
         XCTAssertEqual(ClientFrame.interrupt(playedMs: 1234.6).encoded, .string(#"{"type":"interrupt","playedMs":1235}"#))
         XCTAssertEqual(ClientFrame.speaking(true).encoded, .string(#"{"type":"speaking","on":true}"#))
         XCTAssertEqual(ClientFrame.audio(Data([1, 2])).encoded, .data(Data([1, 2])))
+        let talk = CrossTalk(event: .cut, levels: CrossLevels(mic: 0.041, speaker: 0.12, threshold: 1.0 / 20), ms: 240, route: .speaker)
+        XCTAssertEqual(ClientFrame.crossTalk(talk, reply: 3).encoded,
+                       .string(#"{"type":"audio","event":"cut","mic":0.041,"speaker":0.120,"threshold":0.050,"ms":240,"route":"speaker","reply":3}"#))
         guard case .string(let s) = ClientFrame.utterance("Il a dit \"oui\"\n").encoded,
               let obj = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: String] else {
             return XCTFail("utterance not JSON")

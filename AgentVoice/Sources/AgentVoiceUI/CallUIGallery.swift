@@ -428,8 +428,6 @@ struct GalleryScenario {
               input: .init(connection: .disconnected, listening: false, sessionReady: false, notice: .unreachable), messages: []),
         .init(title: "Accès refusé", note: "403 : ce compte n'a pas accès aux agents.",
               input: .init(connection: .disconnected, listening: false, sessionReady: false, notice: .noAccess), messages: []),
-        .init(title: "Connexion requise", note: "401 : l'app présente la connexion puis reprend l'appel.",
-              input: .init(connection: .disconnected, listening: false, sessionReady: false, notice: .signInRequired), messages: []),
         .init(title: "Appel impossible", note: "L'agent l'a dit à voix haute avant de fermer.",
               input: .init(connection: .disconnected, listening: false, notice: .callUnavailable)),
         .init(title: "Micro refusé", note: "Permission refusée : la panne de micro passe devant tout.",

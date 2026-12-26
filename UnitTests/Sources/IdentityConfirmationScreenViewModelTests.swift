@@ -9,7 +9,6 @@ import Combine
 @testable import ElementX
 import Testing
 
-@MainActor
 struct IdentityConfirmationScreenViewModelTests {
     var securityStateSubject: CurrentValueSubject<SessionSecurityState, Never>!
     
@@ -18,8 +17,8 @@ struct IdentityConfirmationScreenViewModelTests {
         viewModel.context
     }
     
-    @Test
-    mutating func logoutSignsOutWithoutConfirmation() async throws {
+    @Test("Signing out needs no confirmation before the identity is confirmed")
+    mutating func logout() async throws {
         setupViewModel()
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .logoutWithoutConfirmation }
@@ -27,8 +26,8 @@ struct IdentityConfirmationScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    mutating func isUnverifiedListensToSecurityState() async throws {
+    @Test("The screen shows its content only once the session is known to be unverified")
+    mutating func securityStateChanges() async throws {
         setupViewModel(verificationState: .unknown)
         #expect(!context.viewState.isUnverified)
         
@@ -43,7 +42,7 @@ struct IdentityConfirmationScreenViewModelTests {
     
     // MARK: - Available Actions
     
-    @Test
+    @Test("Both options are offered with another device and recovery")
     mutating func availableActionsWithDevicesAndRecovery() async throws {
         setupViewModel(hasDevicesToVerifyAgainst: true)
         #expect(context.viewState.availableActions == nil)
@@ -56,7 +55,7 @@ struct IdentityConfirmationScreenViewModelTests {
         #expect(availableActions == [.interactiveVerification, .recovery])
     }
     
-    @Test
+    @Test("Only the other device is offered without recovery")
     mutating func availableActionsWithDevices() async throws {
         setupViewModel(hasDevicesToVerifyAgainst: true)
         #expect(context.viewState.availableActions == nil)
@@ -69,7 +68,7 @@ struct IdentityConfirmationScreenViewModelTests {
         #expect(availableActions == [.interactiveVerification])
     }
     
-    @Test
+    @Test("Only the recovery key is offered without another device")
     mutating func availableActionsWithRecovery() async throws {
         setupViewModel(hasDevicesToVerifyAgainst: false)
         #expect(context.viewState.availableActions == nil)
@@ -82,7 +81,7 @@ struct IdentityConfirmationScreenViewModelTests {
         #expect(availableActions == [.recovery])
     }
     
-    @Test
+    @Test("No option is offered without another device or recovery")
     mutating func availableActionsWithoutDevicesOrRecovery() async throws {
         setupViewModel(hasDevicesToVerifyAgainst: false)
         #expect(context.viewState.availableActions == nil)
@@ -95,7 +94,7 @@ struct IdentityConfirmationScreenViewModelTests {
         #expect(availableActions.isEmpty)
     }
     
-    @Test
+    @Test("The options keep loading until the recovery state is known")
     mutating func availableActionsWhileSecurityStateIsPending() async throws {
         setupViewModel(hasDevicesToVerifyAgainst: true)
         
@@ -107,28 +106,16 @@ struct IdentityConfirmationScreenViewModelTests {
     
     // MARK: - Reset
     
-    @Test
-    mutating func resetWithoutOptions() async throws {
+    @Test("Leveragers: \"Can't confirm?\" doesn't start an identity reset, even without other options")
+    mutating func reset() async throws {
         setupViewModel(hasDevicesToVerifyAgainst: false)
         
         let loaded = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 != nil }
         securityStateSubject.send(.init(verificationState: .unverified, recoveryState: .disabled))
         try await loaded.fulfill()
+        #expect(!AppSettings.offersIdentityReset)
         
-        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .reset(hasConfirmationOptions: false) }
-        context.send(viewAction: .reset)
-        try await deferred.fulfill()
-    }
-    
-    @Test
-    mutating func resetWithOptions() async throws {
-        setupViewModel(hasDevicesToVerifyAgainst: true)
-        
-        let loaded = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 != nil }
-        securityStateSubject.send(.init(verificationState: .unverified, recoveryState: .enabled))
-        try await loaded.fulfill()
-        
-        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .reset(hasConfirmationOptions: true) }
+        let deferred = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { $0 == .reset(hasConfirmationOptions: false) }
         context.send(viewAction: .reset)
         try await deferred.fulfill()
     }

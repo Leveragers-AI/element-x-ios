@@ -21,16 +21,12 @@ final class VoiceSettingsStoreTests {
         UserDefaults.standard.removePersistentDomain(forName: suiteName)
     }
     
-    @Test("The chosen voice is kept for the next launch, until the person is forgotten")
+    @Test("The chosen voice is kept for the next launch")
     func chooseVoice() {
         let store = VoiceSettingsStore(defaults: defaults)
         #expect(store.voice == .female)
         
         store.voice = .male
         #expect(VoiceSettingsStore(defaults: defaults).voice == .male)
-        
-        store.forgetVoice()
-        #expect(store.voice == .female)
-        #expect(VoiceSettingsStore(defaults: defaults).voice == .female)
     }
 }

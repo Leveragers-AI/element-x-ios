@@ -122,6 +122,14 @@ enum ServerMessage: Sendable, Equatable {
         }
     }
     
+    /// Un morceau de ce que dit l'agent, ou son au revoir.
+    var isReply: Bool {
+        switch self {
+        case .textDelta, .replyStart, .replyEnd, .hangup: return true
+        default: return false
+        }
+    }
+    
     var kind: String {
         switch self {
         case .ready: return "ready"
@@ -153,6 +161,8 @@ enum ClientFrame: Sendable, Equatable {
     case ping
     case interrupt(playedMs: Double?)
     case speaking(Bool)
+    /// `reply` : rang de la réponse de l'agent dans l'appel, accueil compris.
+    case crossTalk(CrossTalk, reply: Int)
     case resync
     
     enum Encoded: Equatable {
@@ -174,6 +184,10 @@ enum ClientFrame: Sendable, Equatable {
             guard let playedMs else { return .string(#"{"type":"interrupt"}"#) }
             return .string(#"{"type":"interrupt","playedMs":\#(Int(playedMs.rounded()))}"#)
         case .speaking(let on): return .string(on ? #"{"type":"speaking","on":true}"# : #"{"type":"speaking","on":false}"#)
+        case .crossTalk(let talk, let reply):
+            let levels = [("mic", talk.levels.mic), ("speaker", talk.levels.speaker), ("threshold", talk.levels.threshold)]
+                .map { #""\#($0)":\#(String(format: "%.3f", $1))"# }.joined(separator: ",")
+            return .string(#"{"type":"audio","event":"\#(talk.event.rawValue)",\#(levels),"ms":\#(talk.ms),"route":"\#(talk.route.rawValue)","reply":\#(reply)}"#)
         case .resync: return .string(#"{"type":"resync"}"#)
         }
     }

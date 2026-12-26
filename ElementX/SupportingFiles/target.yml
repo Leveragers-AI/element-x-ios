@@ -81,6 +81,7 @@ targets:
         keychainAccessGroupIdentifier: $(KEYCHAIN_ACCESS_GROUP_IDENTIFIER)
         productionAppName: $(PRODUCTION_APP_NAME)
         isNightlyBuild: $(IS_NIGHTLY_BUILD)
+        voiceHostDomain: $(VOICE_HOST_DOMAIN) # Leveragers: one more domain for the Voice server, given by the build machine; empty here.
         ITSAppUsesNonExemptEncryption: false
         NSUserActivityTypes: [
           INSendMessageIntent,
