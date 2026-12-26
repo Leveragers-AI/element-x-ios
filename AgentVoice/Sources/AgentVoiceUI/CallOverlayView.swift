@@ -258,7 +258,7 @@ struct CallScreen<Model: CallScreenModel>: View {
                            title: tr("Micro", "Mic", "Micro"),
                            label: muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"),
                            style: muted ? .filled : .plain) { model.toggleMicMuted() }
-            .disabled(!model.isConnected)
+            .disabled(!visual.canToggleMic)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
     }
     

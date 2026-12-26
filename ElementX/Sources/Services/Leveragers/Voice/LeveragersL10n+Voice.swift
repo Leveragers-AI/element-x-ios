@@ -55,4 +55,8 @@ nonisolated extension LeveragersL10n {
     static func voiceCallButtonBusy(_ agentName: String) -> String {
         L10n.tr("Leveragers", "voice_call_button_busy", agentName)
     }
+    
+    static var voiceCallButtonOtherCall: String {
+        L10n.tr("Leveragers", "voice_call_button_other_call")
+    }
 }

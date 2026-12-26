@@ -245,8 +245,8 @@ struct PillContent<Model: CallScreenModel>: View {
                           label: muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"),
                           glyph: muted ? VoiceBrand.nightBottom : .white,
                           fill: muted ? .white : VoiceBrand.nightControl) { model.toggleMicMuted() }
-            .disabled(!model.isConnected)
-            .opacity(model.isConnected ? 1 : 0.45)
+            .disabled(!visual.canToggleMic)
+            .opacity(visual.canToggleMic ? 1 : 0.45)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
     }
 }

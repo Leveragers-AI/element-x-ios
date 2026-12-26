@@ -30,6 +30,7 @@ struct VoiceCallToolbarButton: View {
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.25), value: state)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(state == .busyElsewhere ? LeveragersL10n.voiceCallButtonOtherCall : "")
     }
     
     private var backgroundColor: Color {

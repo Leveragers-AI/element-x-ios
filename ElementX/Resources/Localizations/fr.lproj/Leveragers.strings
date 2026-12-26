@@ -61,6 +61,8 @@
 "voice_call_button_show_call" = "Afficher l'appel";
 /* Voice: the call button while a call is open in another room. */
 "voice_call_button_busy" = "Un appel est déjà en cours avec %1$@.";
+/* Voice: said by VoiceOver after the call button's name while a call is open in another room. */
+"voice_call_button_other_call" = "Un autre appel est en cours";
 /* Identity confirmation of a new device, as on Element Web: title of the choice screen. */
 "screen_identity_confirmation_leveragers_title" = "Confirmez que c'est bien vous";
 /* Identity confirmation: under the title, when another device can confirm this one. */

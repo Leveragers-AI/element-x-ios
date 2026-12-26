@@ -196,6 +196,12 @@ public struct CallVisualState: Equatable, Sendable {
         isConnected && input.micFailure != nil
     }
     
+    /// Muting means something once the agent can listen: neither while connecting nor during its
+    /// greeting's preparation.
+    public var canToggleMic: Bool {
+        isConnected && input.sessionReady && !input.introWaiting
+    }
+    
     /// Is the floor mine right now? An empty call must not invite a question into a closed
     /// microphone.
     public var canSpeakNow: Bool {

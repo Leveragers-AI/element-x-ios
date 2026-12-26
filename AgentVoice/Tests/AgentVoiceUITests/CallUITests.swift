@@ -73,6 +73,15 @@ struct CallVisualStateTests {
         #expect(v.phrase == "Micro coupé, je ne t'entends plus")
     }
     
+    @Test("The microphone button waits until the agent can listen")
+    func microphoneButton() {
+        #expect(makeVisual(.init()).canToggleMic)
+        #expect(makeVisual(.init(micMuted: true, assistantSpeaking: true)).canToggleMic)
+        #expect(!makeVisual(.init(introWaiting: true)).canToggleMic)
+        #expect(!makeVisual(.init(sessionReady: false)).canToggleMic)
+        #expect(!makeVisual(.init(connection: .connecting)).canToggleMic)
+    }
+    
     @Test("A reply not heard yet is still thinking")
     func inaudibleReply() {
         let v = makeVisual(.init(assistantSpeaking: true))
