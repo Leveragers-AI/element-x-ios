@@ -257,7 +257,7 @@ struct CallScreen<Model: CallScreenModel>: View {
         return CallControl(symbol: muted ? "mic.slash.fill" : "mic.fill",
                            title: tr("Micro", "Mic", "Micro"),
                            label: muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"),
-                           style: muted ? .selected : .plain) { model.toggleMicMuted() }
+                           style: muted ? .filled : .plain) { model.toggleMicMuted() }
             .disabled(!model.isConnected)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
     }
@@ -265,7 +265,7 @@ struct CallScreen<Model: CallScreenModel>: View {
     private var restartMicButton: some View {
         CallControl(symbol: "arrow.clockwise", title: tr("Réessayer", "Try again", "Reintentar"),
                     label: tr("Relancer le micro", "Restart the mic", "Reiniciar el micrófono"),
-                    style: .prominent) { model.startListening() }
+                    style: .filled) { model.startListening() }
     }
     
     private var hangUpButton: some View {
@@ -281,7 +281,7 @@ struct CallScreen<Model: CallScreenModel>: View {
     }
     
     private var redialButton: some View {
-        CallControl(symbol: "phone.fill", title: tr("Rappeler", "Call again", "Volver a llamar"), style: .prominent) {
+        CallControl(symbol: "phone.fill", title: tr("Rappeler", "Call again", "Volver a llamar"), style: .filled) {
             redialTaps += 1
             model.redial()
         }
@@ -291,7 +291,7 @@ struct CallScreen<Model: CallScreenModel>: View {
     private var settingsButton: some View {
         CallControl(symbol: "gearshape.fill", title: tr("Réglages", "Settings", "Ajustes"),
                     label: tr("Ouvrir Réglages", "Open Settings", "Abrir Ajustes"),
-                    style: .prominent, action: openAppSettings)
+                    style: .filled, action: openAppSettings)
     }
     
     // MARK: - Swipe down to minimize
@@ -344,7 +344,7 @@ struct CallScreen<Model: CallScreenModel>: View {
 
 /// A round call button with its name under it.
 private struct CallControl: View {
-    enum Style { case plain, selected, prominent, destructive }
+    enum Style { case plain, filled, destructive }
     
     let symbol: String
     let title: String
@@ -358,16 +358,15 @@ private struct CallControl: View {
     private var glyph: Color {
         switch style {
         case .plain: return VoiceBrand.ink
-        case .selected: return VoiceBrand.canvas
-        case .prominent, .destructive: return .white
+        case .filled: return VoiceBrand.canvas
+        case .destructive: return .white
         }
     }
     
     private var fill: AnyShapeStyle {
         switch style {
         case .plain: return AnyShapeStyle(.regularMaterial)
-        case .selected: return AnyShapeStyle(VoiceBrand.ink)
-        case .prominent: return AnyShapeStyle(VoiceBrand.orbOpenDeep)
+        case .filled: return AnyShapeStyle(VoiceBrand.ink)
         case .destructive: return AnyShapeStyle(VoiceBrand.danger)
         }
     }

@@ -216,16 +216,17 @@ struct PillContent<Model: CallScreenModel>: View {
         HStack(spacing: 8) {
             if visual.isOver {
                 if visual.canRedial {
-                    PillButton(symbol: "phone.fill", label: tr("Rappeler", "Call again", "Volver a llamar"), fill: VoiceBrand.orbOpen) { model.redial() }
+                    PillButton(symbol: "phone.fill", label: tr("Rappeler", "Call again", "Volver a llamar"),
+                               glyph: VoiceBrand.nightBottom, fill: .white) { model.redial() }
                 } else if visual.needsMicPermission {
                     PillButton(symbol: "gearshape.fill", label: tr("Ouvrir Réglages", "Open Settings", "Abrir Ajustes"),
-                               fill: VoiceBrand.orbOpen, action: openAppSettings)
+                               glyph: VoiceBrand.nightBottom, fill: .white, action: openAppSettings)
                 }
                 PillButton(symbol: "xmark", label: tr("Fermer", "Close", "Cerrar"), action: onHangUp)
             } else {
                 if visual.canRestartMic {
                     PillButton(symbol: "arrow.clockwise", label: tr("Relancer le micro", "Restart the mic", "Reiniciar el micrófono"),
-                               fill: VoiceBrand.orbOpen) { model.startListening() }
+                               glyph: VoiceBrand.nightBottom, fill: .white) { model.startListening() }
                 } else {
                     muteButton
                 }

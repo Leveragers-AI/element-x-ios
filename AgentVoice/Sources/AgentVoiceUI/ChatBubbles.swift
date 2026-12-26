@@ -74,7 +74,7 @@ struct AgentAvatar: View {
 
 // MARK: - Bubbles
 
-/// My words, on the right, in pale indigo. No time: the call's timer is on screen.
+/// My words, on the right, in pale blue. No time: the call's timer is on screen.
 struct UserBubble: View {
     let text: String
     var senderName: String?
@@ -338,7 +338,7 @@ struct FileBubble: View {
         HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(isMine ? VoiceBrand.orbOpen.opacity(0.18) : VoiceBrand.turquoise.opacity(0.22))
+                    .fill(isMine ? VoiceBrand.ink.opacity(0.08) : VoiceBrand.turquoise.opacity(0.22))
                     .frame(width: 34, height: 34)
                 if message.fileUploading || isDownloading {
                     ProgressView().controlSize(.small).tint(ink)

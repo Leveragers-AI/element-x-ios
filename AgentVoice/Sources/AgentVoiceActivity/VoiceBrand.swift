@@ -35,14 +35,14 @@ public enum VoiceBrand {
     public static let surfaceElevated = Color(voiceLight: 0xF1EDE6, dark: 0x222B3F)
     /// The fork's separator and border.
     public static let border = Color(voiceLight: 0xE5E0D7, dark: 0x2C364C)
-    /// Our own bubbles: a pale indigo, the colour of "the floor is mine".
-    public static let outgoingBubble = Color(voiceLight: 0xE4E7FD, dark: 0x2B3263)
+    /// Our own bubbles: the pale blue of the fork's outgoing messages.
+    public static let outgoingBubble = Color(voiceLight: 0xE7EDF6, dark: 0x26324A)
     public static let onOutgoing = ink
     public static let onOutgoingSecondary = inkSecondary
     
     // MARK: Orb: whose turn it is
     
-    /// Indigo: the floor is mine.
+    /// Indigo: the floor is mine. The halo only: no other part of the app is indigo.
     public static let orbOpen = Color(voiceHex: 0x626EFC)
     public static let orbOpenLight = Color(voiceHex: 0xCDD4FC)
     public static let orbOpenDeep = Color(voiceHex: 0x4A52C0)
