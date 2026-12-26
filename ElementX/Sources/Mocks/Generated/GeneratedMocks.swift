@@ -4383,6 +4383,90 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return leveragersVoiceTokenReturnValue
         }
     }
+    //MARK: - unreadFromEventID
+
+    private let unreadFromEventIDRoomIDCallsCountLock = NSLock()
+    private nonisolated(unsafe) var unreadFromEventIDRoomIDUnderlyingCallsCount = 0
+    var unreadFromEventIDRoomIDCallsCount: Int {
+        get { unreadFromEventIDRoomIDCallsCountLock.withLock { unreadFromEventIDRoomIDUnderlyingCallsCount } }
+        set { unreadFromEventIDRoomIDCallsCountLock.withLock { unreadFromEventIDRoomIDUnderlyingCallsCount = newValue } }
+    }
+    var unreadFromEventIDRoomIDCalled: Bool {
+        return unreadFromEventIDRoomIDCallsCount > 0
+    }
+    private let unreadFromEventIDRoomIDReceivedRoomIDLock = NSLock()
+    private nonisolated(unsafe) var unreadFromEventIDRoomIDUnderlyingReceivedRoomID: String?
+    var unreadFromEventIDRoomIDReceivedRoomID: String? {
+        get { unreadFromEventIDRoomIDReceivedRoomIDLock.withLock { unreadFromEventIDRoomIDUnderlyingReceivedRoomID } }
+        set { unreadFromEventIDRoomIDReceivedRoomIDLock.withLock { unreadFromEventIDRoomIDUnderlyingReceivedRoomID = newValue } }
+    }
+    private let unreadFromEventIDRoomIDReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var unreadFromEventIDRoomIDUnderlyingReceivedInvocations: [String] = []
+    var unreadFromEventIDRoomIDReceivedInvocations: [String] {
+        get { unreadFromEventIDRoomIDReceivedInvocationsLock.withLock { unreadFromEventIDRoomIDUnderlyingReceivedInvocations } }
+        set { unreadFromEventIDRoomIDReceivedInvocationsLock.withLock { unreadFromEventIDRoomIDUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let unreadFromEventIDRoomIDReturnValueLock = NSLock()
+    private nonisolated(unsafe) var unreadFromEventIDRoomIDUnderlyingReturnValue: String?
+    var unreadFromEventIDRoomIDReturnValue: String? {
+        get { unreadFromEventIDRoomIDReturnValueLock.withLock { unreadFromEventIDRoomIDUnderlyingReturnValue } }
+        set { unreadFromEventIDRoomIDReturnValueLock.withLock { unreadFromEventIDRoomIDUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var unreadFromEventIDRoomIDClosure: ((String) async -> String?)?
+
+    @concurrent func unreadFromEventID(roomID: String) async -> String? {
+        unreadFromEventIDRoomIDCallsCountLock.withLock { unreadFromEventIDRoomIDUnderlyingCallsCount += 1 }
+        unreadFromEventIDRoomIDReceivedRoomID = roomID
+        unreadFromEventIDRoomIDReceivedInvocationsLock.withLock { unreadFromEventIDRoomIDUnderlyingReceivedInvocations.append(roomID) }
+        if let unreadFromEventIDRoomIDClosure = unreadFromEventIDRoomIDClosure {
+            return await unreadFromEventIDRoomIDClosure(roomID)
+        } else {
+            return unreadFromEventIDRoomIDReturnValue
+        }
+    }
+    //MARK: - markRoomAsUnread
+
+    private let markRoomAsUnreadRoomIDFromEventIDCallsCountLock = NSLock()
+    private nonisolated(unsafe) var markRoomAsUnreadRoomIDFromEventIDUnderlyingCallsCount = 0
+    var markRoomAsUnreadRoomIDFromEventIDCallsCount: Int {
+        get { markRoomAsUnreadRoomIDFromEventIDCallsCountLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingCallsCount } }
+        set { markRoomAsUnreadRoomIDFromEventIDCallsCountLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingCallsCount = newValue } }
+    }
+    var markRoomAsUnreadRoomIDFromEventIDCalled: Bool {
+        return markRoomAsUnreadRoomIDFromEventIDCallsCount > 0
+    }
+    private let markRoomAsUnreadRoomIDFromEventIDReceivedArgumentsLock = NSLock()
+    private nonisolated(unsafe) var markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedArguments: (roomID: String, eventID: String)?
+    var markRoomAsUnreadRoomIDFromEventIDReceivedArguments: (roomID: String, eventID: String)? {
+        get { markRoomAsUnreadRoomIDFromEventIDReceivedArgumentsLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedArguments } }
+        set { markRoomAsUnreadRoomIDFromEventIDReceivedArgumentsLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedArguments = newValue } }
+    }
+    private let markRoomAsUnreadRoomIDFromEventIDReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedInvocations: [(roomID: String, eventID: String)] = []
+    var markRoomAsUnreadRoomIDFromEventIDReceivedInvocations: [(roomID: String, eventID: String)] {
+        get { markRoomAsUnreadRoomIDFromEventIDReceivedInvocationsLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedInvocations } }
+        set { markRoomAsUnreadRoomIDFromEventIDReceivedInvocationsLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let markRoomAsUnreadRoomIDFromEventIDReturnValueLock = NSLock()
+    private nonisolated(unsafe) var markRoomAsUnreadRoomIDFromEventIDUnderlyingReturnValue: Result<Void, ClientProxyError>!
+    var markRoomAsUnreadRoomIDFromEventIDReturnValue: Result<Void, ClientProxyError>! {
+        get { markRoomAsUnreadRoomIDFromEventIDReturnValueLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReturnValue } }
+        set { markRoomAsUnreadRoomIDFromEventIDReturnValueLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var markRoomAsUnreadRoomIDFromEventIDClosure: ((String, String) async -> Result<Void, ClientProxyError>)?
+
+    @concurrent func markRoomAsUnread(roomID: String, fromEventID eventID: String) async -> Result<Void, ClientProxyError> {
+        markRoomAsUnreadRoomIDFromEventIDCallsCountLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingCallsCount += 1 }
+        markRoomAsUnreadRoomIDFromEventIDReceivedArguments = (roomID: roomID, eventID: eventID)
+        markRoomAsUnreadRoomIDFromEventIDReceivedInvocationsLock.withLock { markRoomAsUnreadRoomIDFromEventIDUnderlyingReceivedInvocations.append((roomID: roomID, eventID: eventID)) }
+        if let markRoomAsUnreadRoomIDFromEventIDClosure = markRoomAsUnreadRoomIDFromEventIDClosure {
+            return await markRoomAsUnreadRoomIDFromEventIDClosure(roomID, eventID)
+        } else {
+            return markRoomAsUnreadRoomIDFromEventIDReturnValue
+        }
+    }
     //MARK: - ignoreUser
 
     private let ignoreUserCallsCountLock = NSLock()

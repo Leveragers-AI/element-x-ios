@@ -12,7 +12,8 @@ protocol RoomScreenViewModelProtocol {
     var actions: AnyPublisher<RoomScreenViewModelAction, Never> { get }
     var context: RoomScreenViewModel.Context { get }
     
-    func stop()
+    /// - Parameter markingAsRead: Leveragers: false to keep the unread mark the user has just set.
+    func stop(markingAsRead: Bool)
     
     func timelineHasScrolled(direction: ScrollDirection)
     func setSelectedPinnedEventID(_ eventID: String)

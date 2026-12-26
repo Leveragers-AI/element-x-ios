@@ -130,12 +130,14 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         }
     }
     
-    func stop() {
-        Task {
-            // When navigating away from the room, we need to mark the room as both read
-            // and fully read for Synapse to clear this room from the app's badge count.
-            _ = await roomProxy.markAsRead(receiptType: userSettings.account.sharePresence ? .read : .readPrivate)
-            _ = await roomProxy.markAsRead(receiptType: .fullyRead)
+    func stop(markingAsRead: Bool = true) {
+        if markingAsRead {
+            Task {
+                // When navigating away from the room, we need to mark the room as both read
+                // and fully read for Synapse to clear this room from the app's badge count.
+                _ = await roomProxy.markAsRead(receiptType: userSettings.account.sharePresence ? .read : .readPrivate)
+                _ = await roomProxy.markAsRead(receiptType: .fullyRead)
+            }
         }
         state.bindings.mediaPreviewViewModel?.dismissImmediately()
         state.bindings.mediaPreviewViewModel = nil

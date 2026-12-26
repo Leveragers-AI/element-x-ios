@@ -479,7 +479,14 @@ class TimelineTableViewController: UIViewController {
                 // Scrolling to the middle created a small bump in the timeline
                 // Using top, which is bottom in the reversed timeline helps with rendering
                 // in full long messages and images
-                tableView.scrollToRow(at: indexPath, at: .top, animated: animated)
+                if let lineIndex = timelineItemsIDs.firstIndex(of: UnreadFrom.lineID),
+                   timelineItemsIDs[safe: lineIndex - 1] == kvPair.key,
+                   let lineIndexPath = dataSource?.indexPath(for: UnreadFrom.lineID) {
+                    // Leveragers: show the line, as the message below it can be taller than the screen.
+                    tableView.scrollToRow(at: lineIndexPath, at: .middle, animated: animated)
+                } else {
+                    tableView.scrollToRow(at: indexPath, at: .top, animated: animated)
+                }
                 coordinator.send(viewAction: .scrolledToFocussedItem)
                 // Ensure VoiceOver focus happens after the scroll animation (if any)
                 DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) {

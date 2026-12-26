@@ -91,6 +91,21 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!hasForward)
     }
     
+    @Test("A message can be marked as unread from the main timeline only",
+          arguments: [(TimelineKind.live, true), (.detached, true), (.pinned, false),
+                      (.thread(rootEventID: "$root"), false), (.media(.mediaFilesScreen), false)])
+    func markAsUnreadFromHere(timelineKind: TimelineKind, isShown: Bool) throws {
+        let actions = try #require(makeActions(for: makeTextItem(), timelineKind: timelineKind))
+        #expect(actions.actions.contains(.markAsUnreadFromHere) == isShown)
+    }
+    
+    @Test("A message that isn't sent yet can't be marked as unread")
+    func markLocalEchoAsUnread() throws {
+        let item = makeTextItem(id: .event(uniqueID: .init("local"), eventOrTransactionID: .transactionID("txn")))
+        let actions = try #require(makeActions(for: item))
+        #expect(!actions.actions.contains(.markAsUnreadFromHere))
+    }
+    
     // MARK: - Helpers
     
     private func makeTextItem(id: TimelineItemIdentifier = .randomEvent) -> TextRoomTimelineItem {
