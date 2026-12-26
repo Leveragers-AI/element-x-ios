@@ -15,7 +15,7 @@ import SwiftUI
 ///
 /// Two independent axes:
 /// - `mode` drives the motion: what the agent does (listens, speaks, thinks, absent);
-/// - `tone` drives the colour: whose turn it is (indigo mine, turquoise the agent's, grey none).
+/// - `tone` drives the colour: whose turn it is (indigo mine, amber the agent's, grey none).
 ///
 /// The muted microphone is not in this table on purpose: it does not change whose turn it is. The
 /// status pill (red, crossed microphone) and the mute button say it.
@@ -30,7 +30,7 @@ public struct AgentOrb: View {
     public enum Tone: Sendable {
         /// Indigo: the floor is mine.
         case open
-        /// Turquoise: the floor is the agent's, or no one's because the audio engine did not start.
+        /// Amber: the floor is the agent's, or no one's because the audio engine did not start.
         case blocked
         /// Grey: there is no conversation.
         case dormant
@@ -160,7 +160,7 @@ public struct AgentOrb: View {
                                                  .init(color: palette.light, location: 0.85),
                                                  .init(color: skyFloor, location: 1.00)],
                                          startPoint: .top, endPoint: .bottom))
-                // A short fade on tone changes only: turquoise to indigo reads as "it just opened",
+                // A short fade on tone changes only: amber to indigo reads as "it just opened",
                 // a cut reads as a glitch.
                 .animation(.easeInOut(duration: 0.18), value: tone)
             
@@ -328,7 +328,7 @@ public struct AgentOrb: View {
     }
     
     /// Third person on purpose: this is the screen describing an element, not the agent speaking.
-    /// The indigo/turquoise distinction is visual only, so it must be said here.
+    /// The indigo/amber distinction is visual only, so it must be said here.
     private var accessibilityText: String {
         switch mode {
         case .speaking:

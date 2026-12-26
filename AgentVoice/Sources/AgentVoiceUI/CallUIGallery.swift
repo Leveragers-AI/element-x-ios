@@ -402,7 +402,7 @@ struct GalleryScenario {
     static let all: [GalleryScenario] = [
         .init(title: "À l'écoute", note: "Micro ouvert, personne ne parle. L'orbe indigo : la parole est à moi."),
         .init(title: "Je parle", note: "Ma voix ne travaille que le halo ; le portrait ne bouge pas, aucun anneau.", voice: .mic),
-        .init(title: "Il réfléchit", note: "J'ai fini de parler, il calcule : anneau conique, respiration ample, turquoise.",
+        .init(title: "Il réfléchit", note: "J'ai fini de parler, il calcule : anneau conique, respiration ample, ambre.",
               input: .init(awaitingReply: true)),
         .init(title: "Il répond", note: "Du son sort : anneaux qui s'échappent. Barge-in armé, la phrase le dit.",
               input: .init(assistantSpeaking: true, bargeInArmed: true, assistantAudible: true), voice: .output),

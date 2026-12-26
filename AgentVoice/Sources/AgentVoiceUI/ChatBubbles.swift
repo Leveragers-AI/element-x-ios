@@ -177,7 +177,7 @@ struct ToolRow: View {
                 } else {
                     Image(systemName: "checkmark")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(VoiceBrand.toolAccent)
+                        .foregroundStyle(VoiceBrand.inkSecondary)
                 }
             }
             .frame(width: 14)

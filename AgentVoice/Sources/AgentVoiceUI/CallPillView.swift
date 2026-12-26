@@ -273,7 +273,7 @@ private struct LiveEdge: View {
     private func rim(angle: Double) -> some View {
         let strength = 0.30 + 0.55 * Double(min(1, max(0, level)))
         return Capsule()
-            .strokeBorder(AngularGradient(colors: [color.opacity(0), color.opacity(strength), VoiceBrand.turquoise.opacity(strength * 0.6), color.opacity(0)],
+            .strokeBorder(AngularGradient(colors: [color.opacity(0), color.opacity(strength), color.opacity(strength * 0.6), color.opacity(0)],
                                           center: .center, angle: .degrees(angle)),
                           lineWidth: 1.5)
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))

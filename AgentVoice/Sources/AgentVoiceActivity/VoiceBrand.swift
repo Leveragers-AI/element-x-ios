@@ -8,7 +8,7 @@ import UIKit
 /// - the fork's Leveragers theme (`LeveragersTheme.swift`): cream canvas, navy ink, beige borders,
 ///   so the call screen reads as part of the Agents app;
 /// - the call's own colours: the turquoise of the logo, and the orb's
-///   two turn-taking colours, indigo (the floor is mine) and turquoise (the floor is the agent's).
+///   two turn-taking colours, indigo (the floor is mine) and amber (the floor is the agent's).
 ///
 /// The call screen's colours follow the light or dark appearance; the "night" ones never change.
 public enum VoiceBrand {
@@ -46,10 +46,11 @@ public enum VoiceBrand {
     public static let orbOpen = Color(voiceHex: 0x626EFC)
     public static let orbOpenLight = Color(voiceHex: 0xCDD4FC)
     public static let orbOpenDeep = Color(voiceHex: 0x4A52C0)
-    /// Turquoise: the floor is the agent's (it speaks, thinks, or a tool runs).
-    public static let orbAgent = Color(voiceHex: 0x1FD0C4)
-    public static let orbAgentLight = Color(voiceHex: 0xB4F3EC)
-    public static let orbAgentDeep = Color(voiceHex: 0x0B7F7A)
+    /// Amber: the floor is the agent's (it speaks, thinks, or a tool runs). Close to a warning on
+    /// purpose: it reads as "something is happening".
+    public static let orbAgent = Color(voiceHex: 0xF5A623)
+    public static let orbAgentLight = Color(voiceHex: 0xFFD79A)
+    public static let orbAgentDeep = Color(voiceHex: 0x9A5A00)
     /// Grey: no conversation yet, or any more.
     public static let orbDormant = Color(voiceHex: 0xA8B0BC)
     public static let orbDormantLight = Color(voiceHex: 0xD3D8E0)
@@ -57,8 +58,8 @@ public enum VoiceBrand {
     
     // MARK: States
     
-    /// A tool, running or finished: the agent's turquoise, readable on the canvas.
-    public static let toolAccent = Color(voiceLight: 0x0B7F7A, dark: 0x4FDDD2)
+    /// A running tool: the agent's amber, readable on the canvas.
+    public static let toolAccent = Color(voiceLight: 0xC96A00, dark: 0xFFBF5C)
     /// red-600: hang up.
     public static let danger = Color(voiceHex: 0xDC2626)
     
@@ -70,8 +71,8 @@ public enum VoiceBrand {
     public static let nightBottom = Color(voiceHex: 0x121A2C)
     /// Indigo lifted for dark backgrounds: the floor is mine.
     public static let nightMine = Color(voiceHex: 0x8B93FF)
-    /// Turquoise for dark backgrounds: the floor is the agent's.
-    public static let nightAgent = Color(voiceHex: 0x35DDD0)
+    /// Amber for dark backgrounds: the floor is the agent's.
+    public static let nightAgent = Color(voiceHex: 0xF0A72E)
     /// Red for dark backgrounds: muted microphone and hang up.
     public static let nightAlert = Color(voiceHex: 0xDB4E54)
     public static let nightDormant = Color.white.opacity(0.42)

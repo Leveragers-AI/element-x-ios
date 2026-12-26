@@ -52,7 +52,7 @@ public struct CallVisualState: Equatable, Sendable {
         return .listening
     }
     
-    /// Whose turn it is: indigo mine, turquoise the agent's, grey no conversation. While the agent
+    /// Whose turn it is: indigo mine, amber the agent's, grey no conversation. While the agent
     /// speaks the colour is its own, even when barge-in is armed (the phrase says I can interrupt).
     /// The muted microphone does not change whose turn it is, so it is not here.
     public var orbTone: AgentOrb.Tone {

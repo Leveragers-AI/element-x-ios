@@ -75,7 +75,7 @@ public struct CallActivityCard: View {
 // MARK: - The avatar and its ring
 
 /// The state is a glowing ring around the agent, the orb of the app at lock-screen scale: indigo
-/// when the floor is mine, turquoise when it is the agent's, grey when there is no conversation.
+/// when the floor is mine, amber when it is the agent's, grey when there is no conversation.
 public struct CallAgentBadge: View {
     public let initial: String
     /// The JPEG carried in the attributes. `nil` or unreadable: the initial.

@@ -56,7 +56,7 @@ public struct CallActivityAttributes: ActivityAttributes {
         public enum Tone: String, Codable, Hashable, Sendable {
             /// The floor is mine: indigo.
             case open
-            /// The floor is the agent's (it speaks, thinks, a tool runs): turquoise.
+            /// The floor is the agent's (it speaks, thinks, a tool runs): amber.
             case blocked
             /// No conversation (connecting, reconnecting, lost): grey.
             case dormant

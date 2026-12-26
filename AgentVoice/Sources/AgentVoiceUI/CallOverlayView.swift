@@ -459,7 +459,7 @@ struct CallBackdrop: View {
                     .blur(radius: 90)
                     .offset(x: CGFloat(sin(t * 0.21)) * w * 0.12, y: -geometry.size.height * 0.18 + CGFloat(cos(t * 0.17)) * 24)
                 Circle()
-                    .fill(VoiceBrand.turquoise.opacity(tone == .dormant ? 0.05 : 0.10))
+                    .fill((tone == .blocked ? glow : VoiceBrand.turquoise).opacity(tone == .dormant ? 0.05 : 0.10))
                     .frame(width: w * 0.8, height: w * 0.8)
                     .blur(radius: 80)
                     .offset(x: -w * 0.35 + CGFloat(cos(t * 0.13)) * 30, y: geometry.size.height * 0.30)
