@@ -65,7 +65,7 @@ public struct CallActivityCard: View {
                 }
             }
             
-            CallActivityControls(micMuted: state.micMuted, language: attributes.language)
+            CallActivityControls(micMuted: state.micMuted, isOver: state.isOver, language: attributes.language)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 15)
@@ -75,7 +75,7 @@ public struct CallActivityCard: View {
 // MARK: - The avatar and its ring
 
 /// The state is a glowing ring around the agent, the orb of the app at lock-screen scale: indigo
-/// when the floor is mine, amber when it is the agent's, grey when there is no conversation.
+/// when the floor is mine, amber when it is the agent's, grey when no one is heard.
 public struct CallAgentBadge: View {
     public let initial: String
     /// The JPEG carried in the attributes. `nil` or unreadable: the initial.
@@ -149,37 +149,55 @@ public struct CallTimer: View {
 // MARK: - The two controls
 
 /// Microphone and hang up, as App Intent buttons. Two equal halves: the red fill and the handset
-/// make the hierarchy, not the width.
+/// make the hierarchy, not the width. Once the call is over, one button closes it.
 public struct CallActivityControls: View {
     public let micMuted: Bool
+    public var isOver: Bool
     public var language: CallActivityLanguage
     
-    public init(micMuted: Bool, language: CallActivityLanguage = .fr) {
+    public init(micMuted: Bool, isOver: Bool = false, language: CallActivityLanguage = .fr) {
         self.micMuted = micMuted
+        self.isOver = isOver
         self.language = language
     }
     
     public var body: some View {
         HStack(spacing: 10) {
-            Button(intent: ToggleMicIntent()) {
-                // Muted: filled white, as on the call screen. Red stays with the only irreversible
-                // gesture, on a screen tapped without looking.
-                pill(micMuted ? "mic.slash.fill" : "mic.fill", tr("Micro", "Mic", "Micro", in: language))
-                    .foregroundStyle(micMuted ? VoiceBrand.nightBottom : .white)
-                    .background(micMuted ? .white : VoiceBrand.nightControl, in: shape)
+            if isOver {
+                Button(intent: EndCallIntent()) {
+                    pill("xmark", tr("Fermer", "Close", "Cerrar", in: language))
+                        .foregroundStyle(.white)
+                        .background(VoiceBrand.nightControl, in: shape)
+                }
+                .buttonStyle(.plain)
+            } else {
+                micButton
+                hangUpButton
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(micMuted
-                ? tr("Rouvrir le micro", "Unmute", "Activar micrófono", in: language)
-                : tr("Couper le micro", "Mute", "Silenciar micrófono", in: language))
-            
-            Button(intent: EndCallIntent()) {
-                pill("phone.down.fill", tr("Raccrocher", "Hang up", "Colgar", in: language))
-                    .foregroundStyle(.white)
-                    .background(VoiceBrand.nightAlert, in: shape)
-            }
-            .buttonStyle(.plain)
         }
+    }
+    
+    // Muted: filled white, as on the call screen. Red stays with the only irreversible gesture, on
+    // a screen tapped without looking.
+    private var micButton: some View {
+        Button(intent: ToggleMicIntent()) {
+            pill(micMuted ? "mic.slash.fill" : "mic.fill", tr("Micro", "Mic", "Micro", in: language))
+                .foregroundStyle(micMuted ? VoiceBrand.nightBottom : .white)
+                .background(micMuted ? .white : VoiceBrand.nightControl, in: shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(micMuted
+            ? tr("Rouvrir le micro", "Unmute", "Activar micrófono", in: language)
+            : tr("Couper le micro", "Mute", "Silenciar micrófono", in: language))
+    }
+    
+    private var hangUpButton: some View {
+        Button(intent: EndCallIntent()) {
+            pill("phone.down.fill", tr("Raccrocher", "Hang up", "Colgar", in: language))
+                .foregroundStyle(.white)
+                .background(VoiceBrand.nightAlert, in: shape)
+        }
+        .buttonStyle(.plain)
     }
     
     private var shape: RoundedRectangle {

@@ -240,6 +240,42 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(tokens.calls, 2)
     }
     
+    func testRefusedMicrophoneEndsTheCallWithoutRedial() async {
+        let model = makeModel(audio: .init(requestMicPermission: { false }, configureSession: { },
+                                           deactivateSession: { }, makeEngine: { _, _, _, _, _, _ in nil }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { model.connection == .disconnected }
+        XCTAssertEqual(model.micFailure, .denied)
+        XCTAssertTrue(model.callPresented, "the call screen stays to say why")
+        
+        model.redial()
+        XCTAssertEqual(model.connection, .disconnected, "only the Settings can help")
+    }
+    
+    func testAudioThatCouldNotStartCanBeCalledAgain() async {
+        let failsOnce = Box(true)
+        let model = makeModel(audio: .init(requestMicPermission: { true },
+                                           configureSession: {
+                                               if failsOnce.value {
+                                                   failsOnce.value = false
+                                                   throw CocoaError(.featureUnsupported)
+                                               }
+                                           },
+                                           deactivateSession: { }, makeEngine: { _, _, _, _, _, _ in nil }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { model.connection == .disconnected }
+        XCTAssertEqual(model.micFailure, .unavailable)
+        
+        model.redial()
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.micFailure)
+        await waitUntil { self.transport.requests.count == 1 }
+    }
+    
+    private func makeModel(audio: CallAudioEnvironment) -> CallModel {
+        CallModel(configuration: testConfiguration, tokens: tokens, fetch: FakeFetch().fetch, transport: transport, audio: audio)
+    }
+    
     func testPoolFullEndsWithoutRetry() async throws {
         await connect(intro: false)
         transport.yield(.error(code: "no_slot", turn: nil))

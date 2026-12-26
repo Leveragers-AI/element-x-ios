@@ -256,7 +256,7 @@ struct LiveActivityBoard: View {
                                     .foregroundStyle(.white.opacity(0.62))
                             }
                         }
-                        CallActivityControls(micMuted: state.micMuted, language: attributes.language)
+                        CallActivityControls(micMuted: state.micMuted, isOver: state.isOver, language: attributes.language)
                     }
                     .padding(18)
                     .background(.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
@@ -411,9 +411,9 @@ struct GalleryScenario {
         .init(title: "Outil", note: "Non interruptible pendant ce temps.",
               input: .init(tooling: true),
               messages: sampleThread + [.init(role: .tool, text: "", time: Date(), toolSummary: nil, toolRunning: true)]),
-        .init(title: "Micro coupé", note: "L'orbe reste indigo : couper mon micro ne change pas à qui est la parole. La phrase et le bouton le disent.",
+        .init(title: "Micro coupé", note: "L'orbe passe au gris : personne ne m'entend. La phrase et le bouton le disent.",
               input: .init(micMuted: true)),
-        .init(title: "Coupé · il parle", note: "« Micro coupé, je ne t'entends plus ».",
+        .init(title: "Coupé · il parle", note: "L'orbe reste ambre : c'est lui qui parle.",
               input: .init(micMuted: true, assistantSpeaking: true, assistantAudible: true), voice: .output),
         .init(title: "Fil vide", note: "L'appel vient de démarrer, rien n'a encore été dit.", messages: []),
         .init(title: "Connexion", note: "Le WebSocket n'est pas encore ouvert.",
@@ -430,8 +430,8 @@ struct GalleryScenario {
               input: .init(connection: .disconnected, listening: false, sessionReady: false, notice: .noAccess), messages: []),
         .init(title: "Appel impossible", note: "L'agent l'a dit à voix haute avant de fermer.",
               input: .init(connection: .disconnected, listening: false, notice: .callUnavailable)),
-        .init(title: "Micro refusé", note: "Permission refusée : la panne de micro passe devant tout.",
-              input: .init(listening: false, micFailure: .denied)),
+        .init(title: "Micro refusé", note: "Permission refusée : l'appel ne s'ouvre pas, seuls les Réglages peuvent aider.",
+              input: .init(connection: .disconnected, listening: false, micFailure: .denied, sessionReady: false), messages: []),
         .init(title: "Micro occupé", note: "Une autre app tient la route d'entrée.",
               input: .init(listening: false, micFailure: .busy)),
         .init(title: "Sans réponse", note: "`turn_stalled` : rien produit dans le budget du tour.",

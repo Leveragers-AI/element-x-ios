@@ -1,6 +1,7 @@
 import AgentVoiceCore
 import Foundation
 import Observation
+import UIKit
 
 /// What the call screen and the pill read from a call, and the gestures they send back.
 ///
@@ -32,6 +33,14 @@ protocol CallScreenModel: AnyObject, Observable {
 }
 
 extension CallModel: CallScreenModel { }
+
+/// The microphone permission is only given back in the Settings app. Not through SwiftUI's
+/// `openURL`: Element replaces it to route Matrix links.
+@MainActor
+func openAppSettings() {
+    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+    UIApplication.shared.open(url)
+}
 
 extension CallScreenModel {
     var visual: CallVisualState {

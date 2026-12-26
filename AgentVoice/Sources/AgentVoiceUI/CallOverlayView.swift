@@ -227,20 +227,29 @@ struct CallScreen<Model: CallScreenModel>: View {
     // MARK: - Call buttons
     
     /// Two round, labelled buttons, far enough apart not to be mistaken. Red only ever means
-    /// hanging up; once the call is lost, the same two places close it or call again.
+    /// hanging up; once the call is over, they close it and offer what can help, if anything can.
     private var callControls: some View {
         HStack(spacing: 72) {
-            if visual.canRedial {
+            if visual.isOver {
                 closeButton
-                redialButton
+                if visual.canRedial {
+                    redialButton
+                } else if visual.needsMicPermission {
+                    settingsButton
+                }
             } else {
-                muteButton
+                if visual.canRestartMic {
+                    restartMicButton
+                } else {
+                    muteButton
+                }
                 hangUpButton
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
-        .animation(.easeInOut(duration: 0.25), value: visual.canRedial)
+        .animation(.easeInOut(duration: 0.25), value: visual.isOver)
+        .animation(.easeInOut(duration: 0.25), value: visual.canRestartMic)
     }
     
     private var muteButton: some View {
@@ -251,6 +260,12 @@ struct CallScreen<Model: CallScreenModel>: View {
                            style: muted ? .selected : .plain) { model.toggleMicMuted() }
             .disabled(!model.isConnected)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
+    }
+    
+    private var restartMicButton: some View {
+        CallControl(symbol: "arrow.clockwise", title: tr("Réessayer", "Try again", "Reintentar"),
+                    label: tr("Relancer le micro", "Restart the mic", "Reiniciar el micrófono"),
+                    style: .prominent) { model.startListening() }
     }
     
     private var hangUpButton: some View {
@@ -271,6 +286,12 @@ struct CallScreen<Model: CallScreenModel>: View {
             model.redial()
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: redialTaps)
+    }
+    
+    private var settingsButton: some View {
+        CallControl(symbol: "gearshape.fill", title: tr("Réglages", "Settings", "Ajustes"),
+                    label: tr("Ouvrir Réglages", "Open Settings", "Abrir Ajustes"),
+                    style: .prominent, action: openAppSettings)
     }
     
     // MARK: - Swipe down to minimize

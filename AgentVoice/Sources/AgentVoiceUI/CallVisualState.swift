@@ -52,9 +52,9 @@ public struct CallVisualState: Equatable, Sendable {
         return .listening
     }
     
-    /// Whose turn it is: indigo mine, amber the agent's, grey no conversation. While the agent
+    /// Whose turn it is: indigo mine, amber the agent's, grey when no one is heard (no conversation,
+    /// or my turn with a closed microphone: indigo would promise "I hear you"). While the agent
     /// speaks the colour is its own, even when barge-in is armed (the phrase says I can interrupt).
-    /// The muted microphone does not change whose turn it is, so it is not here.
     public var orbTone: AgentOrb.Tone {
         if !isConnected {
             return .dormant
@@ -68,11 +68,7 @@ public struct CallVisualState: Equatable, Sendable {
         if input.assistantSpeaking {
             return .blocked
         }
-        // Audio engine not started: nothing can be captured.
-        if !input.listening {
-            return .blocked
-        }
-        return .open
+        return input.listening && !input.micMuted ? .open : .dormant
     }
     
     /// The short status of the minimized pill and the lock screen: what the agent does. Order: microphone failure (lasting and
@@ -178,26 +174,44 @@ public struct CallVisualState: Equatable, Sendable {
         tr("Je réfléchis…", "Thinking…", "Pensando…")
     }
     
-    /// The call is over by accident and calling again can help.
-    public var canRedial: Bool {
-        input.connection == .disconnected && input.notice?.allowsRedial == true
+    /// The call ended by itself: there is nothing left to hang up, only to close. False while a
+    /// call the person hung up leaves the screen, so the buttons do not change under the finger.
+    public var isOver: Bool {
+        guard input.connection == .disconnected, input.notice != .ending else { return false }
+        return input.notice != nil || input.micFailure != nil
     }
     
-    /// Is the floor mine right now? `orbTone` answers, plus the muted microphone: an empty
-    /// call must not invite a question into a closed microphone.
+    /// Calling again can help.
+    public var canRedial: Bool {
+        isOver && !needsMicPermission && (input.notice?.allowsRedial == true || input.micFailure == .unavailable)
+    }
+    
+    /// Only the Settings app can help.
+    public var needsMicPermission: Bool {
+        isOver && input.micFailure == .denied
+    }
+    
+    /// The call goes on without its microphone, and trying again can help.
+    public var canRestartMic: Bool {
+        isConnected && input.micFailure != nil
+    }
+    
+    /// Is the floor mine right now? An empty call must not invite a question into a closed
+    /// microphone.
     public var canSpeakNow: Bool {
-        orbTone == .open && !input.micMuted
+        orbTone == .open
     }
 }
 
 // MARK: - To the Live Activity
 
 public extension CallActivityAttributes.ContentState {
-    /// The card carries only what is already derived: `status` word for word, the orb's tone
-    /// (not `statusColor`: the ring is the orb, and the orb ignores the muted microphone), and the
-    /// muted microphone for the dot and the button.
+    /// The card carries only what is already derived: `status` word for word, the orb's tone, and
+    /// the muted microphone for the glyph and the button. No timer off the line: it would keep
+    /// counting a call that is lost.
     init(_ visual: CallVisualState, startedAt: Date? = nil) {
-        self.init(status: visual.status, tone: Tone(visual.orbTone), micMuted: visual.showsMuted, startedAt: startedAt)
+        self.init(status: visual.status, tone: Tone(visual.orbTone), micMuted: visual.showsMuted,
+                  startedAt: visual.isConnected ? startedAt : nil, isOver: visual.isOver)
     }
 }
 

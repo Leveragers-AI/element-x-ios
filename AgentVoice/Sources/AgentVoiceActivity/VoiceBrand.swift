@@ -51,7 +51,7 @@ public enum VoiceBrand {
     public static let orbAgent = Color(voiceHex: 0xF5A623)
     public static let orbAgentLight = Color(voiceHex: 0xFFD79A)
     public static let orbAgentDeep = Color(voiceHex: 0x9A5A00)
-    /// Grey: no conversation yet, or any more.
+    /// Grey: no one is heard (no conversation, or the microphone is closed).
     public static let orbDormant = Color(voiceHex: 0xA8B0BC)
     public static let orbDormantLight = Color(voiceHex: 0xD3D8E0)
     public static let orbDormantDeep = Color(voiceHex: 0x6E7683)
@@ -73,8 +73,8 @@ public enum VoiceBrand {
     public static let nightMine = Color(voiceHex: 0x8B93FF)
     /// Amber for dark backgrounds: the floor is the agent's.
     public static let nightAgent = Color(voiceHex: 0xF0A72E)
-    /// Red for dark backgrounds: muted microphone and hang up.
-    public static let nightAlert = Color(voiceHex: 0xDB4E54)
+    /// Red for dark backgrounds: hang up. Dark enough for its white label (4.5:1).
+    public static let nightAlert = Color(voiceHex: 0xC9383F)
     public static let nightDormant = Color.white.opacity(0.42)
     /// Glass fill of secondary controls on dark backgrounds.
     public static let nightControl = Color.white.opacity(0.11)

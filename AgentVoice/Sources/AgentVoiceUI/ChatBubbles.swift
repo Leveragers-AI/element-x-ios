@@ -279,7 +279,6 @@ struct TopicReplyCard: View {
             Spacer(minLength: 32)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 6)
         .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -325,7 +324,6 @@ struct FileBubble: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-        .padding(.horizontal, 6)
     }
     
     private var ink: Color {

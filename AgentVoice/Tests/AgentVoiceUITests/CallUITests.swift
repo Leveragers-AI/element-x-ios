@@ -63,10 +63,10 @@ struct CallVisualStateTests {
         #expect(!v.canRedial)
     }
     
-    @Test("Muting keeps whose turn it is, and the phrase says the microphone is off")
+    @Test("Muting on my turn turns the orb grey, and the phrase says the microphone is off")
     func muted() {
         let v = makeVisual(.init(micMuted: true))
-        #expect(v.orbTone == .open)
+        #expect(v.orbTone == .dormant)
         #expect(v.status == "Micro coupé")
         #expect(v.showsMuted)
         #expect(!v.canSpeakNow)
@@ -105,6 +105,37 @@ struct CallVisualStateTests {
         #expect(v.phrase == CallModel.MicFailure.denied.hint)
     }
     
+    @Test("A refused microphone ends the call, and only the Settings can help")
+    func microphoneDenied() {
+        let v = makeVisual(.init(connection: .disconnected, listening: false, micFailure: .denied, sessionReady: false))
+        #expect(v.isOver)
+        #expect(v.needsMicPermission)
+        #expect(!v.canRedial)
+        #expect(!v.canRestartMic)
+    }
+    
+    @Test("Audio that could not start can be called again")
+    func audioUnavailable() {
+        let v = makeVisual(.init(connection: .disconnected, listening: false, micFailure: .unavailable, sessionReady: false))
+        #expect(v.isOver)
+        #expect(v.canRedial)
+        #expect(!v.needsMicPermission)
+    }
+    
+    @Test("A microphone taken during the call can be restarted, and the orb does not claim the agent is busy")
+    func microphoneTaken() {
+        let v = makeVisual(.init(listening: false, micFailure: .busy))
+        #expect(v.canRestartMic)
+        #expect(!v.isOver)
+        #expect(v.orbTone == .dormant)
+    }
+    
+    @Test("Hanging up does not swap the buttons while the call leaves the screen")
+    func hangingUp() {
+        #expect(!makeVisual(.init(connection: .disconnected, notice: .ending)).isOver)
+        #expect(!makeVisual(.init(connection: .disconnected)).isOver)
+    }
+    
     @Test("Calling again is offered only when it can help", arguments: [(CallModel.CallNotice.lost, true), (.unreachable, true), (.noSession, true),
                                                                         (.callUnavailable, true), (.noAccess, false)])
     func failedCall(notice: CallModel.CallNotice, canRedial: Bool) {
@@ -113,6 +144,7 @@ struct CallVisualStateTests {
         #expect(v.phrase == notice.hint)
         #expect(v.orbTone == .dormant)
         #expect(!v.showsMuted)
+        #expect(v.isOver)
         #expect(v.canRedial == canRedial)
         #expect(!makeVisual(.init(connection: .connecting, notice: notice)).canRedial)
     }
@@ -126,6 +158,15 @@ struct CallVisualStateTests {
         let lost = CallActivityAttributes.ContentState(makeVisual(.init(connection: .disconnected, micMuted: true, notice: .lost)))
         #expect(lost.tone == .dormant)
         #expect(!lost.micMuted)
+        #expect(lost.isOver)
+    }
+    
+    @Test("The timer stops with the call, on the card too")
+    func liveActivityTimer() {
+        let start = Date()
+        #expect(CallActivityAttributes.ContentState(makeVisual(.init()), startedAt: start).startedAt == start)
+        let lost = makeVisual(.init(connection: .disconnected, notice: .lost))
+        #expect(CallActivityAttributes.ContentState(lost, startedAt: start).startedAt == nil)
     }
     
     @Test("The lock screen card speaks the app's language")

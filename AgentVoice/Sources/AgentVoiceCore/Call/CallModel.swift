@@ -124,7 +124,7 @@ public final class CallModel {
     
     /// Calls the same agent again after a call that failed or was lost, without leaving the call.
     public func redial() {
-        guard callPresented, connection == .disconnected, notice?.allowsRedial == true else { return }
+        guard callPresented, connection == .disconnected, notice?.allowsRedial == true || micFailure == .unavailable else { return }
         Self.clearAttachments()
         callStartedAt = nil
         endReason = .user

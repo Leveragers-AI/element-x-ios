@@ -37,20 +37,22 @@ public struct CallActivityAttributes: ActivityAttributes {
         public let status: String
         /// Whose turn it is (`CallVisualState.orbTone`). Paints the ring around the avatar.
         public let tone: Tone
-        /// Muted microphone. Separate from `tone`: muting does not change whose turn it is; the
-        /// status and the microphone button say it, the ring does not.
+        /// Muted microphone. Separate from `tone`: while the agent speaks, the ring stays its colour.
         public let micMuted: Bool
         /// Start of the conversation (the server's first `ready`, `CallModel.callStartedAt`), the
         /// same date as the call screen's and the pill's timers; the system draws the timer from it.
-        /// `nil` while connecting: no timer. In the state, not the attributes: the card starts with
+        /// `nil` off the line: no timer. In the state, not the attributes: the card starts with
         /// the call, before the conversation does.
         public let startedAt: Date?
+        /// The call ended by itself: the card only offers to close it.
+        public let isOver: Bool
         
-        public init(status: String, tone: Tone, micMuted: Bool, startedAt: Date? = nil) {
+        public init(status: String, tone: Tone, micMuted: Bool, startedAt: Date? = nil, isOver: Bool = false) {
             self.status = status
             self.tone = tone
             self.micMuted = micMuted
             self.startedAt = startedAt
+            self.isOver = isOver
         }
         
         public enum Tone: String, Codable, Hashable, Sendable {
@@ -58,7 +60,7 @@ public struct CallActivityAttributes: ActivityAttributes {
             case open
             /// The floor is the agent's (it speaks, thinks, a tool runs): amber.
             case blocked
-            /// No conversation (connecting, reconnecting, lost): grey.
+            /// No one is heard (connecting, reconnecting, lost, my microphone closed): grey.
             case dormant
         }
     }

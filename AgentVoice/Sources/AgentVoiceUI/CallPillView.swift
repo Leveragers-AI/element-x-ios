@@ -185,7 +185,7 @@ struct PillContent<Model: CallScreenModel>: View {
                         .font(VoiceFont.display(15, .semibold, relativeTo: .subheadline))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    if let startedAt {
+                    if let startedAt, model.isConnected {
                         Text(startedAt, style: .timer)
                             .font(.caption.monospacedDigit().weight(.medium))
                             .foregroundStyle(.white.opacity(0.55))
@@ -211,37 +211,63 @@ struct PillContent<Model: CallScreenModel>: View {
         .accessibilityAction(named: tr("Agrandir l'appel", "Expand the call", "Ampliar la llamada"), onExpand)
     }
     
+    /// As on the call screen: what can help, then hanging up, or closing once the call is over.
     private var controls: some View {
         HStack(spacing: 8) {
-            let muted = visual.showsMuted
-            Button { model.toggleMicMuted() } label: {
-                Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(muted ? VoiceBrand.nightBottom : .white)
-                    .frame(width: 40, height: 40)
-                    .background(muted ? .white : VoiceBrand.nightControl, in: Circle())
+            if visual.isOver {
+                if visual.canRedial {
+                    PillButton(symbol: "phone.fill", label: tr("Rappeler", "Call again", "Volver a llamar"), fill: VoiceBrand.orbOpen) { model.redial() }
+                } else if visual.needsMicPermission {
+                    PillButton(symbol: "gearshape.fill", label: tr("Ouvrir Réglages", "Open Settings", "Abrir Ajustes"),
+                               fill: VoiceBrand.orbOpen, action: openAppSettings)
+                }
+                PillButton(symbol: "xmark", label: tr("Fermer", "Close", "Cerrar"), action: onHangUp)
+            } else {
+                if visual.canRestartMic {
+                    PillButton(symbol: "arrow.clockwise", label: tr("Relancer le micro", "Restart the mic", "Reiniciar el micrófono"),
+                               fill: VoiceBrand.orbOpen) { model.startListening() }
+                } else {
+                    muteButton
+                }
+                PillButton(symbol: "phone.down.fill", label: tr("Raccrocher", "Hang up", "Colgar"), fill: VoiceBrand.nightAlert) {
+                    hangUpTaps += 1
+                    onHangUp()
+                }
+                .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
             }
-            .buttonStyle(.plain)
+        }
+    }
+    
+    private var muteButton: some View {
+        let muted = visual.showsMuted
+        return PillButton(symbol: muted ? "mic.slash.fill" : "mic.fill",
+                          label: muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"),
+                          glyph: muted ? VoiceBrand.nightBottom : .white,
+                          fill: muted ? .white : VoiceBrand.nightControl) { model.toggleMicMuted() }
             .disabled(!model.isConnected)
             .opacity(model.isConnected ? 1 : 0.45)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
-            .accessibilityLabel(muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"))
-            
-            Button {
-                hangUpTaps += 1
-                onHangUp()
-            } label: {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(VoiceBrand.nightAlert, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
-            .accessibilityLabel(tr("Raccrocher", "Hang up", "Colgar"))
+    }
+}
+
+private struct PillButton: View {
+    let symbol: String
+    let label: String
+    var glyph = Color.white
+    var fill = VoiceBrand.nightControl
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(glyph)
+                .frame(width: 40, height: 40)
+                .background(fill, in: Circle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 

@@ -49,7 +49,8 @@ public struct CallActivityWidget: Widget {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    CallActivityControls(micMuted: context.state.micMuted, language: context.attributes.language)
+                    CallActivityControls(micMuted: context.state.micMuted, isOver: context.state.isOver,
+                                         language: context.attributes.language)
                         .padding(.top, 2)
                 }
             } compactLeading: {
@@ -75,7 +76,7 @@ public struct CallActivityWidget: Widget {
 }
 
 /// Beside the island's camera: the timer, the muted microphone when it is, or the handset until the
-/// conversation starts.
+/// conversation starts, put down once the call is over.
 public struct CompactCallStatus: View {
     let state: CallActivityAttributes.ContentState
     
@@ -91,9 +92,9 @@ public struct CompactCallStatus: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.8))
         } else {
-            Image(systemName: "phone.fill")
+            Image(systemName: state.isOver ? "phone.down.fill" : "phone.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(VoiceBrand.turquoise)
+                .foregroundStyle(state.isOver ? .white.opacity(0.8) : VoiceBrand.turquoise)
         }
     }
 }
@@ -120,7 +121,8 @@ extension CallActivityAttributes {
 } contentStates: {
     CallActivityAttributes.ContentState(status: "À l'écoute", tone: .open, micMuted: false, startedAt: Date().addingTimeInterval(-754))
     CallActivityAttributes.ContentState(status: "Je réfléchis…", tone: .blocked, micMuted: false, startedAt: Date().addingTimeInterval(-754))
-    CallActivityAttributes.ContentState(status: "Micro coupé", tone: .open, micMuted: true, startedAt: Date().addingTimeInterval(-754))
+    CallActivityAttributes.ContentState(status: "Micro coupé", tone: .dormant, micMuted: true, startedAt: Date().addingTimeInterval(-754))
+    CallActivityAttributes.ContentState(status: "Liaison perdue", tone: .dormant, micMuted: false, isOver: true)
     CallActivityAttributes.ContentState(status: "Reconnexion…", tone: .dormant, micMuted: false)
 }
 

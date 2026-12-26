@@ -15,10 +15,7 @@ import SwiftUI
 ///
 /// Two independent axes:
 /// - `mode` drives the motion: what the agent does (listens, speaks, thinks, absent);
-/// - `tone` drives the colour: whose turn it is (indigo mine, amber the agent's, grey none).
-///
-/// The muted microphone is not in this table on purpose: it does not change whose turn it is. The
-/// status pill (red, crossed microphone) and the mute button say it.
+/// - `tone` drives the colour: whose turn it is (indigo mine, amber the agent's, grey no one's).
 public struct AgentOrb: View {
     public enum Mode: Sendable {
         case listening, speaking, thinking, offline
@@ -30,9 +27,9 @@ public struct AgentOrb: View {
     public enum Tone: Sendable {
         /// Indigo: the floor is mine.
         case open
-        /// Amber: the floor is the agent's, or no one's because the audio engine did not start.
+        /// Amber: the floor is the agent's.
         case blocked
-        /// Grey: there is no conversation.
+        /// Grey: no one is heard (no conversation, or my microphone is closed).
         case dormant
     }
     
