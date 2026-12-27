@@ -17,6 +17,8 @@ struct CallAudioEnvironment {
     var deactivateSession: () -> Void
     var makeEngine: (_ config: VoiceAudio.Config, _ locale: Locale, _ localASR: Bool, _ streamASR: Bool,
                      _ eouURL: URL, _ tokens: VoiceAccessTokenProviding) -> VoiceAudio?
+    /// Whether the phone transcribes this call itself; asks for the permission the first time.
+    var transcribesOnDevice: (_ locale: Locale) async -> Bool = { _ in true }
     
     static let live = CallAudioEnvironment(requestMicPermission: { await AudioSession.requestMicPermission() },
                                            configureSession: { try AudioSession.configure() },
@@ -24,7 +26,8 @@ struct CallAudioEnvironment {
                                            makeEngine: { config, locale, localASR, streamASR, eouURL, tokens in
                                                VoiceAudio(config: config, asrLocale: locale, localASR: localASR, streamASR: streamASR,
                                                           eouURL: eouURL, tokens: tokens)
-                                           })
+                                           },
+                                           transcribesOnDevice: { await TranscriberFactory.isReady(locale: $0) })
 }
 
 @MainActor
@@ -188,7 +191,7 @@ public final class CallModel {
     
     /// Whether the server just refused a token: refused again before the line opens, the account has no access.
     @ObservationIgnored private var tokenRefused = false
-    @ObservationIgnored private var micPermissionAsked = false
+    @ObservationIgnored private var permissionsAsked = false
     
     func connect() {
         guard connection == .disconnected else { return }
@@ -198,7 +201,7 @@ public final class CallModel {
         terminalNotice = nil
         serverClosing = false
         tokenRefused = false
-        micPermissionAsked = false
+        permissionsAsked = false
         endReconnect()
         replyCount = 0
         measures = [:]
@@ -206,7 +209,6 @@ public final class CallModel {
         liveUserMessageID = nil
         socketEverOpen = false
         sessionEverReady = false
-        streamASR = !TranscriberFactory.isSupported
         beginLinkAttempt()
         connectionTask = Task { await run(resume: false) }
     }
@@ -548,11 +550,16 @@ public final class CallModel {
         }
         guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
         
-        let micAllowed = await askForMic()
+        let micAllowed = await answer(to: audioEnvironment.requestMicPermission)
         guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
         guard micAllowed else {
             endReconnect(); micFailure = .denied; connection = .disconnected; return
         }
+        // Sans transcription prête sur l'appareil, le serveur transcrit au fil de l'eau : une phrase envoyée d'un bloc ne
+        // garderait que sa fin (`soundKept`).
+        streamASR = await !answer(to: { await audioEnvironment.transcribesOnDevice(AppLocale.shared.language.locale) })
+        guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
+        permissionsAsked = true
         do { try audioEnvironment.configureSession() } catch {
             // Pendant une reprise, l'audio peut être refusé un moment (app en arrière-plan) : le délai de reprise tranche.
             guard !resume else {
@@ -597,11 +604,10 @@ public final class CallModel {
     }
     
     /// La première demande attend une personne : le délai de liaison ne court pas pendant qu'elle lit.
-    private func askForMic() async -> Bool {
-        guard !micPermissionAsked else { return await audioEnvironment.requestMicPermission() }
-        micPermissionAsked = true
+    private func answer(to question: () async -> Bool) async -> Bool {
+        guard !permissionsAsked else { return await question() }
         linkDeadlineTask?.cancel()
-        let allowed = await audioEnvironment.requestMicPermission()
+        let allowed = await question()
         if !Task.isCancelled, linkRetrying {
             armLinkDeadline()
         }

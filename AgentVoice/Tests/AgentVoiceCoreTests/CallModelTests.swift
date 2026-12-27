@@ -343,6 +343,48 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(model.connection, .disconnected, "the deadline runs again once answered")
     }
     
+    func testTheServerTranscribesUntilThePhoneCan() async {
+        let ready = Box(false)
+        let streamed = Box([Bool]())
+        let model = makeModel(audio: .init(requestMicPermission: { true }, configureSession: { }, deactivateSession: { },
+                                           makeEngine: { _, _, _, streamASR, _, _ in
+                                               streamed.change { $0.append(streamASR) }
+                                               return nil
+                                           },
+                                           transcribesOnDevice: { _ in ready.value }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { self.transport.requests.count == 1 }
+        XCTAssertEqual(streamed.value, [true])
+        XCTAssertEqual(transport.requests[0].url?.query()?.contains("asr=stream"), true)
+        
+        ready.value = true
+        transport.finish()
+        await waitUntil(.seconds(5)) { self.transport.requests.count == 2 }
+        XCTAssertEqual(streamed.value, [true, false])
+        XCTAssertEqual(transport.requests[1].url?.query()?.contains("asr=stream"), false)
+    }
+    
+    func testReadingTheTranscriptionPromptIsNotALostConnection() async {
+        let answered = Box(false)
+        let model = makeModel(audio: .init(requestMicPermission: { true }, configureSession: { }, deactivateSession: { },
+                                           makeEngine: { _, _, _, _, _, _ in nil },
+                                           transcribesOnDevice: { _ in
+                                               while !answered.value {
+                                                   try? await Task.sleep(for: .milliseconds(10))
+                                               }
+                                               return false
+                                           }))
+        model.reconnectWindow = .milliseconds(200)
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.notice)
+        
+        answered.value = true
+        await waitUntil { self.transport.requests.count == 1 }
+        model.endCall()
+    }
+    
     func testAMicrophoneAllowedAfterTheHangUpStaysClosed() async {
         let answered = Box(false)
         let configured = Box(false)

@@ -29,6 +29,20 @@ enum TranscriberFactory {
         return false
     }
     
+    /// Whether the phone can transcribe right now: allowed, and its model already there. Otherwise the model downloads for
+    /// a later call.
+    static func isReady(locale: Locale) async -> Bool {
+        guard #available(iOS 26, *), isSupported, await requestAuthorization() else { return false }
+        let check = Task { await AnalyzerTranscriber.isModelInstalled(for: locale) }
+        // Un système qui ne répond pas ne retient pas l'appel.
+        guard await waitForEnd(of: Task { _ = await check.value }, atMost: .seconds(2)) else { return false }
+        if await check.value {
+            return true
+        }
+        await AnalyzerTranscriber.downloadModel(for: locale)
+        return false
+    }
+    
     static func requestAuthorization() async -> Bool {
         await withCheckedContinuation { cont in
             SFSpeechRecognizer.requestAuthorization { status in
@@ -91,9 +105,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private func prepare() async {
         authorized = await TranscriberFactory.requestAuthorization()
         guard authorized else { log.error("ASR: autorisation refusée"); return }
-        let probe = makeTranscriber()
+        let probe = Self.makeTranscriber(locale: locale)
         do {
-            try await ensureModel(for: probe)
+            try await Self.ensureModel(for: probe, locale: locale)
             try await reserveLocale()
             analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
             modelReady = analyzerFormat != nil
@@ -105,26 +119,40 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         }
     }
     
-    private func makeTranscriber() -> SpeechTranscriber {
+    static func isModelInstalled(for locale: Locale) async -> Bool {
+        let want = locale.identifier(.bcp47)
+        return await SpeechTranscriber.installedLocales.contains { $0.identifier(.bcp47) == want }
+    }
+    
+    @MainActor private static var download: Task<Void, Never>?
+    
+    /// Downloads the model without waiting for it, one download at a time.
+    @MainActor static func downloadModel(for locale: Locale) {
+        guard download == nil else { return }
+        download = Task {
+            do { try await ensureModel(for: makeTranscriber(locale: locale), locale: locale) }
+            catch { log.error("ASR: téléchargement impossible — \(error.localizedDescription, privacy: .public)") }
+            download = nil
+        }
+    }
+    
+    private static func makeTranscriber(locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(locale: locale,
                           transcriptionOptions: [],
                           reportingOptions: [.volatileResults, .fastResults],
                           attributeOptions: [])
     }
     
-    private func ensureModel(for transcriber: SpeechTranscriber) async throws {
+    private static func ensureModel(for transcriber: SpeechTranscriber, locale: Locale) async throws {
         let want = locale.identifier(.bcp47)
         let supported = await SpeechTranscriber.supportedLocales
         guard supported.contains(where: { $0.identifier(.bcp47) == want }) else {
-            log.error("ASR: locale \(self.locale.identifier, privacy: .public) non supportée")
+            log.error("ASR: locale \(locale.identifier, privacy: .public) non supportée")
             return
         }
-        let installed = await SpeechTranscriber.installedLocales
-        if installed.contains(where: { $0.identifier(.bcp47) == want }) {
-            return
-        }
+        guard await !isModelInstalled(for: locale) else { return }
         if let req = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            log.info("ASR: téléchargement du modèle \(self.locale.identifier, privacy: .public)…")
+            log.info("ASR: téléchargement du modèle \(locale.identifier, privacy: .public)…")
             try await req.downloadAndInstall()
         }
     }
@@ -141,7 +169,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private func prepareNextPipeline() {
         let should: Bool = lock.withLock { modelReady && next == nil && !active }
         guard should else { return }
-        let transcriber = makeTranscriber()
+        let transcriber = Self.makeTranscriber(locale: locale)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         Task {
@@ -183,7 +211,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             (transcriber, analyzer, continuation) = (prepared.transcriber, prepared.analyzer, prepared.input)
         } else {
             log.info("ASR: pas de pipeline pré-démarré → création à chaud pour ce segment")
-            transcriber = makeTranscriber()
+            transcriber = Self.makeTranscriber(locale: locale)
             analyzer = SpeechAnalyzer(modules: [transcriber])
             let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
             continuation = cont
