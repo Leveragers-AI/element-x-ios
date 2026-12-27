@@ -10,8 +10,8 @@ import AppIntents
 public final class CallActivityActions {
     public static let shared = CallActivityActions()
     
-    /// Hangs up the open call. The same path as the call screen's button.
-    public var hangUp: (@MainActor () -> Void)?
+    /// Hangs up the open call by the same path as the call screen's button, and returns once the card is gone.
+    public var hangUp: (@MainActor () async -> Void)?
     
     /// Toggles the microphone from the card, and returns only once the card shows the new state
     /// (`CallActivityController.pushNow`): the system redraws the card when the intent returns,
@@ -33,7 +33,7 @@ public final class CallActivityActions {
             await CallActivityController.endStrays()
             return
         }
-        hangUp()
+        await hangUp()
     }
     
     func performToggleMic() async {

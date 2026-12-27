@@ -41,6 +41,7 @@ final class VoiceAudio: @unchecked Sendable {
     var onPlaybackFinished: (@Sendable () -> Void)?
     
     var onAudioInterrupted: (@Sendable () -> Void)?
+    var onAudioReset: (@Sendable () -> Void)?
     
     var onAudioResumable: (@Sendable () -> Void)?
     
@@ -94,6 +95,7 @@ final class VoiceAudio: @unchecked Sendable {
     private var configObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var interruptionObserver: NSObjectProtocol?
+    private var resetObserver: NSObjectProtocol?
     private var interrupted = false
     private var acceptingAudio = false
     
@@ -102,7 +104,6 @@ final class VoiceAudio: @unchecked Sendable {
     private var utteranceLength = 0
     private var silenceCount = 0
     private var speechCount = 0
-    private var onsetCount = 0
     private var speechSinceRealPause = 0
     private let realPauseMin = 0.15
     private let longSpeechMin = 5.0
@@ -158,10 +159,6 @@ final class VoiceAudio: @unchecked Sendable {
             guard let self, self.segmentActive else { return }
             self.onPartialTranscript?(text)
         }
-    }
-    
-    func update(config: Config) {
-        self.config = config
     }
     
     /// `echoSettled` : l'annulation d'écho a eu le temps de faire ses preuves, l'agent peut être coupé sans mesure.
@@ -339,8 +336,6 @@ final class VoiceAudio: @unchecked Sendable {
         lock.withLock { _pttActive = false }; flush()
     }
     
-    // MARK: - Mode réunion (flux continu)
-    
     private var assistantSpeaking: Bool {
         lock.withLock { _assistantSpeaking && (_echoSettled || _cut.isKnown) }
     }
@@ -355,10 +350,6 @@ final class VoiceAudio: @unchecked Sendable {
     
     private var assistantHeard: Bool {
         lock.withLock { _assistantHeard }
-    }
-    
-    func markAssistantHeard() {
-        lock.withLock { _assistantHeard = true }
     }
     
     private func claimBargeIn() -> Bool {
@@ -383,7 +374,7 @@ final class VoiceAudio: @unchecked Sendable {
         
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: playFormat)
-        installTap()
+        try installTap()
         engine.prepare()
         try engine.start()
         player.play()
@@ -391,11 +382,17 @@ final class VoiceAudio: @unchecked Sendable {
         log.info("moteur démarré — VPIO/AEC=\(input.isVoiceProcessingEnabled) inFmt=\(input.outputFormat(forBus: 0).sampleRate, privacy: .public)Hz")
         
         configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            guard let self, self.running else { return }
+            guard let self, self.running, !self.interrupted else { return }
             let input = self.engine.inputNode
-            self.installTap()
-            if !self.engine.isRunning {
-                try? self.engine.start()
+            do {
+                try self.installTap()
+                if !self.engine.isRunning {
+                    try self.engine.start()
+                }
+            } catch {
+                log.error("config audio changée → moteur non redémarré (code \((error as NSError).code))")
+                self.interrupt()
+                return
             }
             self.outputChanged()
             self.player.play()
@@ -412,6 +409,12 @@ final class VoiceAudio: @unchecked Sendable {
                                                                       object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] note in
             self?.handleInterruption(note)
         }
+        
+        resetObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
+                                                               object: nil, queue: .main) { [weak self] _ in
+            log.error("service audio du système redémarré → moteur à refaire")
+            self?.onAudioReset?()
+        }
     }
     
     private func handleInterruption(_ note: Notification) {
@@ -421,19 +424,8 @@ final class VoiceAudio: @unchecked Sendable {
         switch type {
         case .began:
             guard running, !interrupted else { return }
-            interrupted = true
             log.info("audio réquisitionné par le système (moteur arrêté, session désactivée)")
-            engine.inputNode.removeTap(onBus: 0)
-            acceptingAudio = false
-            lock.withLock { _countingPlayback = false }
-            player.stop()
-            lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
-            playLeftover.removeAll()
-            cancelTranscriptionSegment()
-            resetUtterance()
-            preRoll.removeAll()
-            onLevel?(0); resetPlaybackLevel()
-            onAudioInterrupted?()
+            interrupt()
         case .ended:
             let opts = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
             guard opts.contains(.shouldResume) else {
@@ -446,8 +438,24 @@ final class VoiceAudio: @unchecked Sendable {
         }
     }
     
+    /// Plus de son ni de micro jusqu'à `resumeAfterInterruption`.
+    private func interrupt() {
+        interrupted = true
+        engine.inputNode.removeTap(onBus: 0)
+        acceptingAudio = false
+        lock.withLock { _countingPlayback = false }
+        player.stop()
+        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
+        playLeftover.removeAll()
+        cancelTranscriptionSegment()
+        resetUtterance()
+        preRoll.removeAll()
+        onLevel?(0); resetPlaybackLevel()
+        onAudioInterrupted?()
+    }
+    
     private func resumeAfterInterruption() throws {
-        installTap()
+        try installTap()
         if !engine.isRunning {
             try engine.start()
         }
@@ -456,11 +464,13 @@ final class VoiceAudio: @unchecked Sendable {
         log.info("moteur repris après interruption — inFmt=\(self.engine.inputNode.outputFormat(forBus: 0).sampleRate, privacy: .public)Hz")
     }
     
-    private func installTap() {
+    /// Sans micro disponible, le format est vide et `installTap` lèverait une exception.
+    private func installTap() throws {
         let input = engine.inputNode
         input.removeTap(onBus: 0)
         preRoll.removeAll()
         let fmt = input.outputFormat(forBus: 0)
+        guard fmt.sampleRate > 0, fmt.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
         input.installTap(onBus: 0, bufferSize: 2048, format: fmt) { [weak self] buf, _ in self?.hear(buf) }
     }
     
@@ -492,6 +502,9 @@ final class VoiceAudio: @unchecked Sendable {
         if let o = routeObserver {
             NotificationCenter.default.removeObserver(o); routeObserver = nil
         }
+        if let o = resetObserver {
+            NotificationCenter.default.removeObserver(o); resetObserver = nil
+        }
         interrupted = false
         engine.inputNode.removeTap(onBus: 0)
         resetPlaybackLevel()
@@ -509,13 +522,7 @@ final class VoiceAudio: @unchecked Sendable {
     // MARK: - Lecture (PCM s16le 24 kHz streamé)
     
     func enqueue(_ chunk: Data) {
-        guard running, acceptingAudio else { return }
-        if !engine.isRunning {
-            try? engine.start()
-        }
-        if !player.isPlaying {
-            player.play()
-        }
+        guard running, acceptingAudio, startPlayer() else { return }
         var data = playLeftover
         data.append(chunk)
         let usable = data.count - (data.count % 2)
@@ -636,10 +643,21 @@ final class VoiceAudio: @unchecked Sendable {
         lock.withLock { _pendingPlayback = 0; _streamEnded = false; _playedFrames = 0; _countingPlayback = true; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
         guard running else { return }
+        startPlayer()
+    }
+    
+    /// Faux si le moteur ne tourne pas : `play()` lèverait alors une exception.
+    @discardableResult
+    private func startPlayer() -> Bool {
+        guard !interrupted else { return false }
         if !engine.isRunning {
             try? engine.start()
         }
-        player.play()
+        guard engine.isRunning else { return false }
+        if !player.isPlaying {
+            player.play()
+        }
+        return true
     }
     
     func stopPlayback() {
@@ -734,7 +752,7 @@ final class VoiceAudio: @unchecked Sendable {
                 isSpeaking = true
                 setUserSpeaking(true)
                 utterance.removeAll(); utteranceLength = 0
-                speechCount = 0; onsetCount = 0; loudCount = 0
+                speechCount = 0; loudCount = 0
             }
             append(samples)
             let before = Int(Double(speechCount) / sr / 6)
@@ -748,7 +766,6 @@ final class VoiceAudio: @unchecked Sendable {
             if after > before, after > 0 {
                 log.info("TURN parole continue depuis \(after * 6, privacy: .public)s SANS aucun silence — rms=\(String(format: "%.4f", rms), privacy: .public) vs seuil=\(String(format: "%.4f", self.config.threshold), privacy: .public) · plancher de bruit probablement au-dessus du seuil")
             }
-            onsetCount += samples.count
             lock.withLock { _voice.hears(levels, speech: Double(speechCount) / sr) }
             if rms >= levels.threshold {
                 loudCount += samples.count
@@ -808,7 +825,7 @@ final class VoiceAudio: @unchecked Sendable {
                                                      prob: p, gen: gen)
                         }
                     }
-                } else if endOfTurn == nil { }
+                }
                 if turnFinished, Double(silenceCount) / sr >= TurnPatience.silence(afterSpeaking: Double(speechCount) / sr) {
                     log.info("TURN flush par FIN DE TOUR (silence=\(String(format: "%.2f", Double(self.silenceCount) / self.sr), privacy: .public)s)")
                     flush(); return
@@ -893,7 +910,7 @@ final class VoiceAudio: @unchecked Sendable {
     
     /// `closing` : la phrase est complète, ce qu'elle disait va suivre.
     private func resetUtterance(closing: Bool = false) {
-        isSpeaking = false; silenceCount = 0; speechCount = 0; onsetCount = 0
+        isSpeaking = false; silenceCount = 0; speechCount = 0
         loudCount = 0
         candidateCount = 0
         speechSinceRealPause = 0

@@ -22,10 +22,7 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
         }
     }
     
-    public var voicePrefix: String {
-        rawValue
-    }
-    
+    /// The phone's language if Voice speaks it, English otherwise, like the rest of the app.
     public static var systemDefault: AppLanguage {
         for id in Locale.preferredLanguages {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
@@ -33,7 +30,7 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
                 return lang
             }
         }
-        return .fr
+        return .en
     }
     
     public static var appDefault: AppLanguage {

@@ -49,6 +49,7 @@ final class VoiceService {
     private var account: Account?
     private var server: Server?
     private var reading: Task<Void, Never>?
+    private var roomListCancellable: AnyCancellable?
     
     private let liveActivity = VoiceLiveActivityBridge()
     private let presentation = VoiceCallPresentation()
@@ -124,15 +125,31 @@ final class VoiceService {
                           tokens: tokens(for: userID))
         use(account?.frontDoor.current)
         readAddress()
+        followRoomList(of: clientProxy)
     }
     
-    /// Ends the call, and forgets the account's token, address and rooms.
+    /// A room was created or left, or its agent has joined: what can be called has changed.
+    private func followRoomList(of clientProxy: ClientProxyProtocol) {
+        let changes = clientProxy.staticRoomSummaryProvider.roomListPublisher
+            .map { rooms in Dictionary(rooms.map { ($0.id, $0.activeMembersCount) }) { first, _ in first } }
+            .removeDuplicates()
+            .dropFirst()
+        // Twice: the Voice server may list a room a little after its agent has joined.
+        roomListCancellable = changes.debounce(for: .seconds(2), scheduler: DispatchQueue.main)
+            .merge(with: changes.debounce(for: .seconds(15), scheduler: DispatchQueue.main))
+            .sink { [weak self] _ in
+                Task { await self?.loadRooms() }
+            }
+    }
+    
+    /// Ends the call, and forgets the account's token and rooms.
     private func leaveAccount() {
         guard account != nil else { return }
         
         let model = server?.model
         reading?.cancel()
         reading = nil
+        roomListCancellable = nil
         account = nil
         server = nil
         forgetRooms()
@@ -155,7 +172,7 @@ final class VoiceService {
     
     // MARK: - The Voice server
     
-    /// Reads the server's address again, then its rooms if they are still unknown.
+    /// Reads the server's address again, then its rooms.
     private func readAddress() {
         guard let account, reading == nil else { return }
         reading = Task { [weak self] in
@@ -194,7 +211,7 @@ final class VoiceService {
         
         let list: [VoiceTopic]
         do {
-            list = try await topicsClient.topics()
+            list = try await topicsClient.refresh()
         } catch VoiceRequestError.forbidden {
             MXLog.info("Leveragers Voice: this account has no access to the agents.")
             list = []
@@ -255,11 +272,6 @@ final class VoiceService {
     
     func showCall() {
         handleOverlay(.open)
-    }
-    
-    func agentDisplay(roomID: String) -> (name: String, avatar: UIImage?)? {
-        guard let model = server?.model, model.callPresented, model.roomID == roomID else { return nil }
-        return (presentation.agentName, presentation.agentAvatar)
     }
     
     private func openCall(roomID: String) {

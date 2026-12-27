@@ -102,18 +102,8 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         url("topics")
     }
     
-    public func prewarmURL(roomID: String, language: AppLanguage, voice: SpokenVoice) -> URL {
-        url("prewarm", [URLQueryItem(name: "topic", value: roomID),
-                        URLQueryItem(name: "lang", value: language.rawValue),
-                        URLQueryItem(name: "voice", value: voice.rawValue)])
-    }
-    
     public var eouURL: URL {
         url("eou")
-    }
-    
-    public func uploadURL(roomID: String) -> URL {
-        url("upload", [URLQueryItem(name: "topic", value: roomID)])
     }
     
     public func attachmentURL(roomID: String, path: String, inline: Bool = false) -> URL {

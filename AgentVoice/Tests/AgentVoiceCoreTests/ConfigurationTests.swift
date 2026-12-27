@@ -97,16 +97,10 @@ final class RequestBuildingTests: XCTestCase {
         let c = testConfiguration
         XCTAssertEqual(c.topicsURL.absoluteString, "https://voice.leveragers.com/voice/topics")
         XCTAssertEqual(c.eouURL.absoluteString, "https://voice.leveragers.com/voice/eou")
-        let prewarm = c.prewarmURL(roomID: "!r:x", language: .fr, voice: .male)
-        XCTAssertEqual(prewarm.path, "/voice/prewarm")
-        XCTAssertEqual(query(prewarm), ["topic": "!r:x", "lang": "fr", "voice": "male"])
-        let upload = c.uploadURL(roomID: "!r:x")
-        XCTAssertEqual(upload.path, "/voice/upload")
-        XCTAssertEqual(query(upload), ["topic": "!r:x"])
         let attachment = c.attachmentURL(roomID: "!r:x", path: "/inbox/a b.pdf", inline: true)
         XCTAssertEqual(attachment.path, "/voice/attachment")
         XCTAssertEqual(query(attachment), ["topic": "!r:x", "path": "/inbox/a b.pdf", "inline": "1"])
-        for url in [c.topicsURL, c.eouURL, prewarm, upload, attachment] {
+        for url in [c.topicsURL, c.eouURL, attachment] {
             XCTAssertFalse(url.absoluteString.contains("token"), url.absoluteString)
         }
     }
@@ -130,13 +124,6 @@ final class RequestBuildingTests: XCTestCase {
         XCTAssertEqual(VoiceHTTP.error(forStatus: 502), .server(status: 502))
         XCTAssertEqual(VoiceHTTP.error(for: URLError(.cannotFindHost)), .noNetwork)
         XCTAssertEqual(VoiceRequestError.noNetwork.message, tr("Pas de connexion au serveur", "No connection to the server", "Sin conexión con el servidor"))
-    }
-    
-    func testMultipartBody() {
-        let body = String(decoding: VoiceHTTP.multipartBody(boundary: "B", fileName: "a\"b.txt", mimeType: "text/plain",
-                                                            data: Data("hi".utf8)), as: UTF8.self)
-        XCTAssertTrue(body.contains("name=\"file\"; filename=\"a_b.txt\""))
-        XCTAssertTrue(body.hasSuffix("\r\n--B--\r\n"))
     }
 }
 
@@ -228,20 +215,25 @@ final class TopicsTests: XCTestCase {
     }
     
     @MainActor
-    func testFetchedOnceWithBearer() async throws {
+    func testAsksAgainWithBearerAtEachRefresh() async throws {
         let fake = FakeFetch()
         let json = body
         fake.handler = { _ in (200, Data(json.utf8)) }
         let tokens = FakeTokens(["T1"])
         let client = VoiceTopicsClient(configuration: testConfiguration, tokens: tokens, fetch: fake.fetch)
-        let first = try await client.topics()
-        let second = try await client.topics()
-        XCTAssertEqual(first, second)
-        XCTAssertEqual(fake.requests.count, 1)
+        async let first = client.refresh()
+        async let second = client.refresh()
+        let lists = try await [first, second]
+        XCTAssertEqual(lists[0].count, 2)
+        XCTAssertEqual(lists[0], lists[1])
+        XCTAssertEqual(fake.requests.count, 1, "two demands at once make one request")
         XCTAssertEqual(fake.requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer T1")
         XCTAssertEqual(fake.requests[0].url, testConfiguration.topicsURL)
-        XCTAssertTrue(client.isCallable(roomID: "!b:example.com"))
-        XCTAssertFalse(client.isCallable(roomID: "!z:x"))
+        
+        fake.handler = { _ in (200, Data(#"{"topics":[]}"#.utf8)) }
+        let later = try await client.refresh()
+        XCTAssertTrue(later.isEmpty)
+        XCTAssertEqual(client.cached, [])
     }
     
     @MainActor
@@ -251,14 +243,14 @@ final class TopicsTests: XCTestCase {
         let client = VoiceTopicsClient(configuration: testConfiguration, tokens: tokens, fetch: fake.fetch)
         fake.enqueue(status: 401, json: "{}")
         fake.enqueue(status: 401, json: "{}")
-        await assertThrows(VoiceRequestError.forbidden) { _ = try await client.topics() }
+        await assertThrows(VoiceRequestError.forbidden) { _ = try await client.refresh() }
         XCTAssertEqual(fake.requests.count, 2)
         fake.enqueue(status: 403, json: "{}")
-        await assertThrows(VoiceRequestError.forbidden) { _ = try await client.topics() }
+        await assertThrows(VoiceRequestError.forbidden) { _ = try await client.refresh() }
         fake.enqueue(error: URLError(.cannotFindHost))
-        await assertThrows(VoiceRequestError.noNetwork) { _ = try await client.topics() }
+        await assertThrows(VoiceRequestError.noNetwork) { _ = try await client.refresh() }
         tokens.error = URLError(.notConnectedToInternet)
-        await assertThrows(VoiceRequestError.noNetwork) { _ = try await client.topics() }
+        await assertThrows(VoiceRequestError.noNetwork) { _ = try await client.refresh() }
         XCTAssertNil(client.cached)
     }
 }

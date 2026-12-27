@@ -59,13 +59,7 @@ public enum VoiceHTTP {
     }
     
     public static func error(for error: Error) -> VoiceRequestError {
-        if let e = error as? VoiceRequestError {
-            return e
-        }
-        if error is URLError {
-            return .noNetwork
-        }
-        return .noNetwork
+        error as? VoiceRequestError ?? .noNetwork
     }
     
     static func load(_ request: URLRequest, with tokens: VoiceAccessTokenProviding, fetch: VoiceFetch) async throws -> Data {
@@ -85,23 +79,5 @@ public enum VoiceHTTP {
             throw e
         }
         return data
-    }
-    
-    static func multipartBody(boundary: String, fileName: String, mimeType: String, data: Data) -> Data {
-        var body = Data()
-        func append(_ s: String) {
-            body.append(Data(s.utf8))
-        }
-        let safeName = fileName.replacingOccurrences(of: "\"", with: "_")
-            .replacingOccurrences(of: "\r", with: "_").replacingOccurrences(of: "\n", with: "_")
-        append("--\(boundary)\r\n")
-        append("Content-Disposition: form-data; name=\"name\"\r\n\r\n")
-        append("\(safeName)\r\n")
-        append("--\(boundary)\r\n")
-        append("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeName)\"\r\n")
-        append("Content-Type: \(mimeType)\r\n\r\n")
-        body.append(data)
-        append("\r\n--\(boundary)--\r\n")
-        return body
     }
 }

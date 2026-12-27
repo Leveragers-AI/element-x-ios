@@ -98,11 +98,6 @@ public extension CallActivityAttributes {
         return nil
     }
     
-    /// Same, from encoded image data (PNG, JPEG, HEIC… as Element's media cache returns it).
-    static func encodePortrait(data: Data?) -> Data? {
-        encodePortrait(data.flatMap(UIImage.init(data:)))
-    }
-    
     /// Redraws the portrait in a square of `side` pixels (`scale = 1`, otherwise the renderer
     /// takes the screen's scale and the image is three times too big), filling the square: the
     /// badge clips it to a circle.

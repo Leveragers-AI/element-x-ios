@@ -12,7 +12,6 @@ import MatrixRustSDK
 import Testing
 import UIKit
 
-@MainActor
 final class VoiceServiceTests {
     private let suiteName = "VoiceServiceTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
@@ -42,8 +41,8 @@ final class VoiceServiceTests {
     
     // MARK: - The address
     
-    @Test
-    func theRoomsComeFromTheServerOfTheAccountsChatServer() async {
+    @Test("The rooms come from the Voice server of the account's chat server")
+    func activeAccount() async {
         let jane = clientProxy("@jane:one.example.com", token: "jane's")
         activeClientProxy = jane
         let service = makeService()
@@ -55,20 +54,20 @@ final class VoiceServiceTests {
         #expect(jane.leveragersVoiceTokenCallsCount == 1)
     }
     
-    @Test(arguments: [404, 410])
-    func noFileMeansNoVoice(status: Int) async {
+    @Test("Without a file there is no Voice", arguments: [404, 410])
+    func missingFile(status: Int) async {
         network["https://login.leveragers.com/v/one.example.com.json"] = .answer(status, "")
         await expectNothingAfterTheFile()
     }
     
-    @Test(arguments: ["http://one.leveragers.com/voice", "https://voice.example.com/voice", "https://evilleveragers.com/voice"])
-    func anAddressThatIsNotOursGetsNoRequestAndNoToken(server: String) async {
+    @Test("An address that isn't ours gets no request and no token", arguments: ["http://one.leveragers.com/voice", "https://voice.example.com/voice", "https://evilleveragers.com/voice"])
+    func foreignAddress(server: String) async {
         network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"\#(server)"}"#)
         await expectNothingAfterTheFile()
     }
     
-    @Test
-    func theFileIsReadAgainWhenTheAppComesBack() async {
+    @Test("The address is read again when the app comes back")
+    func addressChange() async {
         activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
         let service = makeService()
         service.accountDidChange()
@@ -90,8 +89,8 @@ final class VoiceServiceTests {
         withExtendedLifetime(service) { }
     }
     
-    @Test
-    func withoutNetworkTheLastAddressAndRoomsStay() async {
+    @Test("Without network, the last address and rooms stay")
+    func relaunchOffline() async {
         activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
         let before = makeService()
         before.accountDidChange()
@@ -106,8 +105,8 @@ final class VoiceServiceTests {
         #expect(relaunched.callableRoomIDs == [atlas])
     }
     
-    @Test
-    func aCallKeepsItsServerUntilItsEnd() async {
+    @Test("A call keeps its server until its end")
+    func addressRemovedDuringCall() async {
         activeClientProxy = accountWaitingForItsCallToken()
         let service = makeService()
         service.accountDidChange()
@@ -117,7 +116,7 @@ final class VoiceServiceTests {
         
         network["https://login.leveragers.com/v/one.example.com.json"] = .answer(404, "")
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
-        await eventually { self.network.urls.count == 3 }
+        await eventually { self.network.urls.count == 4 }
         try? await Task.sleep(for: .milliseconds(100))
         #expect(callState.openCallRoomID == atlas)
         #expect(callState.callableRoomIDs == [atlas])
@@ -127,10 +126,48 @@ final class VoiceServiceTests {
         #expect(callState.callableRoomIDs.isEmpty)
     }
     
+    // MARK: - The rooms
+    
+    @Test("The rooms are read again when the app comes back")
+    func returnToForeground() async {
+        activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
+        let service = makeService()
+        service.accountDidChange()
+        await eventually { self.callState.callableRoomIDs == [self.atlas] }
+        
+        network["https://one.leveragers.com/voice/topics"] = .rooms([atlas, "!new:one.example.com"], token: "jane's")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await eventually { self.callState.callableRoomIDs == [self.atlas, "!new:one.example.com"] }
+        
+        network["https://one.leveragers.com/voice/topics"] = .answer(403, "")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await eventually { self.callState.callableRoomIDs.isEmpty }
+        withExtendedLifetime(service) { }
+    }
+    
+    @Test("A room can be called once its agent has joined, without leaving the app")
+    func agentJoinsNewRoom() async {
+        let newRoomID = "!new:one.example.com"
+        let rooms = CurrentValueSubject<[RoomSummary], Never>([])
+        let roomSummaryProvider = RoomSummaryProviderMock(.init())
+        roomSummaryProvider.roomListPublisher = rooms.asCurrentValuePublisher()
+        let jane = clientProxy("@jane:one.example.com", token: "jane's")
+        jane.staticRoomSummaryProvider = roomSummaryProvider
+        activeClientProxy = jane
+        let service = makeService()
+        service.accountDidChange()
+        await eventually { self.callState.callableRoomIDs == [self.atlas] }
+        
+        network["https://one.leveragers.com/voice/topics"] = .rooms([atlas, newRoomID], token: "jane's")
+        rooms.send([.mock(id: newRoomID, name: "New")])
+        await eventually(timeout: .seconds(5)) { self.callState.callableRoomIDs == [self.atlas, newRoomID] }
+        withExtendedLifetime(service) { }
+    }
+    
     // MARK: - The token
     
-    @Test
-    func aRefusedTokenIsReplacedOnce() async {
+    @Test("A refused token is replaced once")
+    func refusedToken() async {
         let jane = clientProxy("@jane:one.example.com", token: "old")
         jane.leveragersVoiceTokenClosure = { [unowned jane] in
             .success(Self.token(jane.leveragersVoiceTokenCallsCount == 1 ? "old" : "jane's"))
@@ -144,8 +181,8 @@ final class VoiceServiceTests {
         withExtendedLifetime(service) { }
     }
     
-    @Test
-    func refusedTwiceShowsNoCallButtonAndStops() async {
+    @Test("Refused twice, nothing can be called and nothing more is asked")
+    func tokenRefusedTwice() async {
         let jane = clientProxy("@jane:one.example.com", token: "refused")
         activeClientProxy = jane
         let service = makeService()
@@ -161,8 +198,8 @@ final class VoiceServiceTests {
     
     // MARK: - Another account
     
-    @Test
-    func anotherAccountInheritsNothing() async {
+    @Test("Another account inherits nothing")
+    func switchAccount() async {
         let jane = clientProxy("@jane:one.example.com", token: "jane's")
         let john = clientProxy("@john:two.example.com", token: "john's")
         activeClientProxy = jane
@@ -182,8 +219,8 @@ final class VoiceServiceTests {
         #expect(john.leveragersVoiceTokenCallsCount == 1)
     }
     
-    @Test
-    func theAnswerForTheAccountLeftIsIgnored() async {
+    @Test("The address of the account left is ignored")
+    func switchAccountDuringAddressRequest() async {
         network["https://login.leveragers.com/v/two.example.com.json"] = .answer(404, "")
         activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
         let service = makeService()
@@ -197,8 +234,8 @@ final class VoiceServiceTests {
         #expect(!network.urls.contains("https://one.leveragers.com/voice/topics"))
     }
     
-    @Test
-    func theRoomsOfTheAccountLeftComeTooLate() async {
+    @Test("The rooms of the account left come too late")
+    func switchAccountDuringRoomsRequest() async {
         network["https://login.leveragers.com/v/two.example.com.json"] = .answer(404, "")
         network.hold("https://one.leveragers.com/voice/topics")
         activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
@@ -216,8 +253,8 @@ final class VoiceServiceTests {
         #expect(VoiceAgentRoomsCache.load(from: defaults).isEmpty)
     }
     
-    @Test
-    func theCallEndsWithTheAccount() async {
+    @Test("The call ends with its account")
+    func switchAccountDuringCall() async {
         // Without a Voice server for John, only Jane's call could ask for his token.
         network["https://login.leveragers.com/v/two.example.com.json"] = .answer(404, "")
         activeClientProxy = accountWaitingForItsCallToken()
@@ -237,8 +274,8 @@ final class VoiceServiceTests {
         #expect(john.leveragersVoiceTokenCallsCount == 0, "the token of the account that came after")
     }
     
-    @Test
-    func theSameAccountChangesNothing() async {
+    @Test("The same account changes nothing")
+    func sameAccount() async {
         activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
         let service = makeService()
         service.accountDidChange()
@@ -249,14 +286,14 @@ final class VoiceServiceTests {
         #expect(network.urls.count == 2)
     }
     
-    @Test
-    func switchedOffNothingIsLeft() async {
+    @Test("Switched off, nothing is left and nothing is asked")
+    func switchOff() async {
         activeClientProxy = clientProxy("@jane:one.example.com", token: "jane's")
         let service = makeService()
         service.accountDidChange()
         await eventually { self.callState.callableRoomIDs == [self.atlas] }
         
-        feature.reset()
+        feature.remove(userID: "@jane:one.example.com")
         service.accountDidChange()
         #expect(callState.callableRoomIDs.isEmpty)
         #expect(VoiceAgentRoomsCache.load(from: defaults).isEmpty)
@@ -267,9 +304,9 @@ final class VoiceServiceTests {
     
     // MARK: - Signing in and out
     
-    @Test
-    func aSignInShowsTheRoomsWithoutARelaunch() async {
-        feature.reset()
+    @Test("A sign-in shows the rooms without a relaunch")
+    func signInAndOut() async {
+        feature.remove(userID: "@jane:one.example.com")
         let manager = makeUserSessionManager()
         let service = makeService(following: manager)
         service.follow(manager)
@@ -278,16 +315,16 @@ final class VoiceServiceTests {
         await eventually { self.callState.callableRoomIDs == [self.atlas] }
         
         await manager.logout(userID: "@jane:one.example.com")
-        feature.reset() // As `AppCoordinator` does when an account is removed.
+        feature.remove(userID: "@jane:one.example.com") // As `AppCoordinator` does when an account is removed.
         await eventually { self.callState.callableRoomIDs.isEmpty }
         
         manager.addNewSession(signedIn("@jane:one.example.com", token: "jane's", voice: true))
         await eventually { self.callState.callableRoomIDs == [self.atlas] }
     }
     
-    @Test
-    func aSecondSignInEndsTheCallOfTheFirstAccount() async {
-        feature.reset()
+    @Test("A second sign-in ends the call of the first account")
+    func secondSignInDuringCall() async {
+        feature.remove(userID: "@jane:one.example.com")
         let manager = makeUserSessionManager()
         let service = makeService(following: manager)
         service.follow(manager)
@@ -380,8 +417,9 @@ final class VoiceServiceTests {
         withExtendedLifetime(service) { }
     }
     
-    private func eventually(_ sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
-        for _ in 0..<300 where !condition() {
+    private func eventually(timeout: Duration = .seconds(3), _ sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + timeout
+        while !condition(), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(condition(), sourceLocation: sourceLocation)

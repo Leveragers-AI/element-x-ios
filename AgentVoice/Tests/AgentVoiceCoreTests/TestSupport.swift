@@ -256,7 +256,11 @@ extension CallAudioEnvironment {
     /// Un vrai moteur qui ne démarre jamais : ni micro ni haut-parleur.
     static func stopped(_ make: @escaping (_ tokens: VoiceAccessTokenProviding) -> VoiceAudio) -> CallAudioEnvironment {
         let configured = Box(false)
-        return CallAudioEnvironment(requestMicPermission: { true },
+        return CallAudioEnvironment(requestMicPermission: {
+                                        // Chaque essai commence ici, que la session soit restée active ou non.
+                                        configured.value = false
+                                        return true
+                                    },
                                     configureSession: {
                                         // Avant chaque connexion, puis juste avant de démarrer : là, on refuse.
                                         if configured.value {
@@ -264,7 +268,7 @@ extension CallAudioEnvironment {
                                         }
                                         configured.value = true
                                     },
-                                    deactivateSession: { configured.value = false },
+                                    deactivateSession: { },
                                     makeEngine: { _, _, _, _, _, tokens in make(tokens) })
     }
 }

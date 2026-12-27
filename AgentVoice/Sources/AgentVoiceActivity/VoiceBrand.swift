@@ -31,8 +31,6 @@ public enum VoiceBrand {
     public static let canvas = Color(voiceLight: 0xFAF8F4, dark: 0x0D1220)
     /// Cards and incoming bubbles.
     public static let card = Color(voiceLight: 0xFFFFFF, dark: 0x1A2234)
-    /// Slightly darker cream: pills, fields.
-    public static let surfaceElevated = Color(voiceLight: 0xF1EDE6, dark: 0x222B3F)
     /// The fork's separator and border.
     public static let border = Color(voiceLight: 0xE5E0D7, dark: 0x2C364C)
     /// Our own bubbles: the pale blue of the fork's outgoing messages.

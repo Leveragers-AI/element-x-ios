@@ -30,6 +30,7 @@ final class VoiceFeature {
     @ObservationIgnored private let isOnSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private weak var clientProxy: ClientProxyProtocol?
+    @ObservationIgnored private var activeUserID: String?
     @ObservationIgnored private var cancellable: AnyCancellable?
     @ObservationIgnored private var reading: Task<Void, Never>?
     
@@ -45,6 +46,7 @@ final class VoiceFeature {
     func follow(_ clientProxy: ClientProxyProtocol?) {
         guard let clientProxy, clientProxy !== self.clientProxy else { return }
         self.clientProxy = clientProxy
+        activeUserID = clientProxy.userID
         reading?.cancel()
         isOn = enabledUserIDs.contains(clientProxy.userID)
         
@@ -60,12 +62,14 @@ final class VoiceFeature {
             }
     }
     
-    /// An account was removed: off, and nothing kept.
-    func reset() {
+    /// An account was removed: nothing of it is kept, and calls are off if it was the active one.
+    func remove(userID: String) {
+        defaults.set(enabledUserIDs.filter { $0 != userID }, forKey: Self.enabledUserIDsKey)
+        guard activeUserID == nil || activeUserID == userID else { return }
         reading?.cancel()
         cancellable = nil
         clientProxy = nil
-        defaults.removeObject(forKey: Self.enabledUserIDsKey)
+        activeUserID = nil
         isOn = false
     }
     

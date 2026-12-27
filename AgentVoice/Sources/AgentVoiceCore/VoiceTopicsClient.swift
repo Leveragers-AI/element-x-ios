@@ -86,10 +86,8 @@ public final class VoiceTopicsClient {
         self.fetch = fetch
     }
     
-    public func topics() async throws -> [VoiceTopic] {
-        if let cached {
-            return cached
-        }
+    /// Always asks the server: rooms come and go while the app runs. `cached` keeps the last answer.
+    public func refresh() async throws -> [VoiceTopic] {
         if let inFlight {
             return try await inFlight.value
         }
@@ -106,9 +104,5 @@ public final class VoiceTopicsClient {
         cached = list
         log.info("topics: \(list.count, privacy: .public) room(s)")
         return list
-    }
-    
-    public func isCallable(roomID: String) -> Bool {
-        cached?.contains { $0.roomID == roomID } ?? false
     }
 }

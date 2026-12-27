@@ -66,13 +66,6 @@ final class CallActivityPayloadTests: XCTestCase {
         XCTAssertLessThanOrEqual(size, CallActivityAttributes.payloadLimit, "payload is \(size) bytes")
     }
     
-    func testPortraitFromEncodedData() throws {
-        let png = try XCTUnwrap(photoLikeImage(side: 600).pngData())
-        XCTAssertNotNil(CallActivityAttributes.encodePortrait(data: png))
-        XCTAssertNil(CallActivityAttributes.encodePortrait(data: Data([1, 2, 3])))
-        XCTAssertNil(CallActivityAttributes.encodePortrait(nil))
-    }
-    
     func testInitialFallsBackFromTheName() {
         XCTAssertEqual(CallActivityAttributes(agentName: " atlas", portrait: nil).initial, "A")
         XCTAssertEqual(CallActivityAttributes(agentName: "Nova", portrait: nil).initial, "N")

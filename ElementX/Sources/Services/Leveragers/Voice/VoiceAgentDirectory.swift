@@ -18,8 +18,6 @@ protocol VoiceAgentDirectoryProtocol {
     func agent(inRoomID roomID: String, agentName: String?) -> VoiceAgentIdentity?
     func loadAvatar(_ url: URL) async -> UIImage?
     func cachedAvatar(_ url: URL) -> UIImage?
-    
-    var mediaProvider: MediaProviderProtocol? { get }
 }
 
 @MainActor
@@ -27,10 +25,6 @@ struct UserSessionVoiceAgentDirectory: VoiceAgentDirectoryProtocol {
     let userSession: UserSessionProtocol
     
     private static let avatarSize = CGSize(width: 360, height: 360)
-    
-    var mediaProvider: MediaProviderProtocol? {
-        userSession.mediaProvider
-    }
     
     func agent(inRoomID roomID: String, agentName: String?) -> VoiceAgentIdentity? {
         guard let summary = userSession.clientProxy.roomSummaryForIdentifier(roomID) else { return nil }
