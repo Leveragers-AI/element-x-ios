@@ -2480,6 +2480,11 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
         set(value) { underlyingLoadingStatePublisher = value }
     }
     nonisolated(unsafe) var underlyingLoadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never>!
+    var hasCaughtUpPublisher: CurrentValuePublisher<Bool, Never> {
+        get { return underlyingHasCaughtUpPublisher }
+        set(value) { underlyingHasCaughtUpPublisher = value }
+    }
+    nonisolated(unsafe) var underlyingHasCaughtUpPublisher: CurrentValuePublisher<Bool, Never>!
     var verificationStatePublisher: CurrentValuePublisher<SessionVerificationState, Never> {
         get { return underlyingVerificationStatePublisher }
         set(value) { underlyingVerificationStatePublisher = value }
@@ -7303,6 +7308,34 @@ nonisolated class JoinedRoomProxyMock: JoinedRoomProxyProtocol, @unchecked Senda
             return await markAsReadReceiptTypeClosure(receiptType)
         } else {
             return markAsReadReceiptTypeReturnValue
+        }
+    }
+    //MARK: - loadOwnReadReceipt
+
+    private let loadOwnReadReceiptCallsCountLock = NSLock()
+    private nonisolated(unsafe) var loadOwnReadReceiptUnderlyingCallsCount = 0
+    var loadOwnReadReceiptCallsCount: Int {
+        get { loadOwnReadReceiptCallsCountLock.withLock { loadOwnReadReceiptUnderlyingCallsCount } }
+        set { loadOwnReadReceiptCallsCountLock.withLock { loadOwnReadReceiptUnderlyingCallsCount = newValue } }
+    }
+    var loadOwnReadReceiptCalled: Bool {
+        return loadOwnReadReceiptCallsCount > 0
+    }
+
+    private let loadOwnReadReceiptReturnValueLock = NSLock()
+    private nonisolated(unsafe) var loadOwnReadReceiptUnderlyingReturnValue: ReplyStart.ReadReceipt?
+    var loadOwnReadReceiptReturnValue: ReplyStart.ReadReceipt? {
+        get { loadOwnReadReceiptReturnValueLock.withLock { loadOwnReadReceiptUnderlyingReturnValue } }
+        set { loadOwnReadReceiptReturnValueLock.withLock { loadOwnReadReceiptUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var loadOwnReadReceiptClosure: (() async -> ReplyStart.ReadReceipt?)?
+
+    @concurrent func loadOwnReadReceipt() async -> ReplyStart.ReadReceipt? {
+        loadOwnReadReceiptCallsCountLock.withLock { loadOwnReadReceiptUnderlyingCallsCount += 1 }
+        if let loadOwnReadReceiptClosure = loadOwnReadReceiptClosure {
+            return await loadOwnReadReceiptClosure()
+        } else {
+            return loadOwnReadReceiptReturnValue
         }
     }
     //MARK: - sendTypingNotification

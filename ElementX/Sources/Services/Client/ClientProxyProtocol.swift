@@ -117,6 +117,9 @@ protocol ClientProxyProtocol: AnyObject {
     
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> { get }
     
+    /// Leveragers: whether the server has answered since the sync last started, what was read on other devices is unknown before that.
+    var hasCaughtUpPublisher: CurrentValuePublisher<Bool, Never> { get }
+    
     var verificationStatePublisher: CurrentValuePublisher<SessionVerificationState, Never> { get }
     
     var homeserverReachabilityPublisher: CurrentValuePublisher<HomeserverReachability, Never> { get }

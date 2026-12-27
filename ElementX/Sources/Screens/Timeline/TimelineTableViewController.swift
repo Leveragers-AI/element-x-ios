@@ -31,6 +31,22 @@ class TimelineTypingIndicatorCell: UITableViewCell {
     static let reuseIdentifier = "TimelineTypingIndicatorCell"
 }
 
+/// Leveragers: a table view that tells when its rows moved, and when an assistive technology scrolls it.
+private class TimelineUITableView: UITableView {
+    var didLayoutRows: (() -> Void)?
+    var willScrollWithAccessibility: (() -> Void)?
+    
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        didLayoutRows?()
+    }
+    
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        willScrollWithAccessibility?()
+        return super.accessibilityScroll(direction)
+    }
+}
+
 class TypingMembersObservableObject: ObservableObject {
     @Published var members: [String] = []
     
@@ -46,7 +62,7 @@ class TypingMembersObservableObject: ObservableObject {
 /// Also this TableViewController uses a **flipped tableview**
 class TimelineTableViewController: UIViewController {
     private let coordinator: TimelineViewRepresentable.Coordinator
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    private let tableView = TimelineUITableView(frame: .zero, style: .plain)
     
     var timelineItemsDictionary = OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState>() {
         didSet {
@@ -179,6 +195,9 @@ class TimelineTableViewController: UIViewController {
     /// Whether or not the view has been shown on screen yet.
     private var hasAppearedOnce = false
     
+    /// Leveragers: how a reply taller than the screen is read from its start.
+    private var replyReading = ReplyReading()
+    
     init(coordinator: TimelineViewRepresentable.Coordinator,
          isScrolledToBottom: Binding<Bool>,
          isReadMarkerVisible: Binding<Bool>,
@@ -223,8 +242,12 @@ class TimelineTableViewController: UIViewController {
         // for each possible cell, causing layout issues
         tableView.accessibilityElementsHidden = ProcessInfo.shouldDisableTimelineAccessibility
         
+        tableView.didLayoutRows = { [weak self] in self?.updateReplyPosition() }
+        tableView.willScrollWithAccessibility = { [weak self] in self?.forgetReply() }
+        
         scrollToBottomPublisher
             .sink { [weak self] _ in
+                self?.forgetReply()
                 self?.scrollToNewestItem(animated: true)
             }
             .store(in: &cancellables)
@@ -258,7 +281,15 @@ class TimelineTableViewController: UIViewController {
         
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
+                self?.userDidReturn()
                 self?.sendLastVisibleItemReadReceipt()
+            }
+            .store(in: &cancellables)
+        
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .sink { [weak self] _ in
+                self?.replyReading.isAway = true
+                self?.replyReading.departureDate = .now
             }
             .store(in: &cancellables)
         
@@ -278,6 +309,7 @@ class TimelineTableViewController: UIViewController {
         guard !hasAppearedOnce else { return }
         tableView.contentOffset.y = newestContentOffset - 1
         hasAppearedOnce = true
+        tableView.setNeedsLayout()
         paginatePublisher.send()
     }
     
@@ -352,17 +384,7 @@ class TimelineTableViewController: UIViewController {
                     return cell
                 }
                 
-                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia] in
-                    RoomTimelineItemView(viewState: viewState)
-                        .id(id)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
-                        .environment(\.timelineContext, coordinator.context)
-                        .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)
-                }
-                .margins(.all, 0) // Margins are handled in the stylers
-                .minSize(height: 1)
-                .background(Color.clear)
+                cell.contentConfiguration = contentConfiguration(for: viewState)
                 
                 // Flipping the cell can create some issues with cell resizing, so flip the content View
                 cell.contentView.transform = CGAffineTransform(scaleX: 1, y: -1)
@@ -379,6 +401,20 @@ class TimelineTableViewController: UIViewController {
                                                selector: #selector(accessibilityReduceMotionDidChange),
                                                name: UIAccessibility.reduceMotionStatusDidChangeNotification,
                                                object: nil)
+    }
+    
+    private func contentConfiguration(for viewState: RoomTimelineItemViewState) -> UIContentConfiguration {
+        UIHostingConfiguration { [coordinator, hideTimelineMedia] in
+            RoomTimelineItemView(viewState: viewState)
+                .id(viewState.id)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
+                .environment(\.timelineContext, coordinator.context)
+                .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)
+        }
+        .margins(.all, 0) // Margins are handled in the stylers
+        .minSize(height: 1)
+        .background(Color.clear)
     }
     
     @objc private func accessibilityReduceMotionDidChange() {
@@ -408,7 +444,9 @@ class TimelineTableViewController: UIViewController {
         let snapshotMainItemIDs = snapshot.mainItemIdentifiers.trimming { Self.paginationIndicatorIDs.contains($0) }
         let currentMainItemIDs = currentSnapshot.mainItemIdentifiers.trimming { Self.paginationIndicatorIDs.contains($0) }
         let newestItemIDChanged = !snapshotMainItemIDs.isEmpty && !currentMainItemIDs.isEmpty && snapshotMainItemIDs.first != currentMainItemIDs.first
-        let animated = isLive && !isSwitchingTimelines && newestItemIDChanged
+        // Leveragers: the decision is made before the reply is inserted, never by going down then back up.
+        let replyUpdate = updateReplyStart()
+        let animated = isLive && !isSwitchingTimelines && newestItemIDChanged && replyUpdate.canAnimateInsertion
         
         let layout: Layout? = if !isLive, newestItemIDChanged {
             snapshotLayout()
@@ -416,7 +454,9 @@ class TimelineTableViewController: UIViewController {
             nil
         }
         
+        replyReading.isUpdatingRows = true
         dataSource.apply(snapshot, animatingDifferences: animated)
+        replyReading.isUpdatingRows = false
         
         if let focussedEvent, focussedEvent.appearance != .hasAppeared {
             scrollToItem(eventID: focussedEvent.eventID, animated: focussedEvent.appearance == .animated)
@@ -424,6 +464,8 @@ class TimelineTableViewController: UIViewController {
             restoreLayout(layout)
         } else if isSwitchingTimelines {
             scrollToNewestItem(animated: false)
+        } else {
+            finishReplyUpdate(replyUpdate)
         }
         
         if isSwitchingTimelines {
@@ -444,6 +486,7 @@ class TimelineTableViewController: UIViewController {
         guard !timelineItemsIDs.isEmpty else {
             return
         }
+        replyReading.isReturningToNewest = animated && tableView.contentOffset.y > newestContentOffset
         tableView.scrollToRow(at: IndexPath(item: 0, section: 0), at: .top, animated: animated)
         scrollDirectionPublisher.send(.bottom)
     }
@@ -456,6 +499,7 @@ class TimelineTableViewController: UIViewController {
               tableView.numberOfRows(inSection: 1) > 0 else {
             return
         }
+        forgetReply()
         tableView.scrollToRow(at: IndexPath(item: tableView.numberOfRows(inSection: 1) - 1, section: 1), at: .bottom, animated: animated)
         scrollDirectionPublisher.send(.top)
     }
@@ -466,6 +510,7 @@ class TimelineTableViewController: UIViewController {
     private func scrollToItem(uniqueID: TimelineItemIdentifier.UniqueID, animated: Bool) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let indexPath = dataSource?.indexPath(for: uniqueID) else { return }
+            forgetReply()
             tableView.scrollToRow(at: indexPath, at: .middle, animated: animated)
         }
     }
@@ -476,6 +521,7 @@ class TimelineTableViewController: UIViewController {
             guard let self else { return }
             if let kvPair = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID }),
                let indexPath = dataSource?.indexPath(for: kvPair.key) {
+                forgetReply()
                 // Scrolling to the middle created a small bump in the timeline
                 // Using top, which is bottom in the reversed timeline helps with rendering
                 // in full long messages and images
@@ -537,6 +583,9 @@ class TimelineTableViewController: UIViewController {
     }
     
     private func sendLastVisibleItemReadReceipt() {
+        // Leveragers: the end of a reply isn't read as long as the screen may still stop at its start.
+        guard !replyReading.isAwaitingUnread else { return }
+        
         // Find the last visible timeline item and send a read receipt for it
         guard let visibleIndexPaths = tableView.indexPathsForVisibleRows else {
             return
@@ -573,7 +622,8 @@ extension TimelineTableViewController: UITableViewDelegate {
                 }
             }
             
-            if !isScrolledToBottom {
+            // Leveragers: the date is for the user looking for a message, not for the timeline stopping at a reply.
+            if !isScrolledToBottom, replyReading.hold == nil {
                 updateFloatingDate()
             }
             
@@ -599,6 +649,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     }
     
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        forgetReply()
         isDraggingScrollView = true
         scrollViewIsScrolling = true
     }
@@ -618,6 +669,9 @@ extension TimelineTableViewController: UITableViewDelegate {
     }
     
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        replyReading.isReturningToNewest = false
+        replyReading.isMovingToReply = false
+        updateReplyPosition()
         sendLastVisibleItemReadReceipt()
     }
 }
@@ -674,6 +728,7 @@ extension TimelineTableViewController {
             if let timestamp = timelineItemsDictionary[uniqueID]?.timestamp,
                Calendar.current.isDate(timestamp, inSameDayAs: floatingDate),
                let indexPath = dataSource?.indexPath(for: uniqueID) {
+                forgetReply()
                 // The table view is flipped, so .bottom aligns the cell to the visual top.
                 tableView.scrollToRow(at: indexPath, at: .bottom, animated: true)
                 return
@@ -703,6 +758,392 @@ extension TimelineTableViewController {
         }
         
         return nil
+    }
+}
+
+// MARK: - Leveragers: long replies
+
+/// What the timeline knows of the reply being read, see ``ReplyStart``.
+private struct ReplyReading {
+    /// A message is held in place: the reply being read from its start, or what the user was reading higher up.
+    struct Hold {
+        let id: TimelineItemIdentifier.UniqueID
+        /// From the first line of the message up to the top of the visible area.
+        let distanceToTop: CGFloat
+        /// The first line of the message within the table's content.
+        var position: CGFloat
+        var offset: CGFloat
+        var visibleArea: VisibleArea
+    }
+    
+    struct VisibleArea: Equatable {
+        let size: CGSize
+        let insets: UIEdgeInsets
+        
+        var height: CGFloat {
+            size.height - insets.top - insets.bottom
+        }
+    }
+    
+    enum UnreadPhase {
+        /// The room opens, waiting for its first messages to be on screen.
+        case opening
+        /// Waiting to know what was read already.
+        case loading
+        case settled
+    }
+    
+    enum Update {
+        case none
+        /// Messages were missed, they appear at once until it's known which ones were read.
+        case missedMessages
+        /// The reply is too tall, the timeline moves to its start from where the newest item so far was on screen.
+        case tallReply(previousNewestID: TimelineItemIdentifier.UniqueID?, screenPosition: CGFloat)
+        /// The start of the unread messages wasn't loaded yet.
+        case earlierStart
+        /// Messages come below what's being read.
+        case belowHeldMessage
+        case ownMessage
+        
+        var canAnimateInsertion: Bool {
+            switch self {
+            case .none, .ownMessage: true
+            case .missedMessages, .tallReply, .earlierStart, .belowHeldMessage: false
+            }
+        }
+    }
+    
+    /// The space left above the reply.
+    static let margin: CGFloat = 12
+    /// How much of the screen the messages just before the reply (the question) may take.
+    static let contextRatio: CGFloat = 0.25
+    
+    var messages: [ReplyStart.Message] = []
+    /// The reply the timeline won't scroll past while it follows the newest messages.
+    var start: ReplyStart?
+    var hold: Hold?
+    
+    var unreadPhase = UnreadPhase.opening
+    var unreadTask: Task<Void, Never>?
+    /// The unread messages may start before the ones loaded so far.
+    var mayStartEarlier = false
+    
+    var isAway = false
+    var departureDate: Date?
+    var returnDate = Date.now
+    
+    var isUpdatingRows = false
+    var isPlacingReply = false
+    var isMovingToReply = false
+    var isReturningToNewest = false
+    
+    var isAwaitingUnread: Bool {
+        unreadPhase != .settled
+    }
+}
+
+private extension TimelineTableViewController {
+    /// Replies are only held in a room, not in its threads or around an older message.
+    var canHoldReplies: Bool {
+        isLive && coordinator.context.viewState.timelineKind == .live
+    }
+    
+    var isFollowingNewest: Bool {
+        replyReading.hold == nil && (tableView.contentOffset.y <= newestContentOffset || replyReading.isReturningToNewest)
+    }
+    
+    var visibleArea: ReplyReading.VisibleArea {
+        .init(size: tableView.bounds.size, insets: tableView.contentInset)
+    }
+    
+    /// The user takes over, or the timeline goes somewhere else: nothing moves on its own any more.
+    func forgetReply() {
+        replyReading.start = nil
+        replyReading.hold = nil
+        replyReading.unreadTask?.cancel()
+        replyReading.unreadPhase = .settled
+        replyReading.mayStartEarlier = false
+        replyReading.isMovingToReply = false
+        replyReading.isReturningToNewest = false
+    }
+    
+    func userDidReturn() {
+        guard replyReading.isAway else { return }
+        replyReading.isAway = false
+        replyReading.returnDate = .now
+        if case .loading = replyReading.unreadPhase {
+            loadUnreadStart()
+        }
+    }
+    
+    // MARK: Choosing the start
+    
+    /// Updates the reply to stop at with the messages about to be shown.
+    func updateReplyStart() -> ReplyReading.Update {
+        let previousMessages = replyReading.messages
+        // The first items of a room come as a switch too.
+        guard canHoldReplies, !isSwitchingTimelines || replyReading.unreadPhase == .opening else {
+            replyReading.messages = []
+            forgetReply()
+            return .none
+        }
+        
+        let messages = timelineItemsDictionary.values.compactMap(ReplyStart.Message.init)
+        replyReading.messages = messages
+        
+        if case .opening = replyReading.unreadPhase {
+            return .none
+        }
+        guard !previousMessages.isEmpty, !messages.isEmpty else { return .none }
+        
+        let previousIDs = Set(previousMessages.map(\.id))
+        let previousEventIDs = Set(previousMessages.compactMap(\.eventID))
+        let latestKnownIndex = messages.lastIndex { previousIDs.contains($0.id) || $0.eventID.map(previousEventIDs.contains) == true }
+        let newMessages = messages.suffix(from: latestKnownIndex.map { $0 + 1 } ?? 0)
+        
+        guard !newMessages.isEmpty else {
+            return updateEarlierStart() ? .earlierStart : replyReading.hold == nil ? .none : .belowHeldMessage
+        }
+        replyReading.mayStartEarlier = false
+        
+        if newMessages.contains(where: { $0.isOwn && $0.eventID == nil }) {
+            let wasFollowingNewest = isFollowingNewest
+            forgetReply()
+            return wasFollowingNewest ? .none : .ownMessage
+        }
+        guard isFollowingNewest else {
+            holdVisibleMessage()
+            return replyReading.hold == nil ? .none : .belowHeldMessage
+        }
+        
+        if latestKnownIndex == nil, let latestSeen = previousMessages.last {
+            // The timeline was reset, what was on screen isn't new.
+            replyReading.departureDate = max(replyReading.departureDate ?? .distantPast, latestSeen.date.addingTimeInterval(0.001))
+        }
+        
+        let wereMissed = replyReading.isAway || latestKnownIndex == nil || newMessages.contains { !$0.isOwn && $0.date < replyReading.returnDate }
+        if wereMissed || replyReading.unreadPhase == .loading {
+            loadUnreadStart()
+            return .missedMessages
+        }
+        
+        replyReading.start = newMessages.reduce(replyReading.start) { ReplyStart.next(after: $0, message: $1) }
+        guard isReplyTallerThanScreen() else { return .none }
+        return .tallReply(previousNewestID: dataSource?.snapshot().mainItemIdentifiers.first,
+                          screenPosition: tableView.rect(forSection: 0).maxY - tableView.contentOffset.y)
+    }
+    
+    /// Older messages were loaded while the room opens, the unread ones may start there.
+    func updateEarlierStart() -> Bool {
+        guard replyReading.mayStartEarlier, let start = openingStart(), start.id != replyReading.start?.id else { return false }
+        replyReading.start = start
+        replyReading.hold = nil
+        return true
+    }
+    
+    func openingStart() -> ReplyStart? {
+        guard let receipt = coordinator.context.viewState.readReceipt else { return nil }
+        let start = ReplyStart.unread(in: replyReading.messages, receipt: receipt)
+        replyReading.mayStartEarlier = start != nil && start?.id == replyReading.messages.first?.id
+        return start
+    }
+    
+    /// Finds where to start reading once the app is in front and has caught up with the server.
+    func loadUnreadStart() {
+        replyReading.unreadTask?.cancel()
+        replyReading.unreadPhase = .loading
+        guard !replyReading.isAway, let loadReadReceipt = coordinator.context.viewState.readReceiptLoader else { return }
+        
+        replyReading.unreadTask = Task { [weak self] in
+            let latestReceipt = await loadReadReceipt()
+            guard !Task.isCancelled, let self else { return }
+            replyReading.unreadPhase = .settled
+            
+            // A receipt sent since then is ours, it doesn't tell what was read before.
+            let receipt = latestReceipt.flatMap { $0.date < replyReading.returnDate ? $0 : nil } ?? coordinator.context.viewState.readReceipt
+            if isFollowingNewest, receipt != nil || replyReading.departureDate != nil {
+                replyReading.start = ReplyStart.unread(in: replyReading.messages, receipt: receipt, since: replyReading.departureDate)
+                placeReply()
+            }
+            sendLastVisibleItemReadReceipt()
+        }
+    }
+    
+    // MARK: Holding the reply
+    
+    /// Whether the reply won't fit on screen once the new items are shown, from the real heights of its rows.
+    func isReplyTallerThanScreen() -> Bool {
+        guard let start = replyReading.start, visibleArea.height > 0, tableView.numberOfSections > 0 else { return false }
+        
+        var height = tableView.rect(forSection: 0).height + ReplyReading.margin
+        for id in timelineItemsIDs {
+            if let indexPath = dataSource?.indexPath(for: id) {
+                height += tableView.rectForRow(at: indexPath).height
+            } else if let viewState = timelineItemsDictionary[id] {
+                let cell = UITableViewCell()
+                cell.contentConfiguration = contentConfiguration(for: viewState)
+                height += cell.systemLayoutSizeFitting(CGSize(width: tableView.bounds.width, height: 0),
+                                                       withHorizontalFittingPriority: .required,
+                                                       verticalFittingPriority: .fittingSizeLevel).height
+            }
+            if height > visibleArea.height {
+                return true
+            }
+            if id == start.id {
+                break
+            }
+        }
+        return false
+    }
+    
+    /// Moves the timeline as needed once the new items are in the table.
+    func finishReplyUpdate(_ update: ReplyReading.Update) {
+        switch update {
+        case .none, .missedMessages:
+            break
+        case .ownMessage:
+            scrollToNewestItem(animated: true)
+        case .earlierStart:
+            placeReply()
+        case .belowHeldMessage:
+            // Lands right away when the timeline was still moving to the reply.
+            replyReading.isMovingToReply = false
+            tableView.layoutIfNeeded()
+            updateReplyPosition()
+        case .tallReply(let previousNewestID, let screenPosition):
+            replyReading.isReturningToNewest = false
+            placeReply()
+            
+            guard let hold = replyReading.hold, view.window != nil, !UIAccessibility.isReduceMotionEnabled,
+                  let previousNewestID, let indexPath = dataSource?.indexPath(for: previousNewestID) else { return }
+            // The messages move up from where they were, straight to the start of the reply.
+            let previousOffset = min(tableView.rectForRow(at: indexPath).minY - screenPosition, maximumContentOffset)
+            guard abs(previousOffset - hold.offset) > 1 else { return }
+            replyReading.isMovingToReply = true
+            tableView.contentOffset.y = previousOffset
+            tableView.layoutIfNeeded()
+            tableView.setContentOffset(CGPoint(x: 0, y: hold.offset), animated: true)
+        }
+    }
+    
+    /// Applies the rule again whenever the rows or the visible area change.
+    func updateReplyPosition() {
+        guard !replyReading.isPlacingReply, !replyReading.isUpdatingRows, !replyReading.isMovingToReply, !isDraggingScrollView else { return }
+        
+        if case .opening = replyReading.unreadPhase {
+            openAtUnreadStart()
+        } else if replyReading.hold != nil {
+            keepMessageInPlace()
+        } else if replyReading.start != nil, !replyReading.isReturningToNewest, isFollowingNewest {
+            placeReply()
+        }
+    }
+    
+    func openAtUnreadStart() {
+        guard canHoldReplies, focussedEvent == nil else {
+            replyReading.unreadPhase = .settled
+            return
+        }
+        guard hasAppearedOnce, visibleArea.height > 0, !replyReading.messages.isEmpty else { return }
+        
+        if coordinator.context.viewState.readReceipt != nil {
+            replyReading.unreadPhase = .settled
+            replyReading.start = openingStart()
+            placeReply()
+            sendLastVisibleItemReadReceipt()
+        } else {
+            loadUnreadStart()
+        }
+    }
+    
+    /// Stops at the start of the reply, or at the newest message when everything from there fits.
+    func placeReply() {
+        guard let start = replyReading.start, visibleArea.height > 0, let indexPath = dataSource?.indexPath(for: start.id) else { return }
+        replyReading.isPlacingReply = true
+        defer { replyReading.isPlacingReply = false }
+        
+        // The rows get their real height as they come on screen, so the offset takes a few passes.
+        for _ in 0..<10 {
+            tableView.layoutIfNeeded()
+            let position = tableView.rectForRow(at: indexPath).maxY
+            guard position + ReplyReading.margin > visibleArea.height else {
+                replyReading.hold = nil
+                tableView.contentOffset.y = newestContentOffset - 1
+                return
+            }
+            
+            let top = contextPosition(above: indexPath) + ReplyReading.margin
+            let offset = min(top - visibleArea.size.height + visibleArea.insets.bottom, maximumContentOffset)
+            let isSettled = abs(tableView.contentOffset.y - offset) < 0.5
+            replyReading.hold = .init(id: start.id,
+                                      distanceToTop: offset + visibleArea.size.height - visibleArea.insets.bottom - position,
+                                      position: position,
+                                      offset: offset,
+                                      visibleArea: visibleArea)
+            if isSettled {
+                return
+            }
+            tableView.contentOffset.y = offset
+        }
+    }
+    
+    /// The top of the whole messages just before the reply that are short enough to stay on screen with it.
+    func contextPosition(above indexPath: IndexPath) -> CGFloat {
+        let start = tableView.rectForRow(at: indexPath).maxY
+        var position = start
+        for row in (indexPath.row + 1)..<max(tableView.numberOfRows(inSection: indexPath.section), indexPath.row + 1) {
+            let rowPosition = tableView.rectForRow(at: IndexPath(row: row, section: indexPath.section)).maxY
+            guard rowPosition - start <= visibleArea.height * ReplyReading.contextRatio else { break }
+            position = rowPosition
+        }
+        return position
+    }
+    
+    /// Holds the first message that starts on screen when messages arrive while the user reads higher up.
+    func holdVisibleMessage() {
+        // Leaves the inertia of a scroll alone.
+        guard replyReading.hold == nil, !scrollViewIsScrolling else { return }
+        
+        let top = tableView.contentOffset.y + visibleArea.size.height - visibleArea.insets.bottom
+        let positions = (tableView.indexPathsForVisibleRows ?? []).filter { $0.section == 1 }.map { ($0, tableView.rectForRow(at: $0).maxY) }
+        guard let (indexPath, position) = positions.last(where: { $0.1 <= top }) ?? positions.last,
+              let id = dataSource?.itemIdentifier(for: indexPath) else { return }
+        replyReading.hold = .init(id: id, distanceToTop: top - position, position: position, offset: tableView.contentOffset.y, visibleArea: visibleArea)
+    }
+    
+    func keepMessageInPlace() {
+        guard let id = replyReading.hold?.id, let indexPath = dataSource?.indexPath(for: id) else { return }
+        replyReading.isPlacingReply = true
+        defer { replyReading.isPlacingReply = false }
+        
+        for _ in 0..<10 {
+            guard var hold = replyReading.hold else { return }
+            let position = tableView.rectForRow(at: indexPath).maxY
+            guard position != hold.position || visibleArea != hold.visibleArea else {
+                // Something else scrolled, such as VoiceOver following its focus.
+                if abs(tableView.contentOffset.y - hold.offset) > 1 {
+                    forgetReply()
+                }
+                return
+            }
+            
+            let offset = position + hold.distanceToTop - visibleArea.size.height + visibleArea.insets.bottom
+            guard offset > newestContentOffset else {
+                replyReading.hold = nil
+                tableView.contentOffset.y = newestContentOffset - 1
+                return
+            }
+            hold.position = position
+            hold.offset = offset
+            hold.visibleArea = visibleArea
+            replyReading.hold = hold
+            tableView.contentOffset.y = offset
+            tableView.layoutIfNeeded()
+        }
+    }
+    
+    var maximumContentOffset: CGFloat {
+        max(tableView.contentSize.height + tableView.contentInset.bottom - tableView.bounds.height, newestContentOffset - 1)
     }
 }
 

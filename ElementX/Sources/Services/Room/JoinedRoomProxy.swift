@@ -436,6 +436,25 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
         }
     }
     
+    func loadOwnReadReceipt() async -> ReplyStart.ReadReceipt? {
+        var latest = ReplyStart.ReadReceipt(eventID: nil, date: .distantPast)
+        do {
+            for type in [ReceiptType.read, .readPrivate] {
+                for thread in [ReceiptThread.unthreaded, .main] {
+                    guard let receipt = try await room.loadUserReceipt(receiptType: type, thread: thread, userId: ownUserID) else { continue }
+                    let date = receipt.receipt.timestamp.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) } ?? .distantPast
+                    if latest.eventID == nil || date > latest.date {
+                        latest = .init(eventID: receipt.eventId, date: date)
+                    }
+                }
+            }
+            return latest
+        } catch {
+            MXLog.error("Failed loading the user's read receipt with error: \(error)")
+            return nil
+        }
+    }
+    
     func sendTypingNotification(isTyping: Bool) async -> Result<Void, RoomProxyError> {
         do {
             try await room.typingNotice(isTyping: isTyping)

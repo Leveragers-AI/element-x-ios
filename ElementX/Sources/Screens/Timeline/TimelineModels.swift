@@ -167,6 +167,12 @@ struct TimelineViewState: BindableState {
     /// A closure providing the associated audio player state for an item in the timeline.
     var audioPlayerStateProvider: (@MainActor (_ itemId: TimelineItemIdentifier) -> AudioPlayerState?)?
     
+    /// Leveragers: what the user had read before opening the room, `nil` if that isn't known or if the room opens on a given message.
+    var readReceipt: ReplyStart.ReadReceipt?
+    
+    /// Leveragers: loads what the user has read once the app has caught up with the server.
+    var readReceiptLoader: (@MainActor () async -> ReplyStart.ReadReceipt?)?
+    
     /// A closure that updates the associated pill context
     var pillContextUpdater: (@MainActor (PillContext) -> Void)?
     

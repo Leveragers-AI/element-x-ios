@@ -62,6 +62,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     init(roomProxy: JoinedRoomProxyProtocol,
          focussedEventID: String? = nil,
          unreadFromEventID: String? = nil,
+         readReceipt: ReplyStart.ReadReceipt? = nil,
          timelineController: TimelineControllerProtocol,
          userSession: UserSessionProtocol,
          mediaPlayerProvider: MediaPlayerProviderProtocol,
@@ -140,6 +141,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             }
             
             return self.timelineInteractionHandler.audioPlayerState(for: itemID)
+        }
+        
+        state.readReceipt = focussedEventID == nil ? readReceipt : nil
+        state.readReceiptLoader = { [roomProxy, clientProxy = userSession.clientProxy] in
+            _ = await clientProxy.hasCaughtUpPublisher.values.first { @Sendable in $0 }
+            return await roomProxy.loadOwnReadReceipt()
         }
         
         state.pillContextUpdater = { [weak self] pillContext in
