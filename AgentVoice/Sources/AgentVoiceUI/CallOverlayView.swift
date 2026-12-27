@@ -5,8 +5,9 @@ import SwiftUI
 /// The call screen, full screen over Element (`NavigationRootCoordinator.setOverlayCoordinator`).
 ///
 /// One presence (the agent's portrait, its name, the timer), one sentence saying what is happening,
-/// two buttons. The live thread unfolds between them, and the portrait shrinks to leave it room. Swipe down, or the chevron, minimizes the call to the pill (`CallPillOverlay`) so the
-/// person can read the room while talking.
+/// two buttons. The live thread unfolds between them: the portrait shrinks to leave it room, then
+/// moves up into a header (`CallPresence`). Swipe down, or the chevron, minimizes the call to the
+/// pill (`CallPillOverlay`) so the person can read the room while talking.
 public struct CallOverlayView: View {
     private let model: CallModel
     private let agentName: String
@@ -71,7 +72,6 @@ struct CallScreen<Model: CallScreenModel>: View {
     @State private var threadHeight: CGFloat = 0
     @ScaledMetric(relativeTo: .title2) private var presenceTextHeight: CGFloat = 84
     
-    private let minimumDiameter: CGFloat = 92
     private let controlsHeight: CGFloat = 116
     
     private var hasThread: Bool {
@@ -88,11 +88,13 @@ struct CallScreen<Model: CallScreenModel>: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                CallBackdrop(tone: visual.orbTone)
-                let diameter = portraitDiameter(height: geometry.size.height)
+                let layout = presenceLayout(height: geometry.size.height)
+                CallBackdrop(tone: visual.orbTone, isLit: !layout.isHeader)
                 VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    presence(diameter: diameter)
+                    if !layout.isHeader {
+                        Spacer(minLength: 0)
+                    }
+                    presence(layout)
                         // The presence carries the swipe: the thread scrolls and the buttons tap.
                         .contentShape(Rectangle())
                         .gesture(minimizeGesture)
@@ -105,7 +107,7 @@ struct CallScreen<Model: CallScreenModel>: View {
                     }
                     callControls
                 }
-                .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.5), value: diameter)
+                .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.5), value: layout)
                 .overlay(alignment: .topLeading) { minimizeButton }
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
@@ -132,53 +134,70 @@ struct CallScreen<Model: CallScreenModel>: View {
     // MARK: - Presence
     
     /// Who I am talking to and what is happening, read in one glance.
-    private func presence(diameter: CGFloat) -> some View {
-        VStack(spacing: 8) {
-            orb(diameter: diameter)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(displayName)
-                    .font(VoiceFont.display(24, .semibold, relativeTo: .title2))
-                    .foregroundStyle(VoiceBrand.ink)
-                    .lineLimit(1)
-                if let startedAt, model.isConnected {
-                    Text(startedAt, style: .timer)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(VoiceBrand.inkSecondary)
-                        .accessibilityLabel(tr("Durée de l'appel", "Call duration", "Duración de la llamada"))
-                }
+    private func presence(_ layout: CallPresence) -> some View {
+        // One layout turning into the other, not two views: the portrait glides.
+        let stack = layout.isHeader ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
+        return stack {
+            orb(diameter: layout.diameter)
+                // Room for the halo; in the header it may spill over.
+                .padding(layout.isHeader ? 0 : layout.diameter * 0.15)
+            VStack(alignment: layout.isHeader ? .leading : .center, spacing: layout.isHeader ? 2 : 8) {
+                nameAndTimer(isHeader: layout.isHeader)
+                phraseText(isHeader: layout.isHeader)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            // One text replaces the other, each centred: a content transition would slide the longer
-            // one sideways.
-            ZStack {
-                Text(phrase)
-                    .font(.body)
-                    .foregroundStyle(VoiceBrand.inkSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .id(phrase)
-                    .transition(.opacity)
-            }
-            .animation(.easeInOut(duration: 0.25), value: phrase)
-            // Its own animation is for the words only, not for its place under the name.
-            .geometryGroup()
-            .accessibilityAddTraits(.updatesFrequently)
+            // The words fade out and come back in their new place: gliding, they would cross the portrait.
+            .id(layout.isHeader)
+            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(reduceMotion ? 0 : 0.25)),
+                                    removal: .opacity.animation(.easeOut(duration: 0.1))))
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 12)
+        // Beside the minimize button in the header, whose line it shares.
+        .padding(.leading, layout.isHeader ? 60 : 0)
+        .padding(.bottom, layout.isHeader ? 8 : 12)
         // Moves as one block: the timer and the sentence change on their own clocks and would
         // otherwise jump ahead of the portrait.
         .geometryGroup()
     }
     
-    /// As large as the thread allows: the portrait gives way as the conversation grows.
-    private func portraitDiameter(height: CGFloat) -> CGFloat {
-        let largest = min(AgentOrb.coreDiameter, height * 0.25)
-        guard hasThread else { return largest }
-        let room = height - threadHeight - presenceTextHeight - controlsHeight
-        return max(minimumDiameter, min(largest, room / 1.3))
+    private func nameAndTimer(isHeader: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(displayName)
+                .font(isHeader ? VoiceFont.display(17, .semibold, relativeTo: .headline) : VoiceFont.display(24, .semibold, relativeTo: .title2))
+                .foregroundStyle(VoiceBrand.ink)
+                .lineLimit(1)
+            if let startedAt, model.isConnected {
+                Text(startedAt, style: .timer)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(VoiceBrand.inkSecondary)
+                    .accessibilityLabel(tr("Durée de l'appel", "Call duration", "Duración de la llamada"))
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+    
+    private func phraseText(isHeader: Bool) -> some View {
+        // One text replaces the other, each in its place: a content transition would slide the
+        // longer one sideways.
+        ZStack {
+            Text(phrase)
+                .font(isHeader ? .subheadline : .body)
+                .foregroundStyle(VoiceBrand.inkSecondary)
+                .multilineTextAlignment(isHeader ? .leading : .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: isHeader ? .leading : .center)
+                .id(phrase)
+                .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.25), value: phrase)
+        // Its own animation is for the words only, not for its place under the name.
+        .geometryGroup()
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+    
+    private func presenceLayout(height: CGFloat) -> CallPresence {
+        CallPresence(height: height, threadHeight: hasThread ? threadHeight : nil,
+                     reservedHeight: presenceTextHeight + controlsHeight)
     }
     
     private func orb(diameter: CGFloat) -> some View {
@@ -194,7 +213,6 @@ struct CallScreen<Model: CallScreenModel>: View {
             .accessibilityHint(model.pushToTalk
                 ? tr("Maintenez pour parler", "Hold to talk", "Mantén pulsado para hablar")
                 : tr("Touchez pour couper ou rouvrir le micro", "Tap to mute or unmute the mic", "Toca para silenciar o activar el micrófono"))
-            .padding(diameter * 0.15)
     }
     
     private var minimizeButton: some View {
@@ -217,11 +235,14 @@ struct CallScreen<Model: CallScreenModel>: View {
                    downloadingFilePath: model.downloadingFilePath,
                    onOpenFile: { model.openAttachment($0) },
                    onHeightChange: { threadHeight = $0 })
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                         .init(color: .black, location: 0.10),
-                                         .init(color: .black, location: 0.94),
-                                         .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
+            // Fades of a fixed height: a share of a tall thread would dim whole messages.
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 20)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                }
+            }
     }
     
     // MARK: - Call buttons
@@ -342,6 +363,29 @@ struct CallScreen<Model: CallScreenModel>: View {
     }
 }
 
+/// Where the agent stands on the call screen: in the middle while there is room, in a header once the
+/// conversation needs the space. The words matter more than the face when both do not fit.
+struct CallPresence: Equatable {
+    let diameter: CGFloat
+    let isHeader: Bool
+    
+    /// Under this size a centred portrait costs the thread more than it gives.
+    private static let smallestCentredDiameter: CGFloat = 132
+    private static let headerDiameter: CGFloat = 44
+    
+    /// - Parameters:
+    ///   - height: the screen's usable height.
+    ///   - threadHeight: the whole thread, scrolled part included; `nil` before the first words.
+    ///   - reservedHeight: the name, the sentence and the call buttons.
+    init(height: CGFloat, threadHeight: CGFloat?, reservedHeight: CGFloat) {
+        let largest = min(AgentOrb.coreDiameter, height * 0.25)
+        // The halo takes 15 % of the diameter on each side.
+        let available = threadHeight.map { (height - $0 - reservedHeight) / 1.3 } ?? largest
+        isHeader = available < min(Self.smallestCentredDiameter, largest)
+        diameter = isHeader ? Self.headerDiameter : min(largest, available)
+    }
+}
+
 /// A round call button with its name under it.
 private struct CallControl: View {
     enum Style { case plain, filled, destructive }
@@ -440,9 +484,11 @@ private struct OrbGestures<Model: CallScreenModel>: ViewModifier {
 }
 
 /// The screen's background: the app's canvas, lit from behind the orb by the colour of whose turn
-/// it is. The light moves slowly; still with Reduce Motion.
+/// it is. The light moves slowly; still with Reduce Motion. It goes out with the portrait in the header:
+/// it would only tint the words.
 struct CallBackdrop: View {
     let tone: AgentOrb.Tone
+    let isLit: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var glow: Color {
@@ -456,16 +502,22 @@ struct CallBackdrop: View {
     var body: some View {
         ZStack {
             VoiceBrand.canvas
-            if reduceMotion {
-                lights(0)
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                    lights(ctx.date.timeIntervalSinceReferenceDate)
+            if isLit {
+                Group {
+                    if reduceMotion {
+                        lights(0)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                            lights(ctx.date.timeIntervalSinceReferenceDate)
+                        }
+                    }
                 }
+                .transition(.opacity)
             }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: tone)
+        .animation(.easeInOut(duration: 0.6), value: isLit)
         .accessibilityHidden(true)
     }
     

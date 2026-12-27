@@ -255,3 +255,34 @@ final class GallerySnapshotTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+struct CallPresenceTests {
+    @Test("The portrait shrinks, then moves up into the header, as the conversation needs room")
+    func growingThread() {
+        let empty = presence(threadHeight: nil)
+        #expect(!empty.isHeader)
+        #expect(empty.diameter == AgentOrb.coreDiameter)
+        #expect(presence(threadHeight: 100) == empty, "there is room for both")
+        
+        let shrunk = presence(threadHeight: 420)
+        #expect(!shrunk.isHeader)
+        #expect(shrunk.diameter < empty.diameter)
+        
+        let header = presence(threadHeight: 470)
+        #expect(header.isHeader)
+        #expect(header.diameter == 44)
+        #expect(presence(threadHeight: 5000) == header)
+    }
+    
+    @Test("On a small screen, the portrait stays in the middle until the first words")
+    func smallScreen() {
+        #expect(!CallPresence(height: 480, threadHeight: nil, reservedHeight: 200).isHeader)
+        #expect(!CallPresence(height: 480, threadHeight: 60, reservedHeight: 200).isHeader)
+        #expect(CallPresence(height: 480, threadHeight: 200, reservedHeight: 200).isHeader)
+    }
+    
+    private func presence(threadHeight: CGFloat?) -> CallPresence {
+        CallPresence(height: 800, threadHeight: threadHeight, reservedHeight: 200)
+    }
+}
