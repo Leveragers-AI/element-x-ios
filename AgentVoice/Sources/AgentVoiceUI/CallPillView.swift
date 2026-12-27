@@ -116,7 +116,7 @@ struct FloatingPill<Content: View>: View {
             }
             .padding(.horizontal, 12)
             // Clear of the room's bars: its title and back button above, its composer below.
-            .padding(.top, 52)
+            .padding(.top, 60)
             .padding(.bottom, 68)
             .frame(width: geometry.size.width, height: geometry.size.height)
         }

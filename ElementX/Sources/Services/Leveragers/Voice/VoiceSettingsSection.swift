@@ -25,8 +25,10 @@ struct VoiceSettingsSection: View {
                         kind: .picker(selection: $settings.voice,
                                       items: SpokenVoice.allCases.map { (title: $0.title, tag: $0) }))
                 
-                ListRow(label: .default(title: LeveragersL10n.voiceSettingsMicrophone, icon: \.micOn),
-                        details: .title(microphonePermission.title),
+                ListRow(label: .default(title: LeveragersL10n.voiceSettingsMicrophone,
+                                        description: microphonePermission == .denied ? LeveragersL10n.voiceSettingsMicrophoneDeniedHint : nil,
+                                        icon: \.micOn),
+                        details: .icon(microphoneStatus),
                         kind: .button(action: changeMicrophonePermission))
             } header: {
                 Text(LeveragersL10n.voiceSettingsTitle)
@@ -39,6 +41,13 @@ struct VoiceSettingsSection: View {
                 microphonePermission = AVAudioApplication.shared.recordPermission
             }
         }
+    }
+    
+    /// Red once refused: no call works without the microphone.
+    private var microphoneStatus: some View {
+        Text(microphonePermission.title)
+            .font(.compound.bodyLG)
+            .foregroundStyle(microphonePermission == .denied ? .compound.textCriticalPrimary : .compound.textSecondary)
     }
     
     /// iOS asks only once: afterwards, the permission changes in its Settings.

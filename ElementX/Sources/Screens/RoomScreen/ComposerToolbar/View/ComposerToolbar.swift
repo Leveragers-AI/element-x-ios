@@ -208,6 +208,7 @@ struct ComposerToolbar: View {
     private var sendButton: some View {
         SendButton(mode: context.viewState.sendButtonMode,
                    isCompact: isFloating,
+                   usesActionColors: true, // Leveragers: as the call button, in dark mode too.
                    action: sendMessage)
             .accessibilityLabel(context.viewState.sendButtonAccessibilityLabel)
             .disabled(context.viewState.sendButtonDisabled)

@@ -60,6 +60,10 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "voice_settings_microphone_denied")
     }
     
+    static var voiceSettingsMicrophoneDeniedHint: String {
+        L10n.tr("Leveragers", "voice_settings_microphone_denied_hint")
+    }
+    
     static var voiceSettingsMicrophoneUndetermined: String {
         L10n.tr("Leveragers", "voice_settings_microphone_undetermined")
     }

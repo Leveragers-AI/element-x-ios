@@ -60,6 +60,7 @@
 "voice_settings_microphone" = "Microphone";
 "voice_settings_microphone_allowed" = "Allowed";
 "voice_settings_microphone_denied" = "Not allowed";
+"voice_settings_microphone_denied_hint" = "Tap to open Settings";
 "voice_settings_microphone_undetermined" = "Allow";
 /* Voice: the call button of an agent room, in the composer. */
 "voice_call_button" = "Call %1$@";
