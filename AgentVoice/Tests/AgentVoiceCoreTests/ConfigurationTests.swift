@@ -3,7 +3,7 @@ import XCTest
 
 final class VoiceFileValidationTests: XCTestCase {
     private func parse(_ json: String, allowLocalhost: Bool = false) throws -> VoiceServerConfiguration {
-        try VoiceServerConfiguration(fileData: Data(json.utf8), allowLocalhost: allowLocalhost)
+        try VoiceServerConfiguration(fileData: Data(json.utf8), chatServer: "chat.example.com", allowLocalhost: allowLocalhost)
     }
     
     private func assertRefused(_ json: String, _ expected: VoiceServerConfiguration.ValidationError,
@@ -52,6 +52,16 @@ final class VoiceFileValidationTests: XCTestCase {
         XCTAssertEqual(VoiceServerConfiguration.domains(adding: nil), ["leveragers.com"])
     }
     
+    func testAccountOfTheSameChatServer() throws {
+        func file(_ account: String) -> String { #"{"v":1,"server":"https://voice.leveragers.com/voice","account":\#(account)}"# }
+        XCTAssertNil(try parse(#"{"v":1,"server":"https://voice.leveragers.com/voice"}"#).account)
+        XCTAssertEqual(try parse(file(#""@voice:chat.example.com""#)).account, "@voice:chat.example.com")
+        for account in [#""@voice:evil.com""#, #""@voice:chat.example.com.evil.com""#, #""@voice:chatXexample.com""#, #""@voice:evil.com:chat.example.com""#,
+                        #""@:chat.example.com""#, #""voice:chat.example.com""#, #""@voice:chat.example.com\n""#, #""""#, "1", "null"] {
+            assertRefused(file(account), .foreignAccount)
+        }
+    }
+    
     func testUnreadable() {
         assertRefused("not json", .unreadable)
         assertRefused(#"{"v":1}"#, .unreadable)
@@ -78,7 +88,7 @@ final class RequestBuildingTests: XCTestCase {
         XCTAssertEqual(url.host, "voice.leveragers.com")
         XCTAssertEqual(url.path(percentEncoded: false), "/voice/")
         XCTAssertEqual(query(url), ["topic": "!abc:example.com", "device_id": "ios",
-                                    "lang": "en", "asr": "stream", "resume": "1"])
+                                    "lang": "en", "audio": "opus", "asr": "stream", "resume": "1"])
         let plain = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, streamASR: false, resume: false)
         XCTAssertNil(query(plain)["asr"])
         XCTAssertNil(query(plain)["resume"])
@@ -95,7 +105,6 @@ final class RequestBuildingTests: XCTestCase {
     func testHTTPRoutes() {
         let c = testConfiguration
         XCTAssertEqual(c.topicsURL.absoluteString, "https://voice.leveragers.com/voice/topics")
-        XCTAssertEqual(c.eouURL.absoluteString, "https://voice.leveragers.com/voice/eou")
         let prewarm = c.prewarmURL(roomID: "!r:x", language: .fr)
         XCTAssertEqual(prewarm.path, "/voice/prewarm")
         XCTAssertEqual(query(prewarm), ["topic": "!r:x", "lang": "fr"])
@@ -105,7 +114,7 @@ final class RequestBuildingTests: XCTestCase {
         let attachment = c.attachmentURL(roomID: "!r:x", path: "/inbox/a b.pdf", inline: true)
         XCTAssertEqual(attachment.path, "/voice/attachment")
         XCTAssertEqual(query(attachment), ["topic": "!r:x", "path": "/inbox/a b.pdf", "inline": "1"])
-        for url in [c.topicsURL, c.eouURL, prewarm, upload, attachment] {
+        for url in [c.topicsURL, prewarm, upload, attachment] {
             XCTAssertFalse(url.absoluteString.contains("token"), url.absoluteString)
         }
     }

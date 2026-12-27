@@ -69,7 +69,9 @@ final class VoiceAudio: @unchecked Sendable {
     private var streamActive = false
     private var preRollPCM: [[Int16]] = []
     
-    private let endOfTurn: EndOfTurnDetector?
+    /// La probabilité que la phrase soit finie ; `nil` s'il n'a pas pu juger.
+    typealias EndOfTurn = @Sendable (_ int16: [Int16]) async -> Float?
+    private let endOfTurn: EndOfTurn?
     private var endOfTurnEvaluating = false
     private var _eouFailures = 0
     private let eouFailuresBeforeDegraded = 2
@@ -127,14 +129,13 @@ final class VoiceAudio: @unchecked Sendable {
     private var _echoSettled = false
     private var _cut: AgentCut
     private var _voice = Voice(rank: 1)
-    private var _closed: [Voice] = []
+    private var _closed: [(voice: Voice, endedAt: Double)] = []
     private var delivery: Task<Void, Never>?
     private var convInFmt: AVAudioFormat?
     private let now: @Sendable () -> Double
     
     init(config: Config, asrLocale: Locale, localASR: Bool, streamASR: Bool = false,
-         eouURL: URL?, tokens: VoiceAccessTokenProviding, fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch,
-         transcriber: SpeechTranscribing? = nil, now: @escaping @Sendable () -> Double = CACurrentMediaTime) {
+         endOfTurn: EndOfTurn?, transcriber: SpeechTranscribing? = nil, now: @escaping @Sendable () -> Double = CACurrentMediaTime) {
         self.config = config
         self.now = now
         utterance = RecentSound(limit: Int(config.soundKept * sr))
@@ -142,13 +143,7 @@ final class VoiceAudio: @unchecked Sendable {
         self.transcriber = transcriber ?? (localASR ? TranscriberFactory.make(locale: asrLocale) : nil)
         self.streamASR = streamASR
         if !localASR { log.info("ASR on-device DÉSACTIVÉE par réglage → transcription distante\(streamASR ? " (streaming)" : " (batch)")") }
-        if let eouURL {
-            endOfTurn = EndOfTurnDetector(url: eouURL, tokens: tokens, fetch: fetch)
-            log.info("TURN fin de tour ACTIF (\(eouURL.path, privacy: .public))")
-        } else {
-            endOfTurn = nil
-            log.info("TURN fin de tour INDISPONIBLE (pas d'URL /eou) → seul le plafond dur de \(self.config.silenceTimeout, privacy: .public)s clôturera les tours")
-        }
+        self.endOfTurn = endOfTurn
         self.transcriber?.onPartial = { [weak self] text in
             guard let self, self.segmentActive else { return }
             self.onPartialTranscript?(text)
@@ -210,6 +205,8 @@ final class VoiceAudio: @unchecked Sendable {
         var loudest = CrossLevels()
         /// Une phrase d'avant est close, et ce qu'elle disait n'est pas encore connu.
         var awaitsText = false
+        /// Le temps écoulé depuis son dernier mot quand elle est prise pour partir, en secondes.
+        var quiet: Double?
         
         var hasTheFloor: Bool { speech > 0 || awaitsText }
         
@@ -229,7 +226,12 @@ final class VoiceAudio: @unchecked Sendable {
     
     /// Le modèle tient ce que disait la plus ancienne phrase close, dans l'ordre où elles ont été dites.
     func takeClosedSentence() -> Voice {
-        lock.withLock { _closed.isEmpty ? Voice() : _closed.removeFirst() }
+        lock.withLock {
+            guard !_closed.isEmpty else { return Voice() }
+            var (voice, endedAt) = _closed.removeFirst()
+            voice.quiet = now() - endedAt
+            return voice
+        }
     }
     
     /// Ce que ce moteur sait de l'écho, réponse en cours comprise : le suivant le reçoit si l'appel reprend.
@@ -251,7 +253,7 @@ final class VoiceAudio: @unchecked Sendable {
     
     func crossTalk(_ event: CrossTalk.Event, levels: CrossLevels? = nil) -> CrossTalk {
         lock.withLock {
-            let voice = _voice.speech > 0 ? _voice : _closed.last ?? _voice
+            let voice = _voice.speech > 0 ? _voice : _closed.last?.voice ?? _voice
             return CrossTalk(event: event, levels: levels ?? voice.loudest, ms: Int((voice.speech * 1000).rounded()), route: _cut.route)
         }
     }
@@ -682,7 +684,7 @@ final class VoiceAudio: @unchecked Sendable {
                 }
                 if let d = consumePendingTurnDecision() {
                     if d == .flush { turnFinished = true } else { samplesSinceLastEval = 0 }
-                } else if !turnFinished, !endOfTurnEvaluating, let st = endOfTurn {
+                } else if !turnFinished, !endOfTurnEvaluating, let endOfTurn {
                     let threshold = firstEval ? firstEvalAfter : reevalAfter
                     if Double(samplesSinceLastEval) / sr >= threshold {
                         endOfTurnEvaluating = true
@@ -692,7 +694,7 @@ final class VoiceAudio: @unchecked Sendable {
                         let gen = evalGen
                         log.info("⏳ fin de tour : éval lancée (utterance=\(snapshot.count) samples, silence cumul=\(self.silenceCount))")
                         Task { [weak self] in
-                            let p = await st.endOfTurnProbability(int16: snapshot)
+                            let p = await endOfTurn(snapshot)
                             guard let self else { return }
                             guard let p else {
                                 self.noteEOUFailure()
@@ -704,7 +706,7 @@ final class VoiceAudio: @unchecked Sendable {
                                                      prob: p, gen: gen)
                         }
                     }
-                } else if endOfTurn == nil { }
+                }
                 if turnFinished, Double(silenceCount) / sr >= TurnPatience.silence(afterSpeaking: Double(speechCount) / sr) {
                     log.info("TURN flush par FIN DE TOUR (silence=\(String(format: "%.2f", Double(self.silenceCount) / self.sr), privacy: .public)s)")
                     flush(); return
@@ -723,7 +725,7 @@ final class VoiceAudio: @unchecked Sendable {
             return wasHealthy && _eouFailures >= eouFailuresBeforeDegraded
         }
         if justDegraded {
-            log.error("TURN fin de tour en panne (/eou) → plafond de silence ramené à \(self.degradedSilenceTimeout, privacy: .public)s")
+            log.error("TURN fin de tour en panne → plafond de silence ramené à \(self.degradedSilenceTimeout, privacy: .public)s")
         }
     }
     
@@ -781,6 +783,7 @@ final class VoiceAudio: @unchecked Sendable {
     
     /// `closing` : la phrase est complète, ce qu'elle disait va suivre.
     private func resetUtterance(closing: Bool = false) {
+        let endedAt = now() - Double(silenceCount) / sr
         isSpeaking = false; silenceCount = 0; speechCount = 0; onsetCount = 0
         loudCount = 0
         candidateCount = 0
@@ -789,7 +792,7 @@ final class VoiceAudio: @unchecked Sendable {
         setUserSpeaking(false)
         utterance.removeAll(); utteranceLength = 0
         lock.withLock {
-            if closing { _closed.append(_voice) }
+            if closing { _closed.append((_voice, endedAt)) }
             _voice = Voice(rank: _voice.rank + 1)
         }
         turnFinished = false

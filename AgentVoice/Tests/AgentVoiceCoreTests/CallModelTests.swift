@@ -45,6 +45,76 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(tokens.calls, 1)
     }
     
+    func testEachExchangeIsMeasuredOnceForTheServer() async throws {
+        await connect(intro: false)
+        let delays = { self.transport.sent.compactMap { if case .delay(let delay) = $0 { delay } else { nil } } }
+        let reply = { (turn: Int) in
+            self.transport.yield(.replyStart(text: "Oui.", audio: .pcm, turn: turn))
+            await waitUntil { self.model.assistantSpeaking }
+            try await Task.sleep(for: .milliseconds(60))
+            self.transport.yield(.audio(Data(count: 480)))
+            self.transport.yield(.audio(Data(count: 480)))
+            await waitUntil { self.model.assistantAudible }
+            self.transport.yield(.replyEnd(text: "Oui.", turn: turn))
+            try await Task.sleep(for: .milliseconds(50))
+            self.model.handlePlaybackFinished()
+        }
+        await model.sendUtterance(text: "Tu es là ?", audioFallback: Data(), saidBy: .init(rank: 1, speech: 1, quiet: 0.52))
+        try await Task.sleep(for: .milliseconds(100))
+        try await reply(4)
+        await waitUntil { delays().count == 1 }
+        let delay = delays()[0]
+        XCTAssertEqual(delay.turn, 4)
+        XCTAssertEqual(delay.quiet, 520)
+        XCTAssertGreaterThanOrEqual(delay.start, 100)
+        XCTAssertGreaterThanOrEqual(delay.sound, delay.start + 60)
+        XCTAssertNil(delay.ping, "no ping yet")
+        
+        try await reply(5)
+        XCTAssertEqual(delays().count, 1, "an announcement answers nobody")
+        
+        await model.sendUtterance(text: "Et demain ?", audioFallback: Data(), saidBy: .init(rank: 2, speech: 1, quiet: 0.5))
+        await model.sendUtterance(text: nil, audioFallback: Data([1]), saidBy: .init(rank: 3, speech: 1, quiet: 0.5))
+        XCTAssertEqual(transport.sent.last, .audio(Data([1])))
+        try await reply(6)
+        XCTAssertEqual(delays().count, 1, "a cough while waiting: the time since the question is lost")
+    }
+    
+    func testTheNextCallKeepsNothingOfALostOne() async throws {
+        await connect(intro: false)
+        await model.sendUtterance(text: "Tu es là ?", audioFallback: Data(), saidBy: .init(rank: 1, speech: 1, quiet: 0.5))
+        transport.yield(.textDelta(text: "Oui, je"))
+        await waitUntil { self.model.messages.last?.text == "Oui, je" }
+        transport.yield(.error(code: "no_slot", turn: nil))
+        transport.finish()
+        await waitUntil { self.model.connection == .disconnected }
+        model.endCall()
+        
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { self.transport.requests.count == 2 }
+        transport.yield(.connected)
+        transport.yield(.ready(chatID: "2", intro: true))
+        await waitUntil { self.model.sessionReady }
+        transport.yield(.replyStart(text: "Salut, je t'écoute.", audio: .pcm, turn: 0))
+        transport.yield(.audio(Data(count: 480)))
+        await waitUntil { self.model.assistantAudible }
+        
+        XCTAssertEqual(model.messages.map(\.text), ["Salut, je t'écoute."])
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(transport.sent.contains { if case .delay = $0 { true } else { false } }, "the greeting doesn't answer the lost call's sentence")
+    }
+    
+    func testTheVoiceIsReadInTheFormatItsReplyAnnounces() async {
+        await connect(intro: false)
+        await model.sendUtterance(text: "Tu es là ?", audioFallback: Data())
+        transport.yield(.replyStart(text: "Oui.", audio: .init(format: "opus", rate: 24000, channels: 1), turn: 2))
+        await waitUntil { self.model.assistantSpeaking }
+        XCTAssertEqual(model.decoder.format.format, "opus")
+        transport.yield(.replyStart(text: "Oui.", audio: .pcm, turn: 1))
+        // Même d'un tour déjà dépassé : lu de travers, son son serait un grand bruit.
+        await waitUntil { self.model.decoder.format == .pcm }
+    }
+    
     func testGreetingListeningReplyHangup() async throws {
         await connect(intro: true)
         XCTAssertTrue(model.introWaiting)

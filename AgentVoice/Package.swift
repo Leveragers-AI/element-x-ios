@@ -12,6 +12,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "AgentVoiceCore",
+                resources: [.copy("Resources/smart_turn.mlmodelc"), .copy("Resources/smart_turn-LICENSE.txt")],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "AgentVoiceActivity",
                 resources: [.process("Resources")],

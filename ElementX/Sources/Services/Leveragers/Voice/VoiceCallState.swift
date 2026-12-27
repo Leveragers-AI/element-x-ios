@@ -19,15 +19,23 @@ final class VoiceCallState {
         didSet { openCallRoomIDSubject.send(openCallRoomID) }
     }
     
+    /// Whether the open call goes through the Matrix sync, which must then go on in the background.
+    var needsSync: Bool { needsSyncSubject.value }
+    
     var callableRoomIDs: Set<String> = [] {
         didSet { callableRoomIDsSubject.send(callableRoomIDs) }
     }
     
     @ObservationIgnored private let openCallRoomIDSubject = CurrentValueSubject<String?, Never>(nil)
+    @ObservationIgnored private let needsSyncSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let callableRoomIDsSubject = CurrentValueSubject<Set<String>, Never>([])
     
     var openCallRoomIDPublisher: CurrentValuePublisher<String?, Never> {
         openCallRoomIDSubject.asCurrentValuePublisher()
+    }
+    
+    var needsSyncPublisher: CurrentValuePublisher<Bool, Never> {
+        needsSyncSubject.asCurrentValuePublisher()
     }
     
     var callableRoomIDsPublisher: CurrentValuePublisher<Set<String>, Never> {
@@ -45,14 +53,16 @@ final class VoiceCallState {
         startCallHandler?(roomID)
     }
     
-    func callOpened(roomID: String) {
+    func callOpened(roomID: String, needsSync: Bool = false) {
         openCallRoomID = roomID
         isCallOpen = true
+        needsSyncSubject.send(needsSync)
     }
     
     func callClosed() {
         openCallRoomID = nil
         isCallOpen = false
+        needsSyncSubject.send(false)
     }
 }
 

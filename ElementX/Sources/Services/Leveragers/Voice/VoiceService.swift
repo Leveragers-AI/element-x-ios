@@ -26,9 +26,12 @@ final class VoiceService {
     
     /// The account the calls are on for.
     private struct Account {
-        let userID: String
+        /// Weak: replaced for the same account when its cache is cleared.
+        weak var clientProxy: ClientProxyProtocol?
         let frontDoor: VoiceFrontDoor
         let tokens: VoiceAccessTokenProviding
+        let deviceID: String?
+        let channel: any MatrixVoiceChannel
     }
     
     /// Its Voice server.
@@ -36,6 +39,8 @@ final class VoiceService {
         let configuration: VoiceServerConfiguration
         let topicsClient: VoiceTopicsClient
         let model: CallModel
+        /// Whether its calls go through the chat server.
+        let isLinked: Bool
     }
     
     private let frontDoorURL: URL
@@ -101,10 +106,10 @@ final class VoiceService {
         accountDidChange()
     }
     
-    /// Another account is active, or the calls were switched on or off for this one.
+    /// Another account is active, its session was replaced, or the calls were switched on or off for this one.
     func accountDidChange() {
         let clientProxy = feature.isOn ? context.clientProxy() : nil
-        guard clientProxy?.userID != account?.userID else { return }
+        if let clientProxy, clientProxy === account?.clientProxy { return }
         
         leaveAccount()
         if let clientProxy {
@@ -115,10 +120,11 @@ final class VoiceService {
     private func enterAccount(_ clientProxy: ClientProxyProtocol) {
         guard let chatServer = clientProxy.userIDServerName else { return }
         
-        let userID = clientProxy.userID
-        account = Account(userID: userID,
+        account = Account(clientProxy: clientProxy,
                           frontDoor: VoiceFrontDoor(frontDoorURL: frontDoorURL, chatServer: chatServer, store: defaults, fetch: fetch),
-                          tokens: tokens(for: userID))
+                          tokens: tokens(for: clientProxy.userID),
+                          deviceID: clientProxy.deviceID,
+                          channel: clientProxy.makeLeveragersVoiceChannel())
         use(account?.frontDoor.current)
         readAddress()
     }
@@ -174,14 +180,22 @@ final class VoiceService {
             return
         }
         
-        let model = CallModel(configuration: configuration, tokens: account.tokens, fetch: fetch)
+        let link = link(to: configuration, for: account)
+        let model = CallModel(configuration: configuration, tokens: account.tokens, fetch: fetch, link: link)
         model.onCallEnded = { [weak self] ended in
             self?.callDidEnd(ended)
         }
         server = Server(configuration: configuration,
-                        topicsClient: VoiceTopicsClient(configuration: configuration, tokens: account.tokens, fetch: fetch),
-                        model: model)
+                        topicsClient: VoiceTopicsClient(configuration: configuration, tokens: account.tokens, fetch: link?.fetch ?? fetch),
+                        model: model,
+                        isLinked: link != nil)
         showRooms(VoiceAgentRoomsCache.load(from: defaults))
+    }
+    
+    /// Where Voice has a Matrix account, the calls go through the chat server. The model and the rooms keep the link.
+    private func link(to configuration: VoiceServerConfiguration, for account: Account) -> MatrixVoiceLink? {
+        guard let voiceAccount = configuration.account, let deviceID = account.deviceID else { return nil }
+        return MatrixVoiceLink(account: voiceAccount, deviceID: deviceID, server: configuration.server, channel: account.channel)
     }
     
     // MARK: - Rooms that can be called
@@ -278,7 +292,7 @@ final class VoiceService {
             return
         }
         
-        callState.callOpened(roomID: roomID)
+        callState.callOpened(roomID: roomID, needsSync: server.isLinked)
         handleOverlay(.open)
         
         let cachedAvatar = avatarURL.flatMap { directory?.cachedAvatar($0) }
