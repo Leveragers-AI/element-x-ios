@@ -80,6 +80,8 @@ class ClientProxy: ClientProxyProtocol {
     
     let capabilities: HomeserverCapabilitiesProxyProtocol
     
+    let roomAgentStore = RoomAgentStore()
+    
     let eventStringBuilder: RoomEventStringBuilder
     
     private var loadCachedAvatarURLTask: Task<Void, Never>?
@@ -883,6 +885,101 @@ class ClientProxy: ClientProxyProtocol {
             MXLog.error("Failed requesting the Voice token with error: \(error)")
             return .failure(.sdkError(error))
         }
+    }
+    
+    func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError> {
+        let path = ["rooms", roomID, "state", eventType] + (stateKey.isEmpty ? [] : [stateKey])
+        let response = await leveragersGet(path, queryItems: [URLQueryItem(name: "format", value: "event")])
+        switch response?.statusCode {
+        case 200:
+            return .success(response?.data)
+        case 404:
+            return .success(nil)
+        default:
+            MXLog.error("Failed reading \(eventType) in room: \(roomID), status: \(response?.statusCode ?? 0)")
+            return .failure(.sdkError(URLError(.badServerResponse)))
+        }
+    }
+    
+    func leveragersSendStateEvent(roomID: String, eventType: String, stateKey: String, contentJSON: String) async -> Result<Void, ClientProxyError> {
+        do {
+            guard let room = try client.getRoom(roomId: roomID) else {
+                MXLog.error("Failed sending \(eventType), unknown room: \(roomID)")
+                return .failure(.roomNotInLocalStore)
+            }
+            _ = try await room.sendStateEventRaw(eventType: eventType, stateKey: stateKey, content: contentJSON, requestConfigOverride: nil)
+            return .success(())
+        } catch {
+            MXLog.error("Failed sending \(eventType) in room: \(roomID) with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
+    func leveragersMemberAvatars(roomID: String) async -> [String: URL] {
+        guard let response = await leveragersGet(["rooms", roomID, "joined_members"]),
+              response.statusCode == 200,
+              let content = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any],
+              let members = content["joined"] as? [String: [String: Any]] else { return [:] }
+        return members.compactMapValues { ($0["avatar_url"] as? String).flatMap(URL.init) }
+    }
+    
+    /// Reads from the homeserver what the SDK has no method for.
+    private func leveragersGet(_ path: [String], queryItems: [URLQueryItem] = []) async -> (data: Data, statusCode: Int)? {
+        guard let session = try? client.session() else { return nil }
+        let response = await Self.leveragersGet(path, queryItems: queryItems, session: session)
+        guard response?.statusCode == 401 else { return response }
+        // As for the tags above: an SDK request renews the access token, then one more try.
+        _ = try? await client.getProfile(userId: session.userId)
+        guard let session = try? client.session() else { return nil }
+        return await Self.leveragersGet(path, queryItems: queryItems, session: session)
+    }
+    
+    private nonisolated static func leveragersGet(_ path: [String], queryItems: [URLQueryItem], session: Session) async -> (data: Data, statusCode: Int)? {
+        guard var url = URL(string: session.homeserverUrl)?.appending(components: "_matrix", "client", "v3") else { return nil }
+        for component in path {
+            url.append(component: component)
+        }
+        if !queryItems.isEmpty {
+            url.append(queryItems: queryItems)
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let statusCode = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        return (data, statusCode)
+    }
+    
+    func unreadFromEventID(roomID: String) async -> String? {
+        await sendMarkedUnreadRequest(roomID: roomID, body: nil).flatMap { UnreadFrom.eventID(fromJSON: $0) }
+    }
+    
+    func markRoomAsUnread(roomID: String, fromEventID eventID: String) async -> Result<Void, ClientProxyError> {
+        MXLog.info("Marking room \(roomID) as unread from \(eventID)")
+        
+        guard let body = try? UnreadFrom.json(eventID: eventID),
+              await sendMarkedUnreadRequest(roomID: roomID, body: body) != nil else {
+            MXLog.error("Failed marking room \(roomID) as unread from \(eventID)")
+            return .failure(.sdkError(UnreadFrom.RequestError.failed))
+        }
+        return .success(())
+    }
+    
+    /// The homeserver's answer, `nil` when the request failed.
+    private func sendMarkedUnreadRequest(roomID: String, body: Data?) async -> Data? {
+        for isRetry in [false, true] {
+            guard let session = try? client.session(), let homeserverURL = URL(string: session.homeserverUrl) else { return nil }
+            
+            switch await UnreadFrom.send(roomID: roomID, body: body, homeserverURL: homeserverURL, userID: session.userId, accessToken: session.accessToken) {
+            case .success(let data):
+                return data
+            case .unauthorized where !isRetry:
+                // As for the tags above: an SDK request renews the access token, then one more try.
+                _ = try? await client.getProfile(userId: session.userId)
+            case .unauthorized, .failed:
+                return nil
+            }
+        }
+        return nil
     }
     
     /// One answer for each Space, `nil` when the access token was refused.

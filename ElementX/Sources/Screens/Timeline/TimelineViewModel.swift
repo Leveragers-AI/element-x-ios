@@ -34,6 +34,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private let userSettings: UserSettings
     private let analyticsService: AnalyticsServiceProtocol
     private let emojiProvider: EmojiProviderProtocol
+    private let roomAgentTracker: RoomAgentTracker?
     
     private let timelineInteractionHandler: TimelineInteractionHandler
     
@@ -43,6 +44,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     var actions: AnyPublisher<TimelineViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
+    
+    /// Leveragers: the message the new messages line is drawn above, until the room is left.
+    private var unreadFromEventID: String?
+    private(set) var isMarkedAsUnreadFromHere = false
     
     private var currentUserProxy: RoomMemberProxyProtocol?
     
@@ -56,6 +61,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     init(roomProxy: JoinedRoomProxyProtocol,
          focussedEventID: String? = nil,
+         unreadFromEventID: String? = nil,
          timelineController: TimelineControllerProtocol,
          userSession: UserSessionProtocol,
          mediaPlayerProvider: MediaPlayerProviderProtocol,
@@ -64,8 +70,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
          analyticsService: AnalyticsServiceProtocol,
          emojiProvider: EmojiProviderProtocol,
          linkMetadataProvider: LinkMetadataProviderProtocol,
-         timelineControllerFactory: TimelineControllerFactoryProtocol) {
+         timelineControllerFactory: TimelineControllerFactoryProtocol,
+         roomAgentTracker: RoomAgentTracker? = nil) {
         self.roomProxy = roomProxy
+        self.roomAgentTracker = roomAgentTracker
         self.timelineController = timelineController
         self.userSession = userSession
         self.mediaPlayerProvider = mediaPlayerProvider
@@ -74,6 +82,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         self.userIndicatorController = userIndicatorController
         self.appMediator = appMediator
         self.emojiProvider = emojiProvider
+        self.unreadFromEventID = unreadFromEventID
         
         let voiceMessageRecorder = VoiceMessageRecorder(audioRecorder: AudioRecorder(), mediaPlayerProvider: mediaPlayerProvider)
         
@@ -122,6 +131,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         setupSubscriptions()
+        setupRoomAgent()
         setupDirectRoomSubscriptionsIfNeeded()
         
         state.audioPlayerStateProvider = { [weak self] itemID -> AudioPlayerState? in
@@ -189,6 +199,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             Task { await scrollToReadMarker() }
         case .markAllAsRead:
             state.bindings.hasNewMessagesAtBottom = false
+            forgetUnreadFrom()
             Task {
                 _ = await roomProxy.markAsRead(receiptType: .fullyRead)
                 // Clear locally so the jump-to-unread button hides without waiting
@@ -199,6 +210,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             timelineInteractionHandler.displayTimelineItemActionMenu(for: itemID)
         case .handleTimelineItemMenuAction(let itemID, .forward) where state.canSelectMessages:
             startSelection(itemID: itemID)
+        case .handleTimelineItemMenuAction(let itemID, .markAsUnreadFromHere):
+            Task { await markAsUnread(from: itemID) }
         case .handleTimelineItemMenuAction(let itemID, let action):
             timelineInteractionHandler.handleTimelineItemMenuAction(action, itemID: itemID)
         case .redactConfirmed(let itemID, let reason):
@@ -224,6 +237,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .displayThread(let itemID):
             actionsSubject.send(.displayThread(itemID: itemID))
         case .handlePasteOrDrop(let providers):
+            guard state.roomAgent?.isComposerClosed != true else { return } // Leveragers
             timelineInteractionHandler.handlePasteOrDrop(providers)
         case .handlePollAction(let pollAction):
             handlePollAction(pollAction)
@@ -252,6 +266,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
         case .voiceCallAgain:
             VoiceCallState.shared.requestCall(roomID: roomProxy.id)
+        case .roomAgent(let action):
+            process(roomAgentAction: action)
         }
     }
     
@@ -361,20 +377,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
     }
     
-    private func editLastMessage() {
-        guard let item = timelineController.timelineItems.reversed().first(where: {
-            guard let item = $0 as? EventBasedMessageTimelineItemProtocol else {
-                return false
-            }
-            
-            return item.sender.id == roomProxy.ownUserID && item.isEditable
-        }) else {
-            return
-        }
-        
-        timelineInteractionHandler.handleTimelineItemMenuAction(.edit, itemID: item.id)
-    }
-    
     private func attach(_ attachment: ComposerAttachmentType) {
         switch attachment {
         case .camera:
@@ -449,7 +451,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         state.members = members.reduce(into: [String: RoomMemberState]()) { dictionary, member in
             dictionary[member.userID] = RoomMemberState(displayName: member.displayName,
                                                         avatarURL: member.avatarURL,
-                                                        status: member.status)
+                                                        status: member.status,
+                                                        isInRoom: member.membership == .join || member.membership == .invite,
+                                                        disambiguatedDisplayName: member.disambiguatedDisplayName)
             if member.userID == roomProxy.ownUserID {
                 currentUserProxy = member
             }
@@ -730,12 +734,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
     }
     
-    private func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
-        guard appMediator.appState == .active else { return }
-        
-        await timelineController.sendReadReceipt(for: lastVisibleItemID)
-    }
-    
     private func handleMediaTapped(with itemID: TimelineItemIdentifier, galleryIndex: Int? = nil) async {
         // Building the media timeline takes ~100ms from the event cache, however its possible that
         // a focussed timeline may hit /context so we need to show a spinner when it's actually slow.
@@ -912,6 +910,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     // MARK: - Timeline Item Building
     
     private func buildTimelineViews(timelineItems: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool = false) {
+        let timelineItems = UnreadFrom.movingLine(above: unreadFromEventID, in: timelineItems)
         var timelineItemsDictionary = OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState>()
         
         timelineItems.filter { $0 is RedactedRoomTimelineItem }.forEach { timelineItem in
@@ -1059,17 +1058,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         state.bindings.reactionSummaryInfo = .init(reactions: eventTimelineItem.properties.reactions, selectedKey: selectedKey)
     }
     
-    // MARK: - Read Receipts
-    
-    private func displayReadReceipts(for itemID: TimelineItemIdentifier) {
-        guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
-              let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol else {
-            return
-        }
-        
-        state.bindings.readReceiptsSummaryInfo = .init(orderedReceipts: eventTimelineItem.properties.orderedReadReceipts, id: eventTimelineItem.id)
-    }
-    
     // MARK: Pills
     
     private func pillContextUpdater(_ pillContext: PillContext) {
@@ -1184,6 +1172,50 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                               type: .toast,
                                                               title: title,
                                                               icon: \.close))
+    }
+}
+
+// MARK: - Read receipts and unread mark
+
+private extension TimelineViewModel {
+    func displayReadReceipts(for itemID: TimelineItemIdentifier) {
+        guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
+              let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol else {
+            return
+        }
+        
+        state.bindings.readReceiptsSummaryInfo = .init(orderedReceipts: eventTimelineItem.properties.orderedReadReceipts, id: eventTimelineItem.id)
+    }
+    
+    func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
+        // Leveragers: the SDK clears the room's unread mark along with each receipt.
+        guard appMediator.appState == .active, !isMarkedAsUnreadFromHere else { return }
+        
+        await timelineController.sendReadReceipt(for: lastVisibleItemID)
+    }
+    
+    func markAsUnread(from itemID: TimelineItemIdentifier) async {
+        guard let eventID = itemID.eventID else { return }
+        
+        // Set before the request, so that no receipt clears the mark once it's there.
+        let wasMarked = isMarkedAsUnreadFromHere
+        isMarkedAsUnreadFromHere = true
+        
+        switch await userSession.clientProxy.markRoomAsUnread(roomID: roomProxy.id, fromEventID: eventID) {
+        case .success:
+            unreadFromEventID = eventID
+            buildTimelineViews(timelineItems: timelineController.timelineItems)
+        case .failure:
+            isMarkedAsUnreadFromHere = wasMarked
+            displayErrorToast(L10n.errorUnknown)
+        }
+    }
+    
+    func forgetUnreadFrom() {
+        guard unreadFromEventID != nil else { return }
+        unreadFromEventID = nil
+        isMarkedAsUnreadFromHere = false
+        buildTimelineViews(timelineItems: timelineController.timelineItems)
     }
 }
 
@@ -1303,6 +1335,20 @@ private extension TimelineViewModel {
 // MARK: - Selection
 
 extension TimelineViewModel {
+    private func editLastMessage() {
+        guard let item = timelineController.timelineItems.reversed().first(where: {
+            guard let item = $0 as? EventBasedMessageTimelineItemProtocol else {
+                return false
+            }
+            
+            return item.sender.id == roomProxy.ownUserID && item.isEditable
+        }) else {
+            return
+        }
+        
+        timelineInteractionHandler.handleTimelineItemMenuAction(.edit, itemID: item.id)
+    }
+    
     private func startSelection(itemID: TimelineItemIdentifier) {
         guard let eventID = selectableEventID(for: itemID) else { return }
         
@@ -1378,6 +1424,41 @@ extension TimelineViewModel {
                                                               type: .toast,
                                                               title: L10n.screenRoomMaximumMessagesSelected,
                                                               icon: \.info))
+    }
+}
+
+// MARK: - Leveragers
+
+private extension TimelineViewModel {
+    /// The start of the room follows the agent chosen for it.
+    func setupRoomAgent() {
+        guard let roomAgentTracker else { return }
+        state.roomAgent = roomAgentTracker.arrivalPublisher.value
+        roomAgentTracker.arrivalPublisher
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .weakAssign(to: \.state.roomAgent, on: self)
+            .store(in: &cancellables)
+    }
+    
+    func process(roomAgentAction: TimelineViewRoomAgentAction) {
+        switch roomAgentAction {
+        case .startOfRoomAppeared:
+            roomAgentTracker?.startOfRoomAppeared()
+        case .askAgain:
+            Task { await askForRoomAgent { await $0.askAgain() } }
+        case .continueWithMainAgent:
+            Task { await askForRoomAgent { await $0.continueWithMainAgent() } }
+        }
+    }
+    
+    func askForRoomAgent(_ ask: (RoomAgentTracker) async -> Bool) async {
+        guard let roomAgentTracker, !state.isAskingForRoomAgent else { return }
+        state.isAskingForRoomAgent = true
+        if await !ask(roomAgentTracker) {
+            displayErrorToast(L10n.errorUnknown)
+        }
+        state.isAskingForRoomAgent = false
     }
 }
 

@@ -22,6 +22,7 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
     private let analyticsService: AnalyticsServiceProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let voiceCallState: VoiceCallState
+    private let roomAgentTracker: RoomAgentTracker?
     
     private var initialSelectedPinnedEventID: String?
     private let pinnedEventStringBuilder: RoomEventStringBuilder
@@ -57,7 +58,8 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
          initialSelectedPinnedEventID: String?,
          analyticsService: AnalyticsServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
-         voiceCallState: VoiceCallState = .shared) {
+         voiceCallState: VoiceCallState = .shared,
+         roomAgentTracker: RoomAgentTracker? = nil) {
         clientProxy = userSession.clientProxy
         self.roomProxy = roomProxy
         userSettings = userSession.userSettings
@@ -65,6 +67,7 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         self.analyticsService = analyticsService
         self.userIndicatorController = userIndicatorController
         self.voiceCallState = voiceCallState
+        self.roomAgentTracker = roomAgentTracker
         
         self.initialSelectedPinnedEventID = initialSelectedPinnedEventID
         pinnedEventStringBuilder = .pinnedEventStringBuilder(userID: roomProxy.ownUserID, permalinkBuilder: PermalinkBuilder(userSettings: userSettings))
@@ -82,6 +85,7 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         updateRoomInfo(roomProxy.infoPublisher.value)
         setupSubscriptions(ongoingCallRoomIDPublisher: elementCallService.ongoingCallRoomIDPublisher)
         setupVoiceCallButton()
+        setupRoomAgent()
         
         Task {
             await updateVerificationBadge()
@@ -125,17 +129,20 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         case .tappedOpenLiveLocation:
             actionsSubject.send(.displayLiveLocation)
         case .voiceCall:
+            guard state.roomAgent?.isComposerClosed != true else { return }
             actionsSubject.send(.removeComposerFocus)
             voiceCallState.requestCall(roomID: roomProxy.id)
         }
     }
     
-    func stop() {
-        Task {
-            // When navigating away from the room, we need to mark the room as both read
-            // and fully read for Synapse to clear this room from the app's badge count.
-            _ = await roomProxy.markAsRead(receiptType: userSettings.account.sharePresence ? .read : .readPrivate)
-            _ = await roomProxy.markAsRead(receiptType: .fullyRead)
+    func stop(markingAsRead: Bool = true) {
+        if markingAsRead {
+            Task {
+                // When navigating away from the room, we need to mark the room as both read
+                // and fully read for Synapse to clear this room from the app's badge count.
+                _ = await roomProxy.markAsRead(receiptType: userSettings.account.sharePresence ? .read : .readPrivate)
+                _ = await roomProxy.markAsRead(receiptType: .fullyRead)
+            }
         }
         state.bindings.mediaPreviewViewModel?.dismissImmediately()
         state.bindings.mediaPreviewViewModel = nil
@@ -183,6 +190,23 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .weakAssign(to: \.state.voiceCallButton, on: self)
+            .store(in: &cancellables)
+    }
+    
+    /// Leveragers: the composer waits for the agent chosen for the room.
+    private func setupRoomAgent() {
+        guard let roomAgentTracker else { return }
+        state.roomAgent = roomAgentTracker.arrivalPublisher.value
+        roomAgentTracker.arrivalPublisher
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] arrival in
+                guard let self else { return }
+                if arrival?.isComposerClosed == true, state.roomAgent?.isComposerClosed != true {
+                    actionsSubject.send(.removeComposerFocus)
+                }
+                state.roomAgent = arrival
+            }
             .store(in: &cancellables)
     }
     

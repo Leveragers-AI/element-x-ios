@@ -56,6 +56,9 @@ struct RoomScreenViewState: BindableState {
     
     var canSendMessage = true
     
+    /// Leveragers: where the agent chosen for this room is, `nil` in any other room.
+    var roomAgent: RoomAgentArrival?
+    
     /// Whether or not starting a call is supported.
     var isCallingEnabled = false // Leveragers: calls are off
     /// Whether or not calls are using the experimental native implementation.

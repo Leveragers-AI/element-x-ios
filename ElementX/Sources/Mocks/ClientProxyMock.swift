@@ -24,6 +24,8 @@ struct ClientProxyMockConfiguration {
     var roomDirectorySearchProxy: RoomDirectorySearchProxyProtocol?
     var homeserverReachability: HomeserverReachability = .reachable
     var overrides = Overrides()
+    /// Leveragers: the state events that can be read, as JSON, by room ID, event type and state key.
+    var stateEvents: [[String]: String] = [:]
     
     var recoveryState: SecureBackupRecoveryState = .enabled
     
@@ -38,6 +40,9 @@ struct ClientProxyMockConfiguration {
     var maxMediaUploadSize: UInt = 100 * 1024 * 1024
     
     var totalUnreadNotifications: UInt64 = 0
+    
+    /// Leveragers: the message the rooms are marked as unread from.
+    var unreadFromEventID: String?
     
     class Overrides {
         var joinedRoomIDs: Set<String> = []
@@ -89,7 +94,15 @@ extension ClientProxyMock {
         
         webRoomListSectionsSkippingReturnValue = .success(.empty)
         leveragersVoiceEnabledInSpacesReturnValue = false
+        roomAgentStore = RoomAgentStore()
+        leveragersStateEventRoomIDEventTypeStateKeyClosure = { roomID, eventType, stateKey in
+            .success(configuration.stateEvents[[roomID, eventType, stateKey]].map { Data($0.utf8) })
+        }
+        leveragersSendStateEventRoomIDEventTypeStateKeyContentJSONReturnValue = .success(())
+        leveragersMemberAvatarsRoomIDReturnValue = [:]
         leveragersVoiceTokenReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
+        unreadFromEventIDRoomIDReturnValue = configuration.unreadFromEventID
+        markRoomAsUnreadRoomIDFromEventIDReturnValue = .success(())
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"

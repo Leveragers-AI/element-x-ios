@@ -34,7 +34,7 @@ private struct TimelineItemSendInfoModifier: ViewModifier {
         switch sendInfo.layoutType {
         case .horizontal(let spacing):
             AnyLayout(HStackLayout(alignment: .bottom, spacing: spacing))
-        case .vertical(let spacing):
+        case .vertical(let spacing, _):
             AnyLayout(GridLayout(alignment: .leading, verticalSpacing: spacing))
         case .overlay, .hidden:
             AnyLayout(ZStackLayout(alignment: .bottomTrailing))
@@ -95,9 +95,10 @@ private struct TimelineItemSendInfoLabel: View {
         case .horizontal, .overlay(capsuleStyle: false):
             content
                 .padding(.bottom, -4)
-        case .vertical:
+        case .vertical(_, let trailingPadding):
             GridRow {
                 content
+                    .padding(.trailing, trailingPadding)
                     .gridColumnAlignment(.trailing)
             }
         case .hidden:
@@ -131,7 +132,7 @@ private struct TimelineItemSendInfo {
     /// Describes how the content and the send info should be arranged inside a bubble
     enum LayoutType {
         case horizontal(spacing: CGFloat = 4)
-        case vertical(spacing: CGFloat = 4)
+        case vertical(spacing: CGFloat = 4, trailingPadding: CGFloat = 0)
         case overlay(capsuleStyle: Bool)
         case hidden
     }
@@ -187,6 +188,9 @@ private extension TimelineItemSendInfo {
                 liveLocationTimelineItem.layout
             case let message as EventBasedMessageTimelineItemProtocol:
                 switch message {
+                case is PlatformNoticeRoomTimelineItem:
+                    // Leveragers: below the card, clear of its button and of the rounded corner.
+                    .vertical(spacing: 3, trailingPadding: 14)
                 case is ImageRoomTimelineItem, is VideoRoomTimelineItem:
                     .overlay(capsuleStyle: !message.hasMediaCaption)
                 case is GalleryRoomTimelineItem:
