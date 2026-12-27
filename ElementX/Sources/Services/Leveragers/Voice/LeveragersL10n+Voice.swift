@@ -24,8 +24,8 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "voice_call_card_duration_minutes", minutes)
     }
     
-    static var voiceCallCardCallAgain: String {
-        L10n.tr("Leveragers", "voice_call_card_call_again")
+    static func voiceCallCardDuration(minutes: Int, seconds: Int) -> String {
+        L10n.tr("Leveragers", "voice_call_card_duration_minutes_seconds", minutes, seconds)
     }
     
     static var voiceSettingsAgentVoice: String {

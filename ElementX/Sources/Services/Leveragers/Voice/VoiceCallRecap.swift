@@ -37,8 +37,20 @@ nonisolated struct VoiceCallRecap: Hashable {
     }
     
     var formattedDuration: String {
-        durationSeconds < 60
-            ? LeveragersL10n.voiceCallCardDurationSeconds(durationSeconds)
-            : LeveragersL10n.voiceCallCardDurationMinutes(Int((Double(durationSeconds) / 60).rounded()))
+        let (minutes, seconds) = durationSeconds.quotientAndRemainder(dividingBy: 60)
+        return switch (minutes, seconds) {
+        case (0, _): LeveragersL10n.voiceCallCardDurationSeconds(seconds)
+        case (_, 0): LeveragersL10n.voiceCallCardDurationMinutes(minutes)
+        default: LeveragersL10n.voiceCallCardDuration(minutes: minutes, seconds: seconds)
+        }
+    }
+    
+    /// The text of the message without its first line ("📞 Voice call with Atlas · 3min04"), which the card's header already says.
+    static func summary(of text: AttributedString) -> AttributedString {
+        // The scalar: the emoji may come with a variation selector.
+        guard text.unicodeScalars.first == "\u{1F4DE}" else { return text }
+        guard let lineEnd = text.characters.firstIndex(where: \.isNewline),
+              let start = text.characters[lineEnd...].firstIndex(where: { !$0.isWhitespace }) else { return AttributedString() }
+        return AttributedString(text[start...])
     }
 }

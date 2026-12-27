@@ -6,10 +6,10 @@
 "voice_call_card_title" = "Llamada de voz";
 /* Voice: duration of a call under a minute, in seconds. */
 "voice_call_card_duration_seconds" = "%1$d s";
-/* Voice: duration of a call, in minutes. */
+/* Voice: duration of a call, in whole minutes. */
 "voice_call_card_duration_minutes" = "%1$d min";
-/* Voice: button of the call card, calling the agent again. */
-"voice_call_card_call_again" = "Volver a llamar";
+/* Voice: duration of a call, in minutes and seconds. */
+"voice_call_card_duration_minutes_seconds" = "%1$d min %2$02d s";
 /* Voice settings: which voice the agents speak with, then its two choices and the note under them. */
 "voice_settings_agent_voice" = "Voz de los agentes";
 "voice_settings_agent_voice_female" = "Femenina";

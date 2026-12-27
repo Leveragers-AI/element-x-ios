@@ -31,6 +31,6 @@ struct LeveragersL10nTests {
     }
     
     private func placeholders(in text: String) -> [String] {
-        text.matches(of: /%\d\$[@d]/).map { String($0.output) }.sorted()
+        text.matches(of: /%\d\$\d*[@d]/).map { String($0.output) }.sorted()
     }
 }
