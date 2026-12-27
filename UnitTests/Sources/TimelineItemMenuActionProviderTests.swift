@@ -9,8 +9,8 @@
 import Testing
 
 struct TimelineItemMenuActionProviderTests {
-    @Test
-    func liveLocationShareIsNotForwardable() throws {
+    @Test("A live location can't be forwarded")
+    func forwardLiveLocation() throws {
         let item = makeLiveLocationItem(isLive: true)
         let actions = try #require(makeActions(for: item))
         
@@ -18,8 +18,8 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!hasForward)
     }
     
-    @Test
-    func endedLiveLocationShareIsNotForwardable() throws {
+    @Test("A live location that ended can't be forwarded")
+    func forwardEndedLiveLocation() throws {
         let item = makeLiveLocationItem(isLive: false)
         let actions = try #require(makeActions(for: item))
         
@@ -27,8 +27,8 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!hasForward)
     }
     
-    @Test
-    func pollIsNotForwardable() throws {
+    @Test("A poll can't be forwarded")
+    func forwardPoll() throws {
         let item = PollRoomTimelineItem.mock(poll: .emptyDisclosed)
         let actions = try #require(makeActions(for: item))
         
@@ -36,8 +36,8 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!hasForward)
     }
     
-    @Test
-    func textMessageIsForwardable() throws {
+    @Test("A text message can be forwarded")
+    func forwardTextMessage() throws {
         let item = TextRoomTimelineItem(id: .randomEvent,
                                         timestamp: .mock,
                                         isOutgoing: false,
@@ -51,8 +51,8 @@ struct TimelineItemMenuActionProviderTests {
         #expect(hasForward)
     }
     
-    @Test
-    func redactedMessageIsNotForwardable() throws {
+    @Test("A removed message can't be forwarded")
+    func forwardRedactedMessage() throws {
         let item = RedactedRoomTimelineItem(id: .randomEvent,
                                             body: "Message removed",
                                             timestamp: .mock,
@@ -66,8 +66,8 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!hasForward)
     }
     
-    @Test
-    func encryptedMessageIsNotForwardable() throws {
+    @Test("A message that can't be decrypted can't be forwarded")
+    func forwardEncryptedMessage() throws {
         let item = EncryptedRoomTimelineItem(id: .randomEvent,
                                              body: "",
                                              encryptionType: .unknown,
@@ -82,8 +82,8 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!hasForward)
     }
     
-    @Test
-    func localEchoIsNotForwardable() throws {
+    @Test("A message that isn't sent yet can't be forwarded")
+    func forwardLocalEcho() throws {
         let item = makeTextItem(id: .event(uniqueID: .init("local"), eventOrTransactionID: .transactionID("txn")))
         let actions = try #require(makeActions(for: item))
         
@@ -104,6 +104,23 @@ struct TimelineItemMenuActionProviderTests {
         let item = makeTextItem(id: .event(uniqueID: .init("local"), eventOrTransactionID: .transactionID("txn")))
         let actions = try #require(makeActions(for: item))
         #expect(!actions.actions.contains(.markAsUnreadFromHere))
+    }
+    
+    @Test("A message can't be pinned, only unpinned by those who may",
+          arguments: [(isPinned: false, canPin: true, showsUnpin: false),
+                      (isPinned: true, canPin: true, showsUnpin: true),
+                      (isPinned: true, canPin: false, showsUnpin: false)])
+    func pinning(isPinned: Bool, canPin: Bool, showsUnpin: Bool) throws {
+        let item = makeTextItem(id: .event(uniqueID: .init("pinnable"), eventOrTransactionID: .eventID("$pinnable")))
+        
+        for timelineKind in [TimelineKind.live, .detached, .pinned] {
+            let actions = try #require(makeActions(for: item,
+                                                   timelineKind: timelineKind,
+                                                   canCurrentUserPin: canPin,
+                                                   pinnedEventIDs: isPinned ? ["$pinnable"] : []))
+            #expect(!actions.actions.contains(.pin))
+            #expect(actions.actions.contains(.unpin) == showsUnpin)
+        }
     }
     
     // MARK: - Helpers
@@ -128,13 +145,15 @@ struct TimelineItemMenuActionProviderTests {
               content: .init(isLive: isLive, timeoutDate: .mock, lastGeoURI: nil))
     }
     
-    private func makeActions(for item: RoomTimelineItemProtocol, timelineKind: TimelineKind = .live) -> TimelineItemMenuActions? {
+    private func makeActions(for item: RoomTimelineItemProtocol, timelineKind: TimelineKind = .live,
+                             canCurrentUserPin: Bool = true,
+                             pinnedEventIDs: Set<String> = []) -> TimelineItemMenuActions? {
         TimelineItemMenuActionProvider(timelineItem: item,
                                        canCurrentUserSendMessage: true,
                                        canCurrentUserRedactSelf: true,
                                        canCurrentUserRedactOthers: false,
-                                       canCurrentUserPin: true,
-                                       pinnedEventIDs: [],
+                                       canCurrentUserPin: canCurrentUserPin,
+                                       pinnedEventIDs: pinnedEventIDs,
                                        isViewSourceEnabled: true,
                                        areThreadsEnabled: true,
                                        timelineKind: timelineKind,

@@ -87,8 +87,8 @@ struct TimelineItemMenuActionProvider {
             actions.append(.markAsUnreadFromHere)
         }
         
-        if canCurrentUserPin, let eventID = item.id.eventID {
-            actions.append(pinnedEventIDs.contains(eventID) ? .unpin : .pin)
+        if let pinAction = pinAction(for: item) {
+            actions.append(pinAction)
         }
         
         if item.isCopyable {
@@ -171,6 +171,14 @@ struct TimelineItemMenuActionProvider {
     /// Leveragers: only in the room's main timeline, on a message that was sent.
     private func canMarkAsUnread(from item: EventBasedTimelineItemProtocol) -> Bool {
         (timelineKind == .live || timelineKind == .detached) && item.isRemoteMessage
+    }
+    
+    private func pinAction(for item: EventBasedTimelineItemProtocol) -> TimelineItemMenuAction? {
+        guard canCurrentUserPin, let eventID = item.id.eventID else { return nil }
+        if pinnedEventIDs.contains(eventID) {
+            return .unpin
+        }
+        return AppSettings.allowsPinningMessages ? .pin : nil
     }
     
     private func canRedactItem(_ item: EventBasedTimelineItemProtocol) -> Bool {
