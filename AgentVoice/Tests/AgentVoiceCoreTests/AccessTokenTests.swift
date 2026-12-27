@@ -118,23 +118,6 @@ final class RetryAfterRefusalTests: XCTestCase {
         await assertThrows(VoiceRequestError.noNetwork) { _ = try await VoiceHTTP.load(self.request, with: tokens, fetch: fake.fetch) }
         XCTAssertTrue(fake.requests.isEmpty)
     }
-    
-    func testEndOfTurnAlsoTriesOnceMore() async {
-        let fake = FakeFetch()
-        fake.enqueue(status: 401, json: "{}")
-        fake.enqueue(status: 200, json: #"{"prob":0.75,"finalize":true,"ms":12}"#)
-        let tokens = FakeTokens(["tok-1", "tok-2"])
-        let detector = EndOfTurnDetector(url: testConfiguration.eouURL, tokens: tokens, fetch: fake.fetch)
-        let probability = await detector.endOfTurnProbability(int16: [0, 1, 2])
-        XCTAssertEqual(probability, 0.75)
-        XCTAssertEqual(bearers(fake), ["Bearer tok-1", "Bearer tok-2"])
-        XCTAssertEqual(fake.requests.last?.httpBody?.count, 6)
-        
-        fake.handler = { _ in (401, Data()) }
-        let refused = await detector.endOfTurnProbability(int16: [0])
-        XCTAssertNil(refused)
-        XCTAssertEqual(fake.requests.count, 4)
-    }
 }
 
 func assertThrows<E: Error & Equatable>(_ expected: E, file: StaticString = #filePath, line: UInt = #line,

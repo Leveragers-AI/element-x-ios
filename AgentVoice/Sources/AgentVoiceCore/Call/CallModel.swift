@@ -15,17 +15,17 @@ struct CallAudioEnvironment {
     var requestMicPermission: () async -> Bool
     var configureSession: () throws -> Void
     var deactivateSession: () -> Void
-    var makeEngine: (_ config: VoiceAudio.Config, _ locale: Locale, _ localASR: Bool, _ streamASR: Bool,
-                     _ eouURL: URL, _ tokens: VoiceAccessTokenProviding) -> VoiceAudio?
+    var makeEngine: (_ config: VoiceAudio.Config, _ locale: Locale, _ localASR: Bool, _ streamASR: Bool) -> VoiceAudio?
     /// Whether the phone transcribes this call itself; asks for the permission the first time.
     var transcribesOnDevice: (_ locale: Locale) async -> Bool = { _ in true }
     
     static let live = CallAudioEnvironment(requestMicPermission: { await AudioSession.requestMicPermission() },
                                            configureSession: { try AudioSession.configure() },
                                            deactivateSession: { AudioSession.deactivate() },
-                                           makeEngine: { config, locale, localASR, streamASR, eouURL, tokens in
-                                               VoiceAudio(config: config, asrLocale: locale, localASR: localASR, streamASR: streamASR,
-                                                          eouURL: eouURL, tokens: tokens)
+                                           makeEngine: { config, locale, localASR, streamASR in
+                                               let detector = EndOfTurnDetector()
+                                               return VoiceAudio(config: config, asrLocale: locale, localASR: localASR, streamASR: streamASR,
+                                                                 endOfTurn: { await detector.endOfTurnProbability(int16: $0) })
                                            },
                                            transcribesOnDevice: { await TranscriberFactory.isReady(locale: $0) })
 }
@@ -42,10 +42,11 @@ public final class CallModel {
     @ObservationIgnored private let client: VoiceCallTransport
     @ObservationIgnored private let audioEnvironment: CallAudioEnvironment
     
+    /// With a link, the call and its requests go through it rather than to the address of the server.
     public convenience init(configuration: VoiceServerConfiguration, tokens: VoiceAccessTokenProviding,
-                            fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
-        self.init(configuration: configuration, tokens: tokens, fetch: fetch,
-                  transport: VoiceClient(), audio: .live)
+                            fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch, link: MatrixVoiceLink? = nil) {
+        self.init(configuration: configuration, tokens: tokens, fetch: link?.fetch ?? fetch,
+                  transport: link?.makeTransport() ?? VoiceClient(), audio: .live)
     }
     
     init(configuration: VoiceServerConfiguration, tokens: VoiceAccessTokenProviding,
@@ -178,6 +179,10 @@ public final class CallModel {
     @ObservationIgnored private var replyBubbles: Set<UUID> = []
     /// Le serveur répond aux pings dans l'ordre : ce qu'il envoie d'une réponse jetée précède le pong demandé avec elle.
     @ObservationIgnored private var pings = (sent: 0, answered: 0, afterDroppedReply: 0)
+    /// Les pings sans réponse, et le temps qu'a pris le dernier.
+    @ObservationIgnored private var pingsUnderway: [ContinuousClock.Instant] = []
+    @ObservationIgnored private var roundTrip: Duration?
+    @ObservationIgnored private(set) var decoder = ReplyDecoder(.pcm)
     /// La mesure de l'écho survit au moteur, pas à l'appel.
     @ObservationIgnored private var measures: [AudioRoute: AgentCut.Measure] = [:]
     @ObservationIgnored private var crossTalkSentAt: ContinuousClock.Instant?
@@ -185,6 +190,8 @@ public final class CallModel {
     private let clock = ContinuousClock()
     @ObservationIgnored private var tSend: ContinuousClock.Instant?
     @ObservationIgnored private var tReplyStart: ContinuousClock.Instant?
+    /// Du dernier mot de la phrase envoyée à son envoi, en secondes ; `nil` une fois l'échange mesuré.
+    @ObservationIgnored private var quietBeforeSending: Double?
     @ObservationIgnored private var gotFirstAudio = false
     
     @ObservationIgnored private var streamASR = false
@@ -205,6 +212,10 @@ public final class CallModel {
         endReconnect()
         replyCount = 0
         measures = [:]
+        // Un appel perdu en pleine réponse ne laisse rien au suivant : ni son texte, ni sa phrase à mesurer.
+        resetTurnState()
+        tSend = nil
+        quietBeforeSending = nil
         messages.removeAll()
         liveUserMessageID = nil
         socketEverOpen = false
@@ -383,14 +394,14 @@ public final class CallModel {
                 try? await Task.sleep(for: interval)
                 guard let self, !Task.isCancelled, self.connection == .connected, !self.serverClosing else { return }
                 // Deux intervalles sans pong : la ligne est morte sans l'avoir dit, on la reprend.
-                guard self.pings.answered >= expected.before else {
+                guard self.client.watchesSilence || self.pings.answered >= expected.before else {
                     log.error("aucun pong depuis deux intervalles → liaison reprise")
                     self.client.close()
                     return
                 }
                 self.pings.sent += 1
                 expected = (self.pings.sent, expected.last)
-                try? await self.client.send(.ping)
+                try? await self.sendPing()
             }
         }
     }
@@ -620,6 +631,7 @@ public final class CallModel {
             connection = .connected
             currentTurn = 0
             pings = (0, 0, 0)
+            pingsUnderway = []; roundTrip = nil
             tokenRefused = false
             socketEverOpen = true
             startKeepalive()
@@ -635,30 +647,20 @@ public final class CallModel {
             default:
                 log.error("WS refusé (HTTP \(status, privacy: .public)), nouvelle tentative")
             }
-        case .audio(let pcm):
+        case .audio(let frame):
             guard !isFromDroppedReply else { return }
+            let pcm = decoder.decode(frame)
             if !holds(pcm) {
                 play(pcm)
             }
         case .message(let msg):
+            // Même d'une réponse qu'on n'écoute pas : le son qui suit se lit comme elle le dit.
+            if case .replyStart(_, let audio, _) = msg {
+                decoder = ReplyDecoder(audio)
+            }
             guard !isFromDroppedReply || !msg.isReply else { return }
             handle(msg)
         }
-    }
-    
-    private func play(_ pcm: Data) {
-        if !gotFirstAudio, let t = tReplyStart {
-            gotFirstAudio = true
-            assistantAudible = true
-            let now = clock.now
-            perf.info("⏱️ TTS reply→1er son: \(String(format: "%.0f", ms(t.duration(to: now))), privacy: .public) ms")
-            if let s = tSend {
-                let latency = ms(s.duration(to: now))
-                perf.info("⏱️ LATENCE fin de parole → 1er son: \(String(format: "%.0f", latency), privacy: .public) ms")
-                lastLatencyMs = Int(latency.rounded())
-            }
-        }
-        audio?.enqueue(pcm)
     }
     
     @ObservationIgnored private var currentTurn = 0
@@ -774,6 +776,9 @@ public final class CallModel {
             }
         case .pong:
             pings.answered += 1
+            if !pingsUnderway.isEmpty {
+                roundTrip = pingsUnderway.removeFirst().duration(to: clock.now)
+            }
         case .unknown:
             break
         }
@@ -991,7 +996,7 @@ public final class CallModel {
     
     private func setupAudio() {
         guard let a = audioEnvironment.makeEngine(audioConfig(), AppLocale.shared.language.locale,
-                                                  !streamASR, streamASR, configuration.eouURL, tokens) else {
+                                                  !streamASR, streamASR) else {
             audio = nil
             return
         }
@@ -1000,8 +1005,8 @@ public final class CallModel {
         // La phrase close cesse d'être attendue au moment, et sur le fil, où son sort se décide.
         a.onUtterance = { [weak self, weak a] data in
             Task { @MainActor in
-                _ = a?.takeClosedSentence()
-                await self?.sendUtterance(data)
+                let said = a?.takeClosedSentence()
+                await self?.sendUtterance(data, quiet: said?.quiet)
             }
         }
         a.onUtteranceText = { [weak self, weak a] text, audioFallback in
@@ -1069,8 +1074,8 @@ public final class CallModel {
                     guard !self.serverClosing else { continue }
                     try? await self.client.send(.audioChunk(data))
                 case .flush:
-                    _ = audio?.takeClosedSentence()
-                    await self.sendStreamFlush()
+                    let said = audio?.takeClosedSentence()
+                    await self.sendStreamFlush(quiet: said?.quiet)
                 case .discard:
                     try? await self.client.send(.discard)
                 }
@@ -1205,7 +1210,7 @@ public final class CallModel {
     
     @ObservationIgnored private var speakingChain: Task<Void, Never>?
     
-    private func sendStreamFlush() async {
+    private func sendStreamFlush(quiet: Double?) async {
         guard acceptsSpeech else {
             log.info("flush ignoré (\(self.speechBlockedReason, privacy: .public))")
             removeLiveUserBubble()
@@ -1216,6 +1221,7 @@ public final class CallModel {
         awaitingReply = true
         notice = nil
         tSend = clock.now
+        quietBeforeSending = quiet
         tReplyStart = nil; gotFirstAudio = false
         assistantAudible = false; lastLatencyMs = nil
         resetTurnState()
@@ -1237,6 +1243,7 @@ public final class CallModel {
         guard let text, !text.isEmpty else {
             removeLiveUserBubble()
             // Aucun mot reconnu : un bruit, s'il couvrait une réponse que personne n'avait encore entendue.
+            // Peut-être un bruit : l'échange en cours ne se mesure plus, il compterait depuis lui.
             if !replyUnheard, voice.rank != noiseRank {
                 await sendUtterance(audioFallback)
             }
@@ -1247,17 +1254,19 @@ public final class CallModel {
         awaitingReply = true
         notice = nil
         tSend = clock.now
+        quietBeforeSending = voice.quiet
         tReplyStart = nil; gotFirstAudio = false; assistantAudible = false; lastLatencyMs = nil
         resetTurnState()
         do {
             try await send(.utterance(text), droppingReply: dropped)
         } catch {
             log.error("Envoi texte échoué → fallback audio")
-            await sendUtterance(audioFallback)
+            await sendUtterance(audioFallback, quiet: voice.quiet)
         }
     }
     
-    func sendUtterance(_ data: Data) async {
+    /// `quiet` : depuis son dernier mot, en secondes.
+    func sendUtterance(_ data: Data, quiet: Double? = nil) async {
         guard acceptsSpeech else {
             log.info("utterance audio ignorée (\(self.speechBlockedReason, privacy: .public))")
             return
@@ -1266,6 +1275,7 @@ public final class CallModel {
         awaitingReply = true
         notice = nil
         tSend = clock.now
+        quietBeforeSending = quiet
         tReplyStart = nil; gotFirstAudio = false; assistantAudible = false; lastLatencyMs = nil
         resetTurnState()
         do {
@@ -1411,6 +1421,8 @@ extension CallModel {
     private func playHeldReply() {
         guard let held = heldReply else { return }
         log.info("réponse retenue : aucune phrase ne vient, elle se joue")
+        // Ce délai-là est le nôtre, pas celui du trajet.
+        quietBeforeSending = nil
         forgetHeldReply()
         for pcm in held.sound {
             play(pcm)
@@ -1458,7 +1470,7 @@ extension CallModel {
         try await client.send(sentence)
         // Après elle : au pong, il a tourné la page.
         if droppingReply {
-            try await client.send(.ping)
+            try await sendPing()
         }
     }
     
@@ -1476,5 +1488,39 @@ extension CallModel {
         crossTalkSentAt = now
         let reply = replyCount
         Task { try? await client.send(.crossTalk(talk, reply: reply)) }
+    }
+}
+
+// MARK: - Le temps que prend un échange
+
+extension CallModel {
+    private func play(_ pcm: Data) {
+        if !gotFirstAudio, let t = tReplyStart {
+            gotFirstAudio = true
+            assistantAudible = true
+            let now = clock.now
+            perf.info("⏱️ TTS reply→1er son: \(String(format: "%.0f", ms(t.duration(to: now))), privacy: .public) ms")
+            if let s = tSend {
+                let latency = ms(s.duration(to: now))
+                perf.info("⏱️ LATENCE fin de parole → 1er son: \(String(format: "%.0f", latency), privacy: .public) ms")
+                lastLatencyMs = Int(latency.rounded())
+                reportDelay(start: ms(s.duration(to: t)), sound: latency)
+            }
+        }
+        audio?.enqueue(pcm)
+    }
+    
+    /// Une fois par phrase envoyée. Une annonce, qui ne répond à personne, ne compte pas.
+    private func reportDelay(start: Double, sound: Double) {
+        guard let quiet = quietBeforeSending else { return }
+        quietBeforeSending = nil
+        let delay = ExchangeDelay(turn: currentTurn, quiet: Int((quiet * 1000).rounded()), start: Int(start.rounded()),
+                                  sound: Int(sound.rounded()), ping: roundTrip.map { Int(ms($0).rounded()) })
+        Task { try? await client.send(.delay(delay)) }
+    }
+    
+    private func sendPing() async throws {
+        pingsUnderway.append(clock.now)
+        try await client.send(.ping)
     }
 }

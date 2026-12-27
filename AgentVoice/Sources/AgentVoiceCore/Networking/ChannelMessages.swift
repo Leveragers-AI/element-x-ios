@@ -4,6 +4,20 @@ struct ReplyAudioFormat: Codable, Sendable, Equatable {
     let format: String
     let rate: Int
     let channels: Int
+    
+    static let pcm = Self(format: "pcm_s16le", rate: 24000, channels: 1)
+}
+
+/// Un échange tel que la personne l'a vécu, en ms : des nombres seulement.
+struct ExchangeDelay: Sendable, Equatable {
+    var turn: Int
+    /// Du dernier mot à la phrase envoyée.
+    var quiet: Int
+    /// De la phrase envoyée à `reply_start`, puis au premier son.
+    var start: Int
+    var sound: Int
+    /// Le dernier aller-retour mesuré avec le serveur.
+    var ping: Int?
 }
 
 struct JournalEntry: Codable, Sendable, Equatable {
@@ -91,9 +105,9 @@ enum ServerMessage: Sendable, Equatable {
         case "reply_start":
             let a = obj["audio"] as? [String: Any]
             self = .replyStart(text: obj["text"] as? String ?? "",
-                               audio: ReplyAudioFormat(format: a?["format"] as? String ?? "pcm_s16le",
-                                                       rate: a?["rate"] as? Int ?? 24000,
-                                                       channels: a?["channels"] as? Int ?? 1),
+                               audio: ReplyAudioFormat(format: a?["format"] as? String ?? ReplyAudioFormat.pcm.format,
+                                                       rate: a?["rate"] as? Int ?? ReplyAudioFormat.pcm.rate,
+                                                       channels: a?["channels"] as? Int ?? ReplyAudioFormat.pcm.channels),
                                turn: obj["turn"] as? Int)
         case "reply_end": self = .replyEnd(text: obj["text"] as? String ?? "",
                                            turn: obj["turn"] as? Int)
@@ -163,6 +177,7 @@ enum ClientFrame: Sendable, Equatable {
     case speaking(Bool)
     /// `reply` : rang de la réponse de l'agent dans l'appel, accueil compris.
     case crossTalk(CrossTalk, reply: Int)
+    case delay(ExchangeDelay)
     case resync
     
     enum Encoded: Equatable {
@@ -188,6 +203,9 @@ enum ClientFrame: Sendable, Equatable {
             let levels = [("mic", talk.levels.mic), ("speaker", talk.levels.speaker), ("threshold", talk.levels.threshold)]
                 .map { #""\#($0)":\#(String(format: "%.3f", $1))"# }.joined(separator: ",")
             return .string(#"{"type":"audio","event":"\#(talk.event.rawValue)",\#(levels),"ms":\#(talk.ms),"route":"\#(talk.route.rawValue)","reply":\#(reply)}"#)
+        case .delay(let delay):
+            let ping = delay.ping.map { #","ping":\#($0)"# } ?? ""
+            return .string(#"{"type":"delay","turn":\#(delay.turn),"quiet":\#(delay.quiet),"start":\#(delay.start),"sound":\#(delay.sound)\#(ping)}"#)
         case .resync: return .string(#"{"type":"resync"}"#)
         }
     }

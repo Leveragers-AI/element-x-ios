@@ -399,7 +399,7 @@ final class CutInTheEngineTests: XCTestCase {
     private func mic() -> FakeMic {
         let time = Box(100.0)
         let audio = VoiceAudio(config: .call, asrLocale: Locale(identifier: "fr_FR"), localASR: false,
-                               eouURL: nil, tokens: FakeTokens(), now: { time.value })
+                               endOfTurn: nil, now: { time.value })
         let (cuts, dropped, bargeIns) = (cuts!, dropped!, bargeIns!)
         audio.onCrossTalk = { talk in (talk.event == .cut ? cuts : dropped).change { $0.append(talk) } }
         audio.onBargeIn = { bargeIns.change { $0 += 1 } }

@@ -6,6 +6,7 @@
 //
 
 import Combine
+import CryptoKit
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
@@ -112,7 +113,7 @@ final class VoiceServiceTests {
         service.accountDidChange()
         await eventually { self.callState.callableRoomIDs == [self.atlas] }
         callState.requestCall(roomID: atlas)
-        #expect(callState.isCallOpen)
+        #expect(callState.isCallOpen && !callState.needsSync)
         
         network["https://login.leveragers.com/v/one.example.com.json"] = .answer(404, "")
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -162,6 +163,86 @@ final class VoiceServiceTests {
         rooms.send([.mock(id: newRoomID, name: "New")])
         await eventually(timeout: .seconds(5)) { self.callState.callableRoomIDs == [self.atlas, newRoomID] }
         withExtendedLifetime(service) { }
+    }
+    
+    // MARK: - Through Matrix
+    
+    @Test("With a Voice account, the requests are device messages and the sync goes on during a call")
+    func voiceAccount() async throws {
+        network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"https://one.leveragers.com/voice","account":"@voice:one.example.com"}"#)
+        let channel = VoiceMatrixChannelMock()
+        let jane = accountWaitingForItsCallToken()
+        jane.deviceID = "PHONE"
+        jane.makeLeveragersVoiceChannelReturnValue = channel
+        activeClientProxy = jane
+        let service = makeService()
+        service.accountDidChange()
+        
+        await eventually { channel.sentMessages.count == 1 }
+        #expect(network.urls == ["https://login.leveragers.com/v/one.example.com.json"], "nothing goes to the server's address")
+        #expect(channel.sentMessages.first?.account == "@voice:one.example.com")
+        let message = try #require(channel.sentMessages.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.content.utf8)) as? [String: Any] })
+        #expect(message["device"] as? String == "PHONE")
+        let request = try #require((message["f"] as? [[String: Any]])?.first)
+        #expect(request["p"] as? String == "topics")
+        #expect(request["a"] as? String == "Bearer jane's")
+        
+        try channel.receive(sealedAnswer(#"{"topics":[{"label":"\#(atlas)","name":"Room"}]}"#, to: message), from: "@voice:one.example.com")
+        await eventually { self.callState.callableRoomIDs == [self.atlas] }
+        
+        #expect(!callState.needsSync)
+        callState.requestCall(roomID: atlas)
+        #expect(callState.isCallOpen && callState.needsSync, "the sync must go on in the background")
+        navigationRootCoordinator.setOverlayCoordinator(nil)
+        #expect(!callState.isCallOpen && !callState.needsSync)
+        await eventually { channel.sentMessages.count == 2 }
+        channel.receive(#"{"v":1,"s":"\#(sessionName(channel))","gone":true}"#, from: "@voice:one.example.com")
+        
+        // The account is gone from the file: the link is dropped, and the requests go to the address again.
+        network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"https://one.leveragers.com/voice"}"#)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await eventually { self.network.urls.last == "https://one.leveragers.com/voice/topics" }
+        await eventually { !channel.isListenedTo }
+        #expect(channel.sentMessages.count == 2, "the rooms, before the call and after it")
+    }
+    
+    @Test("The link is dropped with the account")
+    func switchAccountDuringLink() async {
+        network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"https://one.leveragers.com/voice","account":"@voice:one.example.com"}"#)
+        let channel = VoiceMatrixChannelMock()
+        let jane = clientProxy("@jane:one.example.com", token: "jane's")
+        jane.deviceID = "PHONE"
+        jane.makeLeveragersVoiceChannelReturnValue = channel
+        activeClientProxy = jane
+        let service = makeService()
+        service.accountDidChange()
+        await eventually { channel.isListenedTo && channel.sentMessages.count == 1 }
+        
+        activeClientProxy = clientProxy("@john:two.example.com", token: "john's")
+        service.accountDidChange()
+        await eventually { self.callState.callableRoomIDs == [self.nova] }
+        channel.receive(#"{"v":1,"s":"\#(sessionName(channel))","gone":true}"#, from: "@voice:one.example.com")
+        await eventually { !channel.isListenedTo }
+        #expect(network.urls.last == "https://two.leveragers.com/voice/topics")
+    }
+    
+    /// Clearing the cache gives the same account another session: the link of the former one leads nowhere.
+    @Test("The link follows the new session of the same account")
+    func replaceSession() async {
+        network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"https://one.leveragers.com/voice","account":"@voice:one.example.com"}"#)
+        let channels = [VoiceMatrixChannelMock(), VoiceMatrixChannelMock()]
+        let service = makeService()
+        for channel in channels {
+            let jane = clientProxy("@jane:one.example.com", token: "jane's")
+            jane.deviceID = "PHONE"
+            jane.makeLeveragersVoiceChannelReturnValue = channel
+            activeClientProxy = jane
+            service.accountDidChange()
+            await eventually { channel.isListenedTo && channel.sentMessages.count == 1 }
+        }
+        channels[0].receive(#"{"v":1,"s":"\#(sessionName(channels[0]))","gone":true}"#, from: "@voice:one.example.com")
+        await eventually { !channels[0].isListenedTo }
+        #expect(channels[0].sentMessages.count == 1)
     }
     
     // MARK: - The token
@@ -401,6 +482,22 @@ final class VoiceServiceTests {
     
     private nonisolated static func token(_ value: String, lifetime: UInt64 = 300) -> OpenIdToken {
         OpenIdToken(accessToken: value, tokenType: "Bearer", matrixServerName: "one.example.com", expiresInSeconds: lifetime)
+    }
+    
+    /// The first message of Voice in the session that `message` opens: the answer to its first request.
+    private func sealedAnswer(_ body: String, to message: [String: Any]) throws -> String {
+        let session = try #require(message["s"] as? String)
+        let key = try #require((message["key"] as? String).flatMap { Data(base64Encoded: $0) })
+        let frames = Data(#"[{"t":"res","id":1,"c":200,"len":\#(body.utf8.count)}]"#.utf8)
+        let sealed = try AES.GCM.seal(Data([0, 0, 0, UInt8(frames.count)]) + frames + Data(body.utf8),
+                                      using: SymmetricKey(data: key),
+                                      authenticating: Data("\(session):0".utf8))
+        return try #"{"v":1,"s":"\#(session)","n":0,"x":"\#(#require(sealed.combined).base64EncodedString())"}"#
+    }
+    
+    private func sessionName(_ channel: VoiceMatrixChannelMock) -> String {
+        let message = channel.sentMessages.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.content.utf8)) as? [String: Any] }
+        return message?["s"] as? String ?? ""
     }
     
     private func expectNothingAfterTheFile() async {

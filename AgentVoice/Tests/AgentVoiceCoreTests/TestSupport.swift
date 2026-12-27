@@ -66,6 +66,7 @@ final class FakeTokens: VoiceAccessTokenProviding {
 
 @MainActor
 final class FakeTransport: VoiceCallTransport {
+    var watchesSilence = false
     private(set) var requests: [URLRequest] = []
     private(set) var sent: [ClientFrame] = []
     private var continuation: AsyncStream<VoiceTransportEvent>.Continuation?
@@ -101,7 +102,7 @@ final class FakeTransport: VoiceCallTransport {
 
 extension CallAudioEnvironment {
     static let silent = CallAudioEnvironment(requestMicPermission: { true }, configureSession: { },
-                                             deactivateSession: { }, makeEngine: { _, _, _, _, _, _ in nil })
+                                             deactivateSession: { }, makeEngine: { _, _, _, _ in nil })
 }
 
 @MainActor
@@ -184,12 +185,12 @@ final class FakeMic {
     }
     
     /// Un silence, pendant lequel le jugement de fin de tour a le temps de revenir.
-    func pause(_ seconds: Double, checks: FakeFetch) async {
+    func pause(_ seconds: Double, judge: FakeJudge) async {
         for _ in 0..<Self.buffers(in: seconds) {
-            let before = checks.requests.count
+            let before = judge.heard.value.count
             hear(0)
             try? await Task.sleep(for: .milliseconds(1))
-            if checks.requests.count > before {
+            if judge.heard.value.count > before {
                 try? await Task.sleep(for: .milliseconds(20))
             }
         }
@@ -197,6 +198,19 @@ final class FakeMic {
     
     static func buffers(in seconds: Double) -> Int {
         Int((seconds * 16000 / Double(buffer)).rounded(.up))
+    }
+}
+
+/// Le jugement de fin de phrase, décidé par le test ; `nil` : il n'a pas pu juger.
+final class FakeJudge: Sendable {
+    let probability = Box<Float?>(0.9)
+    let heard = Box<[[Int16]]>([])
+    
+    var endOfTurn: VoiceAudio.EndOfTurn {
+        { [probability, heard] sound in
+            heard.change { $0.append(sound) }
+            return probability.value
+        }
     }
 }
 
@@ -254,7 +268,7 @@ extension VoiceAudio.Config {
 
 extension CallAudioEnvironment {
     /// Un vrai moteur qui ne démarre jamais : ni micro ni haut-parleur.
-    static func stopped(_ make: @escaping (_ tokens: VoiceAccessTokenProviding) -> VoiceAudio) -> CallAudioEnvironment {
+    static func stopped(_ make: @escaping () -> VoiceAudio) -> CallAudioEnvironment {
         let configured = Box(false)
         return CallAudioEnvironment(requestMicPermission: {
                                         // Chaque essai commence ici, que la session soit restée active ou non.
@@ -269,6 +283,6 @@ extension CallAudioEnvironment {
                                         configured.value = true
                                     },
                                     deactivateSession: { },
-                                    makeEngine: { _, _, _, _, _, tokens in make(tokens) })
+                                    makeEngine: { _, _, _, _ in make() })
     }
 }

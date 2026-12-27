@@ -4,23 +4,18 @@ import XCTest
 /// Une phrase entière, aussi longue soit-elle, et le temps qu'on lui laisse pour finir.
 @MainActor
 final class SentenceTests: XCTestCase {
-    private var checks: FakeFetch!
+    private var judge: FakeJudge!
     private var sent: Box<[Data]>!
     
     override func setUp() async throws {
-        checks = FakeFetch()
+        judge = FakeJudge()
         sent = Box([])
-        judge(finished: true)
-    }
-    
-    private func judge(finished: Bool) {
-        checks.handler = { _ in (200, Data(#"{"prob":\#(finished ? 0.9 : 0.1),"finalize":\#(finished),"ms":5}"#.utf8)) }
     }
     
     private func mic(checked: Bool = true, transcriber: SpeechTranscribing? = nil) -> FakeMic {
         let time = Box(100.0)
         let audio = VoiceAudio(config: .call, asrLocale: Locale(identifier: "fr_FR"), localASR: false,
-                               eouURL: checked ? testConfiguration.eouURL : nil, tokens: FakeTokens(), fetch: checks.fetch,
+                               endOfTurn: checked ? judge.endOfTurn : nil,
                                transcriber: transcriber, now: { time.value })
         let sent = sent!
         audio.onUtterance = { data in sent.change { $0.append(data) } }
@@ -31,7 +26,7 @@ final class SentenceTests: XCTestCase {
     private func silenceBeforeSending(_ mic: FakeMic, atMost limit: Double = 5) async -> Double {
         var silence = 0.0
         while sent.value.isEmpty, silence < limit {
-            await mic.pause(0.01, checks: checks)
+            await mic.pause(0.01, judge: judge)
             silence += Double(FakeMic.buffer) / 16000
         }
         return silence
@@ -43,25 +38,25 @@ final class SentenceTests: XCTestCase {
         let mic = mic()
         for (speech, pause) in [(4.0, 0.3), (5, 0.5), (8, 1.0), (8, 1.3), (10, 1.8), (10, 1.8), (15, 0)] {
             mic.speak(speech)
-            await mic.pause(pause, checks: checks)
+            await mic.pause(pause, judge: judge)
         }
         XCTAssertEqual(sent.value.count, 0, "cut in the middle")
-        XCTAssertGreaterThan(checks.requests.count, 4, "every pause was judged finished")
-        await mic.pause(3, checks: checks)
+        XCTAssertGreaterThan(judge.heard.value.count, 4, "every pause was judged finished")
+        await mic.pause(3, judge: judge)
         XCTAssertEqual(sent.value.count, 1)
     }
     
     func testTheEndOfTheSentenceIsJudgedOnWhatWasJustSaid() async throws {
-        judge(finished: false)
+        judge.probability.value = 0.1
         let mic = mic()
         for second in 0..<45 {
             mic.speak(1, level: 0.05 + Double(second) / 1000)
         }
-        await mic.pause(0.5, checks: checks)
-        let body = try XCTUnwrap(checks.requests.first?.httpBody)
+        await mic.pause(0.5, judge: judge)
+        let judged = try XCTUnwrap(judge.heard.value.first)
         // Le jugement part au cinquième tampon de silence.
-        let heard = mic.heard.dropLast(FakeMic.buffer * (FakeMic.buffers(in: 0.5) - 5)).suffix(8 * 16000)
-        XCTAssertEqual(body, Array(heard).withUnsafeBytes { Data($0) })
+        let heard = mic.heard.dropLast(FakeMic.buffer * (FakeMic.buffers(in: 0.5) - 5)).suffix(30 * 16000)
+        XCTAssertEqual(judged, Array(heard))
     }
     
     func testTheFallbackSoundIsTheLastThirtySeconds() throws {
@@ -88,35 +83,35 @@ final class SentenceTests: XCTestCase {
     }
     
     func testPausesCountInTheLengthOfASentence() async {
-        judge(finished: false)
+        judge.probability.value = 0.1
         let mic = mic()
         for _ in 0..<4 {
             for _ in 0..<118 {
                 mic.hear(0.1, samples: 16000)
             }
-            await mic.pause(2, checks: checks)
+            await mic.pause(2, judge: judge)
         }
         XCTAssertEqual(sent.value.count, 1, "8 minutes, pauses included")
     }
     
     func testTheServerHearsEveryTenSecondsThatThePersonSpeaks() async {
-        judge(finished: false)
+        judge.probability.value = 0.1
         let mic = mic()
         let reports = Box<[(on: Bool, at: Double)]>([])
         let time = mic.time
         let start = time.value
         mic.audio.onUserSpeaking = { on in reports.change { $0.append((on, time.value - start)) } }
         mic.speak(18)
-        await mic.pause(3, checks: checks)
+        await mic.pause(3, judge: judge)
         mic.speak(14)
         XCTAssertEqual(reports.value.map(\.on), [true, true, true, true])
         for (report, expected) in zip(reports.value, [0.1, 10.1, 20.1, 30.1]) {
             XCTAssertEqual(report.at, expected, accuracy: 0.4)
         }
-        await mic.pause(4.2, checks: checks)
+        await mic.pause(4.2, judge: judge)
         XCTAssertEqual(reports.value.last?.on, false)
         let count = reports.value.count
-        await mic.pause(12, checks: checks)
+        await mic.pause(12, judge: judge)
         XCTAssertEqual(reports.value.count, count, "nothing more once the sentence is over")
     }
     
@@ -139,24 +134,24 @@ final class SentenceTests: XCTestCase {
     func testResumingInTimeContinuesTheSentence() async {
         let mic = mic()
         mic.speak(30)
-        await mic.pause(1.7, checks: checks)
-        XCTAssertEqual(checks.requests.count, 1, "judged finished once, then only waited for")
+        await mic.pause(1.7, judge: judge)
+        XCTAssertEqual(judge.heard.value.count, 1, "judged finished once, then only waited for")
         mic.speak(1)
-        await mic.pause(1.7, checks: checks)
+        await mic.pause(1.7, judge: judge)
         XCTAssertEqual(sent.value.count, 0, "the verdict of the first pause does not hold for the second")
-        await mic.pause(0.5, checks: checks)
+        await mic.pause(0.5, judge: judge)
         XCTAssertEqual(sent.value.count, 1)
     }
     
     func testTheCeilingsStay() async {
-        judge(finished: false)
+        judge.probability.value = 0.1
         let unfinished = mic()
         unfinished.speak(40)
         let healthy = await silenceBeforeSending(unfinished)
         XCTAssertEqual(healthy, 4.0, accuracy: 0.1)
         
         sent.value = []
-        checks.handler = { _ in (503, Data()) }
+        judge.probability.value = nil
         let degraded = mic()
         degraded.speak(40)
         let broken = await silenceBeforeSending(degraded)
@@ -188,13 +183,16 @@ final class SentenceTests: XCTestCase {
     
     // MARK: - Texte attendu
     
-    func testAClosedSentenceKeepsTheFloorUntilItsTextIsTaken() {
+    func testAClosedSentenceKeepsTheFloorUntilItsTextIsTaken() throws {
         let mic = mic(checked: false)
         mic.speak(1)
         mic.close()
         XCTAssertEqual(mic.audio.voice.speech, 0)
         XCTAssertTrue(mic.audio.voice.hasTheFloor)
-        XCTAssertEqual(mic.audio.takeClosedSentence().speech, 1, accuracy: 0.15)
+        mic.time.change { $0 += 0.5 }
+        let sentence = mic.audio.takeClosedSentence()
+        XCTAssertEqual(sentence.speech, 1, accuracy: 0.15)
+        XCTAssertEqual(try XCTUnwrap(sentence.quiet), 4.5, accuracy: 0.2, "the silence, and what its text took")
         XCTAssertFalse(mic.audio.voice.hasTheFloor)
     }
     

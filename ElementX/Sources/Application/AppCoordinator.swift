@@ -704,6 +704,16 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                                            userIndicatorController: userIndicatorController)
         voiceService = VoiceService(frontDoorURL: appSettings.leveragersFrontDoorURL, context: context)
         voiceService?.follow(userSessionManager)
+        
+        VoiceCallState.shared.needsSyncPublisher
+            .removeDuplicates()
+            .dropFirst()
+            .filter { !$0 }
+            .sink { [weak self] _ in
+                guard UIApplication.shared.applicationState == .background else { return }
+                self?.scheduleDelayedPauseServices()
+            }
+            .store(in: &cancellables)
     }
     
     private func handleAccountRemoval(userID: String) {
@@ -864,6 +874,10 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     private func pauseClientServices(isBackgroundTask: Bool) async {
         if isBackgroundTask, UIApplication.shared.applicationState == .active {
             // Attempt to pause the background task services cleanly, only if the app not already running
+            return
+        }
+        // Leveragers Voice: the call goes through the sync. `configureVoice` pauses the services once it ends.
+        if isBackgroundTask, VoiceCallState.shared.needsSync {
             return
         }
         

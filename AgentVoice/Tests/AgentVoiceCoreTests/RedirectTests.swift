@@ -15,11 +15,14 @@ final class RedirectTests: XCTestCase {
         server.stop()
     }
     
-    func testWhatThePersonSaysIsNotSentElsewhere() async throws {
-        let detector = try EndOfTurnDetector(url: XCTUnwrap(URL(string: "http://localhost:\(server.port)/voice/eou")), tokens: FakeTokens())
-        let probability = await detector.endOfTurnProbability(int16: [1, 2, 3])
-        XCTAssertNil(probability)
-        XCTAssertEqual(server.requests, ["POST /voice/eou"])
+    func testWhatThePersonSendsIsNotSentElsewhere() async throws {
+        var request = try VoiceHTTP.request(XCTUnwrap(URL(string: "http://localhost:\(server.port)/voice/upload")), method: "POST")
+        request.httpBody = Data([1, 2, 3])
+        let upload = request
+        await assertThrows(VoiceRequestError.server(status: 307)) {
+            _ = try await VoiceHTTP.load(upload, with: FakeTokens(), fetch: VoiceHTTP.urlSessionFetch)
+        }
+        XCTAssertEqual(server.requests, ["POST /voice/upload"])
     }
     
     func testARedirectIsAnError() async throws {

@@ -5,6 +5,8 @@ private let log = Logger(subsystem: "com.leveragers.agentvoice", category: "fron
 
 public struct VoiceServerConfiguration: Sendable, Equatable {
     public let server: URL
+    /// The Matrix account of Voice, when it is reached by device messages rather than at its address.
+    public let account: String?
     
     /// The person's token is sent to no other host. A build can name one more domain, `voiceHostDomain` in its Info.plist.
     private static let allowedDomains = domains(adding: Bundle.main.object(forInfoDictionaryKey: "voiceHostDomain") as? String)
@@ -14,17 +16,20 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         case wrongVersion
         case insecureServer
         case foreignServerHost
+        case foreignAccount
     }
     
-    public init(server: URL, allowLocalhost: Bool = false) throws {
+    public init(server: URL, account: String? = nil, allowLocalhost: Bool = false) throws {
         if !(allowLocalhost && Self.isLocalhost(server)) {
             guard Self.isPlainHTTPS(server) else { throw ValidationError.insecureServer }
             guard Self.isAccepted(server, domains: Self.allowedDomains) else { throw ValidationError.foreignServerHost }
         }
         self.server = server
+        self.account = account
     }
     
-    public init(fileData: Data, allowLocalhost: Bool = false) throws {
+    /// `chatServer`: the one of the person's account, which the account of Voice has to be on too.
+    public init(fileData: Data, chatServer: String, allowLocalhost: Bool = false) throws {
         guard let obj = try? JSONSerialization.jsonObject(with: fileData) as? [String: Any] else {
             throw ValidationError.unreadable
         }
@@ -34,7 +39,10 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         guard let serverString = obj["server"] as? String, let server = URL(string: serverString) else {
             throw ValidationError.unreadable
         }
-        try self.init(server: server, allowLocalhost: allowLocalhost)
+        if let account = obj["account"], !Self.isUserID(account, of: chatServer) {
+            throw ValidationError.foreignAccount
+        }
+        try self.init(server: server, account: obj["account"] as? String, allowLocalhost: allowLocalhost)
     }
     
     // MARK: - Validation helpers
@@ -45,6 +53,12 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
     
     static func isAccepted(_ server: URL, domains: [String]) -> Bool {
         domains.contains { host(server, isUnder: $0) }
+    }
+    
+    private static func isUserID(_ account: Any, of chatServer: String) -> Bool {
+        guard let account = account as? String, account.utf8.count <= 255 else { return false }
+        let escaped = NSRegularExpression.escapedPattern(for: chatServer)
+        return account.range(of: "^@[a-z0-9._=/+-]+:\(escaped)\\z", options: .regularExpression) != nil
     }
     
     private static func isPlainHTTPS(_ url: URL) -> Bool {
@@ -88,6 +102,9 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
             URLQueryItem(name: "lang", value: language.rawValue),
             URLQueryItem(name: "voice", value: voice.rawValue)
         ]
+        if ReplyDecoder.readsOpus {
+            items.append(URLQueryItem(name: "audio", value: "opus"))
+        }
         if streamASR {
             items.append(URLQueryItem(name: "asr", value: "stream"))
         }
@@ -102,10 +119,6 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
         url("topics")
     }
     
-    public var eouURL: URL {
-        url("eou")
-    }
-    
     public func attachmentURL(roomID: String, path: String, inline: Bool = false) -> URL {
         var items = [URLQueryItem(name: "topic", value: roomID), URLQueryItem(name: "path", value: path)]
         if inline {
@@ -115,13 +128,14 @@ public struct VoiceServerConfiguration: Sendable, Equatable {
     }
 }
 
-/// The address of the Voice server of a chat server, published in `v/<chat server>.json`. No file: no Voice there.
+/// Where the Voice server of a chat server is, published in `v/<chat server>.json`. No file: no Voice there.
 /// The last good copy is kept for each chat server.
 public final class VoiceFrontDoor: @unchecked Sendable {
     public static let fetchTimeout: TimeInterval = 8
     public static let debugOverrideKey = "voice.debugFrontDoorURL"
     
     private let fileURL: URL
+    private let chatServer: String
     private let storeKey: String
     private let store: UserDefaults
     private let fetch: VoiceFetch
@@ -130,6 +144,7 @@ public final class VoiceFrontDoor: @unchecked Sendable {
     
     public init(frontDoorURL: URL, chatServer: String, store: UserDefaults = .standard, fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
         fileURL = frontDoorURL.appending(components: "v", "\(chatServer).json")
+        self.chatServer = chatServer
         storeKey = "voice.address.\(chatServer)"
         self.store = store
         self.fetch = fetch
@@ -137,7 +152,7 @@ public final class VoiceFrontDoor: @unchecked Sendable {
         guard Self.debugOverride() == nil else { return }
         #endif
         if let data = store.data(forKey: storeKey) {
-            _current = try? VoiceServerConfiguration(fileData: data)
+            _current = try? VoiceServerConfiguration(fileData: data, chatServer: chatServer)
         }
     }
     
@@ -149,7 +164,7 @@ public final class VoiceFrontDoor: @unchecked Sendable {
     public func refresh() async -> VoiceServerConfiguration? {
         #if DEBUG
         if let override = Self.debugOverride() {
-            let config = await Self.loadOverride(override, fetch: fetch)
+            let config = await Self.loadOverride(override, chatServer: chatServer, fetch: fetch)
             lock.withLock { _current = config }
             return config
         }
@@ -168,7 +183,7 @@ public final class VoiceFrontDoor: @unchecked Sendable {
                 return current
             }
             do {
-                let config = try VoiceServerConfiguration(fileData: data)
+                let config = try VoiceServerConfiguration(fileData: data, chatServer: chatServer)
                 store.set(data, forKey: storeKey)
                 lock.withLock { _current = config }
                 return config
@@ -196,7 +211,7 @@ public final class VoiceFrontDoor: @unchecked Sendable {
         return raw
     }
     
-    static func loadOverride(_ value: String, fetch: VoiceFetch) async -> VoiceServerConfiguration? {
+    static func loadOverride(_ value: String, chatServer: String, fetch: VoiceFetch) async -> VoiceServerConfiguration? {
         let data: Data?
         if value.hasPrefix("/") {
             data = FileManager.default.contents(atPath: value)
@@ -215,7 +230,7 @@ public final class VoiceFrontDoor: @unchecked Sendable {
             return nil
         }
         log.info("address: from the DEBUG override")
-        return try? VoiceServerConfiguration(fileData: data, allowLocalhost: true)
+        return try? VoiceServerConfiguration(fileData: data, chatServer: chatServer, allowLocalhost: true)
     }
     #endif
 }

@@ -95,6 +95,11 @@ final class ClientFrameTests: XCTestCase {
         XCTAssertEqual(ClientFrame.speaking(true).encoded, .string(#"{"type":"speaking","on":true}"#))
         XCTAssertEqual(ClientFrame.audio(Data([1, 2])).encoded, .data(Data([1, 2])))
         let talk = CrossTalk(event: .cut, levels: CrossLevels(mic: 0.041, speaker: 0.12, threshold: 1.0 / 20), ms: 240, route: .speaker)
+        let delay = ExchangeDelay(turn: 3, quiet: 520, start: 1650, sound: 2310, ping: 430)
+        XCTAssertEqual(ClientFrame.delay(delay).encoded,
+                       .string(#"{"type":"delay","turn":3,"quiet":520,"start":1650,"sound":2310,"ping":430}"#))
+        XCTAssertEqual(ClientFrame.delay(.init(turn: 3, quiet: 0, start: 1, sound: 2)).encoded,
+                       .string(#"{"type":"delay","turn":3,"quiet":0,"start":1,"sound":2}"#))
         XCTAssertEqual(ClientFrame.crossTalk(talk, reply: 3).encoded,
                        .string(#"{"type":"audio","event":"cut","mic":0.041,"speaker":0.120,"threshold":0.050,"ms":240,"route":"speaker","reply":3}"#))
         guard case .string(let s) = ClientFrame.utterance("Il a dit \"oui\"\n").encoded,

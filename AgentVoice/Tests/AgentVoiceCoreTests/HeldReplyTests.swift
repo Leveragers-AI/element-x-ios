@@ -65,9 +65,9 @@ final class HeldReplyTests: XCTestCase {
         engines = []
         let time = Box(100.0)
         model = CallModel(configuration: testConfiguration, tokens: FakeTokens(), fetch: FakeFetch().fetch, transport: transport,
-                          audio: .stopped { [unowned self] tokens in
+                          audio: .stopped { [unowned self] in
                               let audio = VoiceAudio(config: .call, asrLocale: Locale(identifier: "fr_FR"), localASR: false,
-                                                     streamASR: listening == .byTheServer, eouURL: nil, tokens: tokens,
+                                                     streamASR: listening == .byTheServer, endOfTurn: nil,
                                                      transcriber: listening == .onDevice ? transcriber : nil, now: { time.value })
                               audio.setRoute(.speaker)
                               engines.append(audio)

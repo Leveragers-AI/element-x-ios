@@ -7,6 +7,7 @@
 
 @preconcurrency import MatrixRustSDK
 
+import AgentVoiceCore
 import AnalyticsEvents
 import AVFoundation
 import CallKit
@@ -4386,6 +4387,34 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return await leveragersVoiceTokenClosure()
         } else {
             return leveragersVoiceTokenReturnValue
+        }
+    }
+    //MARK: - makeLeveragersVoiceChannel
+
+    private let makeLeveragersVoiceChannelCallsCountLock = NSLock()
+    private nonisolated(unsafe) var makeLeveragersVoiceChannelUnderlyingCallsCount = 0
+    var makeLeveragersVoiceChannelCallsCount: Int {
+        get { makeLeveragersVoiceChannelCallsCountLock.withLock { makeLeveragersVoiceChannelUnderlyingCallsCount } }
+        set { makeLeveragersVoiceChannelCallsCountLock.withLock { makeLeveragersVoiceChannelUnderlyingCallsCount = newValue } }
+    }
+    var makeLeveragersVoiceChannelCalled: Bool {
+        return makeLeveragersVoiceChannelCallsCount > 0
+    }
+
+    private let makeLeveragersVoiceChannelReturnValueLock = NSLock()
+    private nonisolated(unsafe) var makeLeveragersVoiceChannelUnderlyingReturnValue: MatrixVoiceChannel!
+    var makeLeveragersVoiceChannelReturnValue: MatrixVoiceChannel! {
+        get { makeLeveragersVoiceChannelReturnValueLock.withLock { makeLeveragersVoiceChannelUnderlyingReturnValue } }
+        set { makeLeveragersVoiceChannelReturnValueLock.withLock { makeLeveragersVoiceChannelUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var makeLeveragersVoiceChannelClosure: (() -> MatrixVoiceChannel)?
+
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel {
+        makeLeveragersVoiceChannelCallsCountLock.withLock { makeLeveragersVoiceChannelUnderlyingCallsCount += 1 }
+        if let makeLeveragersVoiceChannelClosure = makeLeveragersVoiceChannelClosure {
+            return makeLeveragersVoiceChannelClosure()
+        } else {
+            return makeLeveragersVoiceChannelReturnValue
         }
     }
     //MARK: - leveragersStateEvent

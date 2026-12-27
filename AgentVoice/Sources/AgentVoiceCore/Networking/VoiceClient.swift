@@ -13,6 +13,9 @@ enum VoiceTransportEvent: Sendable, Equatable {
 
 @MainActor
 protocol VoiceCallTransport: AnyObject {
+    /// Whether it ends by itself a call that Voice no longer answers. Through Matrix, a call outlives a long lack of network.
+    var watchesSilence: Bool { get }
+    
     func connect(_ request: URLRequest) -> AsyncStream<VoiceTransportEvent>
     func send(_ frame: ClientFrame) async throws
     func close()
@@ -49,6 +52,8 @@ private final class SocketOpenWatcher: RedirectRefusingDelegate, URLSessionWebSo
 
 @MainActor
 final class VoiceClient: VoiceCallTransport {
+    let watchesSilence = false
+    
     private var task: URLSessionWebSocketTask?
     private let opener = SocketOpenWatcher()
     private lazy var session: URLSession = {
