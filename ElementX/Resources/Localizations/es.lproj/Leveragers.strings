@@ -1,0 +1,28 @@
+/* Leveragers: our own texts in Spanish. Only Voice so far: the others show in English. */
+
+/* Voice: Element's voice messages while a Voice call is open. */
+"voice_unavailable_during_call" = "No disponible durante una llamada";
+/* Voice: title of the call card in a room's timeline, after a call with its agent. */
+"voice_call_card_title" = "Llamada de voz";
+/* Voice: duration of a call under a minute, in seconds. */
+"voice_call_card_duration_seconds" = "%1$d s";
+/* Voice: duration of a call, in minutes. */
+"voice_call_card_duration_minutes" = "%1$d min";
+/* Voice: button of the call card, calling the agent again. */
+"voice_call_card_call_again" = "Volver a llamar";
+/* Voice settings: which voice the agents speak with, then its two choices and the note under them. */
+"voice_settings_agent_voice" = "Voz de los agentes";
+"voice_settings_agent_voice_female" = "Femenina";
+"voice_settings_agent_voice_male" = "Masculina";
+"voice_settings_agent_voice_footer" = "La voz que elijas se aplicará a partir de tu próxima llamada.";
+/* Voice settings: title of the section, then the microphone permission and its three states. */
+"voice_settings_title" = "Voice";
+"voice_settings_microphone" = "Micrófono";
+"voice_settings_microphone_allowed" = "Permitido";
+"voice_settings_microphone_denied" = "No permitido";
+"voice_settings_microphone_denied_hint" = "Toca para abrir Ajustes";
+"voice_settings_microphone_undetermined" = "Permitir";
+/* Voice: the call button of an agent room, in the composer. */
+"voice_call_button" = "Llamar a %1$@";
+/* Voice: the call button while a call is open in another room. */
+"voice_call_button_busy" = "Ya hay una llamada abierta con %1$@.";
