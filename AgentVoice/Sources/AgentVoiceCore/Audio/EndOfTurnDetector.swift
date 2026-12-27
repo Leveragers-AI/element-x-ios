@@ -1,62 +1,61 @@
+import CoreML
 import Foundation
 import os
 
 private let log = Logger(subsystem: "com.leveragers.agentvoice", category: "end-of-turn")
 
-final class EndOfTurnDetector: @unchecked Sendable {
-    private let url: URL
-    private let tokens: VoiceAccessTokenProviding
-    private let fetch: VoiceFetch
-    private let timeout: TimeInterval = 3.0
+/// La probabilité que la phrase soit finie, d'après le ton des dernières secondes. Rien ne quitte l'iPhone.
+///
+/// Smart Turn v3.2 (Daily, BSD-2, `smart_turn-LICENSE.txt`), converti en Core ML par
+/// `huggingface.co/aufklarer/Smart-Turn-v3.2-CoreML`, révision 75f0697.
+final class EndOfTurnDetector: Sendable {
+    static let window = 8 * 16000
     
-    init(url: URL, tokens: VoiceAccessTokenProviding, fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
-        self.url = url
-        self.tokens = tokens
-        self.fetch = fetch
-        log.info("Fin de tour — endpoint=\(url.path, privacy: .public)")
-    }
+    private let model = OSAllocatedUnfairLock<MLModel?>(uncheckedState: nil)
+    /// Finie quand le modèle est prêt, ou qu'il ne le sera pas.
+    let loading: Task<Void, Never>
     
-    func endOfTurnProbability(int16 pcm: [Int16]) async -> Float? {
-        let maxSamples = 8 * 16000
-        let start = max(0, pcm.count - maxSamples)
-        let n = pcm.count - start
-        var body = Data(count: n * 2)
-        body.withUnsafeMutableBytes { dst in
-            pcm.withUnsafeBufferPointer { src in
-                let s = (src.baseAddress! + start)
-                dst.baseAddress!.copyMemory(from: UnsafeRawPointer(s), byteCount: n * 2)
+    init(url: URL? = Bundle.module.url(forResource: "smart_turn", withExtension: "mlmodelc")) {
+        loading = Task.detached(priority: .userInitiated) { [model] in
+            let configuration = MLModelConfiguration()
+            // Pour la puce neuronale, le système compile d'abord le modèle : cela a pris 112 s sur un Mac.
+            configuration.computeUnits = .cpuOnly
+            let start = ContinuousClock.now
+            do {
+                guard let url else { throw CocoaError(.fileNoSuchFile) }
+                let loaded = try MLModel(contentsOf: url, configuration: configuration)
+                model.withLockUnchecked { $0 = loaded }
+                log.info("détecteur prêt en \(start.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+            } catch {
+                log.error("détecteur absent : \(error.localizedDescription, privacy: .public)")
             }
         }
-        
-        var req = VoiceHTTP.request(url, method: "POST", timeout: timeout)
-        req.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
-        req.httpBody = body
-        
-        let t0 = Date()
+    }
+    
+    /// `nil` tant que le modèle n'est pas prêt : la phrase part alors au bout d'un silence.
+    func endOfTurnProbability(int16 pcm: [Int16]) async -> Float? {
+        guard let model = model.withLockUnchecked({ $0 }) else { return nil }
         do {
-            let (data, resp) = try await VoiceHTTP.send(req, with: tokens, fetch: fetch)
-            guard let http = resp as? HTTPURLResponse else { return nil }
-            if http.statusCode == 503 {
-                log.error("EOU: 503 — indisponible")
-                return nil
-            }
-            if http.statusCode != 200 {
-                log.error("EOU: HTTP \(http.statusCode, privacy: .public)")
-                return nil
-            }
-            let r = try JSONDecoder().decode(EOUResponse.self, from: data)
-            let ms = Int(Date().timeIntervalSince(t0) * 1000)
-            log.info("EOU prob=\(r.prob, privacy: .public) finalize=\(r.finalize, privacy: .public) total=\(ms)ms")
-            return Float(r.prob)
+            let start = ContinuousClock.now
+            let input = try MLDictionaryFeatureProvider(dictionary: ["audio": Self.input(pcm)])
+            guard let probability = try await model.prediction(from: input).featureValue(for: "probability")?.multiArrayValue?[0].floatValue else { return nil }
+            log.info("fin de tour : p=\(probability, privacy: .public) en \(start.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+            return probability
         } catch {
-            log.error("EOU: appel KO (\(error.localizedDescription, privacy: .public))")
+            log.error("fin de tour : \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
     
-    private struct EOUResponse: Decodable {
-        let prob: Double
-        let finalize: Bool
-        let ms: Int
+    /// Les huit dernières secondes ; une phrase plus courte finit la fenêtre, le début reste muet.
+    static func input(_ pcm: [Int16]) throws -> MLMultiArray {
+        let heard = pcm.suffix(window)
+        let input = try MLMultiArray(shape: [1, NSNumber(value: window)], dataType: .float32)
+        input.withUnsafeMutableBufferPointer(ofType: Float32.self) { samples, _ in
+            let silence = window - heard.count
+            samples[..<silence].update(repeating: 0)
+            for (i, sample) in heard.enumerated() { samples[silence + i] = Float32(sample) / 32768 }
+        }
+        return input
     }
 }

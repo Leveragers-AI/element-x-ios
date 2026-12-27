@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import AgentVoiceCore
 import Combine
 import ElementCall
 import Foundation
@@ -290,6 +291,9 @@ protocol ClientProxyProtocol: AnyObject {
     
     /// Leveragers: a short-lived token that proves who this account is to the Voice server. It opens nothing on the homeserver.
     func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError>
+    
+    /// Leveragers: the device messages that carry the calls with the agents, for the chat servers where Voice has an account.
+    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel
     
     /// Leveragers: the agents chosen for the rooms of this account.
     var roomAgentStore: RoomAgentStore { get }

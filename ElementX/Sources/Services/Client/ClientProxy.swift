@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import AgentVoiceCore
 @preconcurrency import Combine
 import CryptoKit
 import ElementCall
@@ -885,6 +886,10 @@ class ClientProxy: ClientProxyProtocol {
             MXLog.error("Failed requesting the Voice token with error: \(error)")
             return .failure(.sdkError(error))
         }
+    }
+    
+    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel {
+        VoiceMatrixChannel(client: client)
     }
     
     func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError> {
