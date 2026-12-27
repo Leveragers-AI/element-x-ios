@@ -63,11 +63,10 @@ public enum VoiceBrand {
     /// red-600: hang up.
     public static let danger = Color(voiceHex: 0xDC2626)
     
-    // MARK: Dark surfaces (Live Activity, minimized pill)
+    // MARK: Dark surfaces (Live Activity)
     
-    /// Background of the lock-screen card and of the pill.
+    /// Background of the lock-screen card.
     public static let night = Color(voiceHex: 0x151E31)
-    public static let nightTop = Color(voiceHex: 0x1F2C42)
     public static let nightBottom = Color(voiceHex: 0x121A2C)
     /// Indigo lifted for dark backgrounds: the floor is mine.
     public static let nightMine = Color(voiceHex: 0x8B93FF)
