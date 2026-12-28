@@ -12,6 +12,7 @@ import UIKit
 
 enum HomeScreenViewModelAction {
     case presentRoom(roomIdentifier: String)
+    case presentEvent(eventID: String, roomID: String)
     case detachRoom(roomIdentifier: String)
     case presentRoomDetails(roomIdentifier: String)
     case presentReportRoom(roomIdentifier: String)
@@ -135,6 +136,8 @@ struct HomeScreenViewState: BindableState {
     var areFiltersEnabled = true
     /// Whether the navigation bar only holds the settings and new room buttons.
     var hasSimplifiedHeader = false
+    /// Leveragers: the search through the messages, available once the search field has been used.
+    var messageSearch: SearchScreenViewModel.Context?
     
     var visibleRooms: [HomeScreenRoom] {
         if roomListMode == .skeletons || roomListMode == .awaitingCachedRooms {
@@ -150,6 +153,11 @@ struct HomeScreenViewState: BindableState {
         (1...10).map { _ in
             HomeScreenRoom.placeholder()
         }
+    }
+    
+    /// Leveragers: there's nothing to switch between until something is typed.
+    var shouldShowSearchModePicker: Bool {
+        messageSearch != nil && bindings.isSearchFieldFocused && !bindings.searchQuery.isEmpty
     }
     
     /// Used to hide all the rooms when the search field is focused and the query is empty
@@ -176,6 +184,8 @@ struct HomeScreenViewStateBindings {
     var filtersState: RoomListFiltersState
     var searchQuery = ""
     var isSearchFieldFocused = false
+    /// Leveragers: what the search field looks through.
+    var searchMode = SearchScreenMode.rooms
     
     var alertInfo: AlertInfo<UUID>?
     var leaveRoomAlertItem: LeaveRoomAlertItem?

@@ -184,13 +184,7 @@ class ClientProxy: ClientProxyProtocol {
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
         let searchUserID = try client.userId()
-        searchService = SearchServiceProxy(searchService: client.searchService(),
-                                           timelineItemFactory: RoomTimelineItemFactory(userID: searchUserID,
-                                                                                        attributedStringBuilder: AttributedStringBuilder(cacheKey: "search",
-                                                                                                                                         mentionBuilder: PlainMentionBuilder(),
-                                                                                                                                         permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
-                                                                                                                                         rendersEmoticonsAsImages: false),
-                                                                                        stateEventStringBuilder: RoomStateEventStringBuilder(userID: searchUserID)))
+        searchService = Self.makeSearchService(client: client, userID: searchUserID, userSettings: userSettings)
         
         capabilities = HomeserverCapabilitiesProxy(underlyingCapabilities: client.homeserverCapabilities())
         
@@ -423,6 +417,20 @@ class ClientProxy: ClientProxyProtocol {
         }
         
         await transitionServices(to: .suspended).value
+    }
+    
+    func makeSearchService() -> SearchServiceProxyProtocol {
+        Self.makeSearchService(client: client, userID: userID, userSettings: userSettings)
+    }
+    
+    private static func makeSearchService(client: ClientProtocol, userID: String, userSettings: UserSettings) -> SearchServiceProxyProtocol {
+        SearchServiceProxy(searchService: client.searchService(),
+                           timelineItemFactory: RoomTimelineItemFactory(userID: userID,
+                                                                        attributedStringBuilder: AttributedStringBuilder(cacheKey: "search",
+                                                                                                                         mentionBuilder: PlainMentionBuilder(),
+                                                                                                                         permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
+                                                                                                                         rendersEmoticonsAsImages: false),
+                                                                        stateEventStringBuilder: RoomStateEventStringBuilder(userID: userID)))
     }
     
     func startSearchBackfill(strategy: SearchBackfillStrategy) {

@@ -397,6 +397,13 @@ extension PreviewTests {
     }
 
     @Test
+    func homeScreenMessageSearchResults() async throws {
+        for (index, preview) in HomeScreenMessageSearchResults_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func homeScreenMultiAccountGestureBanner() async throws {
         for (index, preview) in HomeScreenMultiAccountGestureBanner_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
@@ -1169,6 +1176,13 @@ extension PreviewTests {
     @Test
     func roomScreen() async throws {
         for (index, preview) in RoomScreen_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func roomSearchScreen() async throws {
+        for (index, preview) in RoomSearchScreen_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }

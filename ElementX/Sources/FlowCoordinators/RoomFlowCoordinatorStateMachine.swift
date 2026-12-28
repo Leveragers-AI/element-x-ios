@@ -70,6 +70,7 @@ extension RoomFlowCoordinator {
         case resolveSendFailure(previousState: State)
         case knockRequestsList(previousState: State)
         case mediaEventsTimeline(previousState: State)
+        case messageSearch(previousState: State)
         case securityAndPrivacy(previousState: State)
         case manageAuthorizedSpacesScreen(previousState: State)
         case reportRoom(previousState: State)
@@ -174,6 +175,9 @@ extension RoomFlowCoordinator {
         
         case presentMediaEventsTimeline
         case dismissMediaEventsTimeline
+        
+        case presentMessageSearch
+        case dismissMessageSearch
         
         case presentSecurityAndPrivacyScreen
         case dismissSecurityAndPrivacyScreen
@@ -341,6 +345,11 @@ extension RoomFlowCoordinator {
             case (.roomDetails, .presentMediaEventsTimeline):
                 return .mediaEventsTimeline(previousState: fromState)
             case (.mediaEventsTimeline(let previousState), .dismissMediaEventsTimeline):
+                return previousState
+                
+            case (.roomDetails, .presentMessageSearch):
+                return .messageSearch(previousState: fromState)
+            case (.messageSearch(let previousState), .dismissMessageSearch):
                 return previousState
                 
             case (.roomDetails, .presentSecurityAndPrivacyScreen):

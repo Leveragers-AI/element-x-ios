@@ -30,6 +30,7 @@ enum A11yIdentifiers {
     static let remoteLogoutScreen = RemoteLogoutScreen()
     static let roomScreen = RoomScreen()
     static let roomDetailsScreen = RoomDetailsScreen()
+    static let roomSearchScreen = RoomSearchScreen()
     static let roomNotificationSettingsScreen = RoomNotificationSettingsScreen()
     static let roomRolesAndPermissionsScreen = RoomRolesAndPermissionsScreen()
     static let roomSelectionScreen = RoomSelectionScreen()
@@ -221,7 +222,12 @@ enum A11yIdentifiers {
         }
     }
     
+    struct RoomSearchScreen {
+        let searchField = "room_search-search_field"
+    }
+    
     struct RoomDetailsScreen {
+        let searchMessages = "room_details-search_messages"
         let addTopic = "room_details-add_topic"
         let avatar = "room_details-avatar"
         let people = "room_details-people"

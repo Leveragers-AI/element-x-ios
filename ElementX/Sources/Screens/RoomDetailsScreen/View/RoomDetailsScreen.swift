@@ -157,6 +157,12 @@ struct RoomDetailsScreen: View {
     
     private var aboutSection: some View {
         Section {
+            ListRow(label: .default(title: LeveragersL10n.roomSearchTitle, icon: \.search),
+                    kind: .navigationLink {
+                        context.send(viewAction: .processTapMessageSearch)
+                    })
+                    .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.searchMessages)
+            
             ListRow(label: .default(title: L10n.screenMediaBrowserTitle, icon: \.image),
                     kind: .navigationLink {
                         context.send(viewAction: .processTapMediaEvents)

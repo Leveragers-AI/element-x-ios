@@ -10,6 +10,11 @@ import Foundation
 /// Leveragers: our own texts, in `Leveragers.strings` (English and French), kept apart from Element's string files
 /// that each sync replaces.
 nonisolated enum LeveragersL10n {
+    /// Search for rooms and messages
+    static var searchEmptyStateMessage: String {
+        tr("screen_roomlist_search_empty_state_message")
+    }
+    
     /// Mark as unread from here
     static var markAsUnreadFromHere: String {
         tr("screen_room_mark_as_unread_from_here")
@@ -258,6 +263,26 @@ nonisolated enum LeveragersL10n {
     /// Don't have your key? Ask the Leveragers team for it.
     static var recoveryKeyConfirmHelp: String {
         tr("screen_recovery_key_confirm_leveragers_help")
+    }
+    
+    /// Search messages
+    static var roomSearchTitle: String {
+        tr("screen_room_search_title")
+    }
+    
+    /// Search the messages and files of this room
+    static var roomSearchEmptyStateMessage: String {
+        tr("screen_room_search_empty_state_message")
+    }
+    
+    /// Nothing found yet in the latest messages.
+    static var roomSearchNothingYet: String {
+        tr("screen_room_search_nothing_yet")
+    }
+    
+    /// Search further
+    static var roomSearchFurther: String {
+        tr("screen_room_search_further")
     }
     
     private static func tr(_ key: String) -> String {

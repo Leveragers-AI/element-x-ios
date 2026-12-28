@@ -152,6 +152,8 @@ private struct CancelledPopTitleViewFixModifier: ViewModifier {
             .introspect(.navigationStack, on: .supportedVersions, scope: .ancestor) { [fix] navigationController in
                 fix.observe(navigationController)
             }
+            // Leveragers: popping several screens at once leaves the title view at its full width too, our centred title is then off screen.
+            .onAppear { [fix] in fix.layOutTitleViewAfterTransition() }
     }
 }
 
@@ -172,18 +174,28 @@ private final class CancelledPopTitleViewFix: NSObject {
         navigationController.interactiveContentPopGestureRecognizer?.addTarget(self, action: #selector(popGestureChanged))
     }
     
+    func layOutTitleViewAfterTransition() {
+        guard let transitionCoordinator = navigationController?.transitionCoordinator else {
+            layOutTitleView()
+            return
+        }
+        transitionCoordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.layOutTitleView() }
+    }
+    
     @objc private func popGestureChanged(_ gesture: UIGestureRecognizer) {
-        guard gesture.state == .began,
-              let navigationController,
-              let transitionCoordinator = navigationController.transitionCoordinator else {
+        guard gesture.state == .began, let transitionCoordinator = navigationController?.transitionCoordinator else {
             return
         }
         
-        transitionCoordinator.animate(alongsideTransition: nil) { context in
+        transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
             guard context.isCancelled else { return }
-            // UIKit restores the title view's container but never lays the title view out inside it again.
-            navigationController.navigationBar.topItem?.titleView?.superview?.setNeedsLayout()
+            self?.layOutTitleView()
         }
+    }
+    
+    private func layOutTitleView() {
+        // UIKit restores the title view's container but never lays the title view out inside it again.
+        navigationController?.navigationBar.topItem?.titleView?.superview?.setNeedsLayout()
     }
     
     private func stopObserving() {

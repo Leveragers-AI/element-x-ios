@@ -174,6 +174,9 @@ protocol ClientProxyProtocol: AnyObject {
     
     var searchService: SearchServiceProxyProtocol { get }
     
+    /// Leveragers: a search with its own query and results, apart from ``searchService``.
+    func makeSearchService() -> SearchServiceProxyProtocol
+    
     var capabilities: HomeserverCapabilitiesProxyProtocol { get }
     
     var isReportRoomSupported: Bool { get async }

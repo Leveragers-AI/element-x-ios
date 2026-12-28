@@ -20,6 +20,7 @@ struct HomeScreenCoordinatorParameters {
 
 enum HomeScreenCoordinatorAction {
     case presentRoom(roomIdentifier: String)
+    case presentEvent(eventID: String, roomID: String)
     case detachRoom(roomIdentifier: String)
     case presentRoomDetails(roomIdentifier: String)
     case presentReportRoom(roomIdentifier: String)
@@ -61,6 +62,8 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .presentRoom(let roomIdentifier):
                     actionsSubject.send(.presentRoom(roomIdentifier: roomIdentifier))
+                case .presentEvent(let eventID, let roomID):
+                    actionsSubject.send(.presentEvent(eventID: eventID, roomID: roomID))
                 case .detachRoom(let roomIdentifier):
                     actionsSubject.send(.detachRoom(roomIdentifier: roomIdentifier))
                 case .presentRoomDetails(roomIdentifier: let roomIdentifier):

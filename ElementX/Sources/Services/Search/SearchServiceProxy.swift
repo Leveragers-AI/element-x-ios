@@ -34,7 +34,7 @@ class SearchServiceProxy: SearchServiceProxyProtocol {
         paginationStateSubject = CurrentValueSubject(.init(sdkState: searchService.paginationState()))
         
         paginationStateHandle = searchService.subscribeToPaginationStateUpdates(listener: SDKListener.onMainActor { [weak self] state in
-            self?.paginationStateSubject.send(.init(sdkState: state))
+            self?.updatePaginationState(state)
         })
     }
     
@@ -57,12 +57,20 @@ class SearchServiceProxy: SearchServiceProxyProtocol {
     func paginate() async {
         do {
             try await searchService.paginate()
+            // The listener reports it later, callers need to know whether to load another page.
+            updatePaginationState(searchService.paginationState())
         } catch {
             MXLog.error("Failed to paginate search results: \(error)")
         }
     }
     
     // MARK: - Private
+    
+    private func updatePaginationState(_ sdkState: MatrixRustSDK.SearchServicePaginationState) {
+        let paginationState = SearchServicePaginationState(sdkState: sdkState)
+        guard paginationState != paginationStateSubject.value else { return }
+        paginationStateSubject.send(paginationState)
+    }
     
     private func handleResultUpdates(_ updates: [SearchServiceResultsUpdate]) {
         var results = resultsSubject.value

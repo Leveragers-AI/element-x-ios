@@ -75,6 +75,7 @@ extension ClientProxyMock {
         searchService.resultsPublisher = .init([])
         searchService.paginationStatePublisher = .init(.idle(endReached: true))
         self.searchService = searchService
+        makeSearchServiceReturnValue = searchService
         
         roomDirectorySearchProxyReturnValue = configuration.roomDirectorySearchProxy
         

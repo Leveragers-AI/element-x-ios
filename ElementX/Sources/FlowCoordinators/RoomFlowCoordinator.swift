@@ -87,6 +87,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private var pinnedEventsTimelineFlowCoordinator: PinnedEventsTimelineFlowCoordinator?
     // periphery:ignore - used to avoid deallocation
     private var mediaEventsTimelineFlowCoordinator: MediaEventsTimelineFlowCoordinator?
+    /// Leveragers: the search that led to a message, picked up again when searching once more to see the next one.
+    private var lastMessageSearchQuery = ""
     private var childRoomFlowCoordinator: RoomFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var spaceFlowCoordinator: SpaceFlowCoordinator?
@@ -521,6 +523,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             case (.roomDetails, .presentMediaEventsTimeline, .mediaEventsTimeline):
                 Task { await self.startMediaEventsTimelineFlow() }
                 
+            case (.roomDetails, .presentMessageSearch, .messageSearch):
+                presentMessageSearch()
+                
             case (.roomDetails, .presentSecurityAndPrivacyScreen, .securityAndPrivacy):
                 presentSecurityAndPrivacyScreen()
                 
@@ -619,14 +624,25 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         // through the correct states before presenting the room
         navigationStackCoordinator.setSheetCoordinator(nil)
         
+        // Leveragers: a message found in a child room is shown in that room, already below the search.
+        let isReturningFromMessageSearch = if case .messageSearch = fromState {
+            roomScreenCoordinator != nil
+        } else {
+            false
+        }
+        
         // Handle selecting the same room again
-        if !isChildFlow {
+        if !isChildFlow || isReturningFromMessageSearch {
             // First unwind the navigation stack
-            navigationStackCoordinator.popToRoot(animated: animated)
+            if isChildFlow, let roomScreenCoordinator {
+                navigationStackCoordinator.pop(to: roomScreenCoordinator, animated: animated)
+            } else {
+                navigationStackCoordinator.popToRoot(animated: animated)
+            }
             
             // And then decide if the room actually needs to be presented again
             switch fromState {
-            case .initial, .roomDetails(isRoot: true), .joinRoomScreen:
+            case .initial, .roomDetails(isRoot: true), .joinRoomScreen, .messageSearch(previousState: .roomDetails(isRoot: true)):
                 break
             default:
                 // The room is already on the stack, no need to present it again
@@ -1012,6 +1028,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.presentKnockRequestsListScreen)
             case .presentMediaEventsTimeline:
                 stateMachine.tryEvent(.presentMediaEventsTimeline)
+            case .presentMessageSearch:
+                stateMachine.tryEvent(.presentMessageSearch)
             case .presentSecurityAndPrivacyScreen:
                 stateMachine.tryEvent(.presentSecurityAndPrivacyScreen)
             case .presentRecipientDetails(let userID):
@@ -1679,6 +1697,30 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         flowCoordinator.start()
+    }
+    
+    private func presentMessageSearch() {
+        let coordinator = RoomSearchScreenCoordinator(parameters: .init(roomID: roomProxy.id,
+                                                                        userSession: userSession,
+                                                                        userIndicatorController: flowParameters.userIndicatorController,
+                                                                        initialSearchQuery: lastMessageSearchQuery))
+        
+        coordinator.actionsPublisher.sink { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .presentMessage(let eventID, let searchQuery):
+                lastMessageSearchQuery = searchQuery
+                handleAppRoute(.event(eventID: eventID, roomID: roomID, via: []), animated: true)
+            }
+        }
+        .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator) { [weak self] in
+            guard let self else { return }
+            if case .messageSearch = stateMachine.state { // Otherwise a message has been selected
+                stateMachine.tryEvent(.dismissMessageSearch)
+            }
+        }
     }
     
     private func startMediaEventsTimelineFlow() async {

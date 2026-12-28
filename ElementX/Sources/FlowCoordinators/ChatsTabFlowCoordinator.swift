@@ -411,6 +411,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                 switch action {
                 case .presentRoom(let roomID):
                     handleAppRoute(.room(roomID: roomID, via: []), animated: true)
+                case .presentEvent(let eventID, let roomID):
+                    handleAppRoute(.event(eventID: eventID, roomID: roomID, via: []), animated: true)
                 case .detachRoom(let roomID):
                     startRoomFlow(roomID: roomID, via: [], entryPoint: .room, detached: true, animated: true)
                 case .presentRoomDetails(let roomID):

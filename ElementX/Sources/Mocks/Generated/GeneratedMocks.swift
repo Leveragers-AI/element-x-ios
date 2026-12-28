@@ -2674,6 +2674,34 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
     nonisolated(unsafe) var underlyingLiveLocationOwnInfoUpdatesPublisher: AnyPublisher<LiveLocationOwnInfoUpdate, Never>!
 
+    //MARK: - makeSearchService
+
+    private let makeSearchServiceCallsCountLock = NSLock()
+    private nonisolated(unsafe) var makeSearchServiceUnderlyingCallsCount = 0
+    var makeSearchServiceCallsCount: Int {
+        get { makeSearchServiceCallsCountLock.withLock { makeSearchServiceUnderlyingCallsCount } }
+        set { makeSearchServiceCallsCountLock.withLock { makeSearchServiceUnderlyingCallsCount = newValue } }
+    }
+    var makeSearchServiceCalled: Bool {
+        return makeSearchServiceCallsCount > 0
+    }
+
+    private let makeSearchServiceReturnValueLock = NSLock()
+    private nonisolated(unsafe) var makeSearchServiceUnderlyingReturnValue: SearchServiceProxyProtocol!
+    var makeSearchServiceReturnValue: SearchServiceProxyProtocol! {
+        get { makeSearchServiceReturnValueLock.withLock { makeSearchServiceUnderlyingReturnValue } }
+        set { makeSearchServiceReturnValueLock.withLock { makeSearchServiceUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var makeSearchServiceClosure: (() -> SearchServiceProxyProtocol)?
+
+    func makeSearchService() -> SearchServiceProxyProtocol {
+        makeSearchServiceCallsCountLock.withLock { makeSearchServiceUnderlyingCallsCount += 1 }
+        if let makeSearchServiceClosure = makeSearchServiceClosure {
+            return makeSearchServiceClosure()
+        } else {
+            return makeSearchServiceReturnValue
+        }
+    }
     //MARK: - makeNativeCallBackend
 
     private let makeNativeCallBackendCallsCountLock = NSLock()

@@ -29,6 +29,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private var webRoomListSectionsWaitTask: Task<Void, Never>?
     /// Leveragers: the rooms listed before a search, shown again as soon as it closes, until the full list is back.
     private var roomListSearchTransition = RoomListSearchTransition.none
+    /// Leveragers: Element X's search screen, whose results show in the room list as there is no search tab.
+    private var messageSearchViewModel: SearchScreenViewModel?
     private let analyticsService: AnalyticsServiceProtocol
     private let userSettings: UserSettings
     private let userIndicatorController: UserIndicatorControllerProtocol
@@ -208,6 +210,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         
         setupRoomListSubscriptions()
         setupWebRoomListSectionsSubscription()
+        setupMessageSearchSubscription()
         
         updateRooms()
         
@@ -393,6 +396,53 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                 updateRooms()
             }
         }
+    }
+    
+    private func setupMessageSearchSubscription() {
+        guard userSettings.app.hasSimplifiedHomeScreen else { return }
+        
+        context.$viewState
+            .map(\.bindings)
+            .removeDuplicates { $0.isSearchFieldFocused == $1.isSearchFieldFocused && $0.searchQuery == $1.searchQuery && $0.searchMode == $1.searchMode }
+            // The view state publishes before it changes.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.updateMessageSearch()
+            }
+            .store(in: &cancellables)
+    }
+    
+    private func updateMessageSearch() {
+        guard state.bindings.isSearchFieldFocused else {
+            messageSearchViewModel?.context.searchQuery = ""
+            if state.bindings.searchMode != .rooms {
+                state.bindings.searchMode = .rooms
+            }
+            return
+        }
+        
+        let messageSearchViewModel = messageSearchViewModel ?? makeMessageSearchViewModel()
+        if state.bindings.searchMode == .messages {
+            messageSearchViewModel.context.searchQuery = state.bindings.searchQuery
+        }
+    }
+    
+    // Made when a search opens rather than on launch: it starts loading the history to search through.
+    private func makeMessageSearchViewModel() -> SearchScreenViewModel {
+        let viewModel = SearchScreenViewModel(roomSummaryProvider: userSession.clientProxy.globalSearchSummaryProvider,
+                                              userSession: userSession,
+                                              userIndicatorController: userIndicatorController,
+                                              initialSearchMode: .messages)
+        viewModel.actionsPublisher
+            .sink { [weak self] action in
+                guard case .presentRoom(let roomID, .some(let eventID)) = action else { return }
+                self?.actionsSubject.send(.presentEvent(eventID: eventID, roomID: roomID))
+            }
+            .store(in: &cancellables)
+        
+        messageSearchViewModel = viewModel
+        state.messageSearch = viewModel.context
+        return viewModel
     }
     
     private func setupRoomListSubscriptions() {
