@@ -1001,6 +1001,32 @@ final class TimelineViewModelTests {
         }
     }
     
+    @Test("Nothing is read while something covers the conversation, until it's back")
+    func receiveWhileCovered() async {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
+        let timelineController = TimelineControllerMock(.init(timelineItems: [items[0]]))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        
+        viewModel.process(viewAction: .coveredChanged(isCovered: true))
+        #expect(!viewModel.hasUnseenItems)
+        
+        await waitForConfirmation("No receipt is sent", expectedCount: 0, timeout: .seconds(1)) { confirmation in
+            timelineController.sendReadReceiptForClosure = { _ in confirmation() }
+            timelineController.timelineItems = items
+            viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[1].id))
+        }
+        #expect(viewModel.hasUnseenItems)
+        
+        await waitForConfirmation("The receipt is sent") { confirmation in
+            timelineController.sendReadReceiptForClosure = { itemID in
+                #expect(itemID == items[1].id)
+                confirmation()
+            }
+            viewModel.process(viewAction: .coveredChanged(isCovered: false))
+        }
+        #expect(!viewModel.hasUnseenItems)
+    }
+    
     @Test("Failing to mark as unread shows an error and leaves the room as it was")
     func markAsUnreadFromHereFailure() async {
         let items = [TextRoomTimelineItem(text: "First", sender: "alice")]

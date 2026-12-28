@@ -50,6 +50,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     /// Leveragers: the last event asked for that the timeline doesn't show.
     private var lastMissingEventID: String?
     private(set) var isMarkedAsUnreadFromHere = false
+    private var coveredTimeline: CoveredTimeline?
     
     private var currentUserProxy: RoomMemberProxyProtocol?
     
@@ -200,6 +201,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             playReactionEffect(at: origin)
         case .sendReadReceiptIfNeeded(let lastVisibleItemID):
             Task { await sendReadReceiptIfNeeded(for: lastVisibleItemID) }
+        case .coveredChanged(let isCovered):
+            setCovered(isCovered)
         case .paginateBackwards:
             paginateBackwards()
         case .paginateForwards:
@@ -1214,6 +1217,35 @@ extension TimelineViewModel {
 
 // MARK: - Read receipts and unread mark
 
+/// Leveragers: what the timeline was at when it got covered.
+private struct CoveredTimeline {
+    let newestItemID: TimelineItemIdentifier.UniqueID?
+    /// The item to send a receipt for once the conversation is back.
+    var lastVisibleItemID: TimelineItemIdentifier?
+}
+
+extension TimelineViewModel {
+    var hasUnseenItems: Bool {
+        guard let coveredTimeline else { return false }
+        return newestEventItemID != coveredTimeline.newestItemID
+    }
+    
+    private var newestEventItemID: TimelineItemIdentifier.UniqueID? {
+        timelineController.timelineItems.last { $0 is EventBasedTimelineItemProtocol }?.id.uniqueID
+    }
+    
+    private func setCovered(_ isCovered: Bool) {
+        guard isCovered != (coveredTimeline != nil) else { return }
+        
+        let lastVisibleItemID = coveredTimeline?.lastVisibleItemID
+        coveredTimeline = isCovered ? .init(newestItemID: newestEventItemID) : nil
+        
+        if let lastVisibleItemID {
+            Task { await sendReadReceiptIfNeeded(for: lastVisibleItemID) }
+        }
+    }
+}
+
 private extension TimelineViewModel {
     func displayReadReceipts(for itemID: TimelineItemIdentifier) {
         guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
@@ -1227,6 +1259,11 @@ private extension TimelineViewModel {
     func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
         // Leveragers: the SDK clears the room's unread mark along with each receipt.
         guard appMediator.appState == .active, !isMarkedAsUnreadFromHere else { return }
+        
+        guard coveredTimeline == nil else {
+            coveredTimeline?.lastVisibleItemID = lastVisibleItemID
+            return
+        }
         
         await timelineController.sendReadReceipt(for: lastVisibleItemID)
     }

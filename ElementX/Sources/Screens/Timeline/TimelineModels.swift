@@ -57,6 +57,8 @@ enum TimelineViewAction {
     case toggleReaction(key: String, itemID: TimelineItemIdentifier)
     case playReactionEffect(origin: CGPoint?)
     case sendReadReceiptIfNeeded(TimelineItemIdentifier)
+    /// Leveragers: something covers the conversation, or no longer does.
+    case coveredChanged(isCovered: Bool)
     case paginateBackwards
     case paginateForwards
     case scrollToBottom
