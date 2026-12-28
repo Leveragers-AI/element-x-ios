@@ -19,7 +19,7 @@ import SwiftUI
     /// Whether the agent is working, kept for a reader who comes back: the timeline opened again knows nobody who types until the
     /// next typing signal, up to 20 s later.
     private(set) var isAgentWorking = false
-    /// When the agent began the work of the moment.
+    /// When the agent began the work of the moment, `nil` once it is over.
     private(set) var workingSince: Date?
     /// Whether the agent has just written: nothing says yet if it goes on.
     private(set) var mayBeDone = false
@@ -144,17 +144,17 @@ import SwiftUI
         workingLease?.cancel()
         if isWorking, !isAgentWorking {
             mayBeDone = false
-            // The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one.
-            if line == nil {
-                workingSince = .now
-            }
+            workingSince = workingSince ?? .now
         }
         isAgentWorking = isWorking
-        guard isWorking else { return }
+        guard isWorking else {
+            forgetFinishedJob()
+            return
+        }
         workingLease = Task { [weak self] in
             try? await Task.sleep(for: StepLineContract.leaseInterval)
             guard !Task.isCancelled else { return }
-            self?.isAgentWorking = false
+            self?.setAgentWorking(false)
         }
     }
     
@@ -279,6 +279,7 @@ import SwiftUI
         lease?.cancel()
         guard let text else {
             line = nil
+            forgetFinishedJob()
             return
         }
         lease = Task { [weak self] in
@@ -302,8 +303,13 @@ import SwiftUI
     private func show(_ text: String) {
         line = text
         shownAt = .now
-        if workingSince == nil {
-            workingSince = .now
+        workingSince = workingSince ?? .now
+    }
+    
+    /// The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one.
+    private func forgetFinishedJob() {
+        if !isAgentWorking, line == nil {
+            workingSince = nil
         }
     }
 }

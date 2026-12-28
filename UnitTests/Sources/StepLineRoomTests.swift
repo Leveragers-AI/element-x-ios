@@ -258,6 +258,29 @@ struct StepLineRoomTests {
         #expect(try #require(room.workingSince) > start)
     }
     
+    @Test("A job whose sentence comes before the typing signal counts from that sentence, not from the former job")
+    func durationOfAJobAfterAnother() async throws {
+        let room = makeRoom()
+        room.setOnScreen(true, screen: screen)
+        await wait { !link.requests.isEmpty }
+        room.setAgentWorking(true)
+        try say(1, "Je relis le devis")
+        await wait { room.line != nil }
+        let start = try #require(room.workingSince)
+        
+        room.agentHasWritten()
+        #expect(room.workingSince == start) // Still typing, it may go on.
+        room.setAgentWorking(false)
+        #expect(room.workingSince == nil)
+        
+        try say(2, "Je compare les prix")
+        await wait { room.line != nil }
+        let nextStart = try #require(room.workingSince)
+        #expect(nextStart > start)
+        room.setAgentWorking(true)
+        #expect(room.workingSince == nextStart)
+    }
+    
     // MARK: - Helpers
     
     private func makeRoom(awayInterval: Duration = .seconds(300),
