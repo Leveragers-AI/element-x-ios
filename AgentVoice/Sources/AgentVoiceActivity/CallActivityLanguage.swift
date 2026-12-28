@@ -11,13 +11,15 @@ import Foundation
 public enum CallActivityLanguage: String, Codable, Hashable, Sendable, CaseIterable {
     case fr, en, es
     
-    /// The phone's language if the app speaks it, French otherwise.
+    /// The phone's language if the app speaks it, English otherwise.
     public static var system: CallActivityLanguage {
         for id in Locale.preferredLanguages {
             let base = id.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
-            if let language = CallActivityLanguage(rawValue: base.lowercased()) { return language }
+            if let language = CallActivityLanguage(rawValue: base.lowercased()) {
+                return language
+            }
         }
-        return .fr
+        return .en
     }
 }
 

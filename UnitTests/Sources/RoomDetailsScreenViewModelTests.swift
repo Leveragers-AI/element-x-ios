@@ -13,7 +13,6 @@ import MatrixRustSDK
 import SwiftUI
 import Testing
 
-@MainActor
 struct RoomDetailsScreenViewModelTests {
     var viewModel: RoomDetailsScreenViewModel!
     var roomProxyMock: JoinedRoomProxyMock!
@@ -37,8 +36,8 @@ struct RoomDetailsScreenViewModelTests {
                                                                                                 permalinkBuilder: .mock))
     }
     
-    @Test
-    mutating func leaveRoomTappedWhenPublic() async throws {
+    @Test("Leaving a public room asks to confirm")
+    mutating func leavePublicRoom() async throws {
         let mockedMembers: [RoomMemberProxyMock] = [.mockBob, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", members: mockedMembers, joinRule: .public))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
@@ -57,8 +56,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.bindings.leaveRoomAlertItem?.subtitle == L10n.leaveRoomAlertSubtitle)
     }
     
-    @Test
-    mutating func leaveRoomTappedWhenRoomNotPublic() async throws {
+    @Test("Leaving a private room warns that an invite is needed to return")
+    mutating func leavePrivateRoom() async throws {
         let mockedMembers: [RoomMemberProxyMock] = [.mockBob, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", members: mockedMembers))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
@@ -78,8 +77,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.bindings.leaveRoomAlertItem?.subtitle == L10n.leaveRoomAlertPrivateSubtitle)
     }
     
-    @Test
-    mutating func leaveRoomTappedWithLessThanTwoMembers() {
+    @Test("Leaving a room as its last member warns that it will be empty")
+    mutating func leaveRoomAsLastMember() {
         let mockedMembers: [RoomMemberProxyMock] = [.mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", members: mockedMembers))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
@@ -95,7 +94,7 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.leaveRoomAlertItem?.subtitle == L10n.leaveRoomAlertEmptySubtitle)
     }
     
-    @Test
+    @Test("The screen closes once the room is left")
     func leaveRoomSuccess() async throws {
         roomProxyMock.leaveRoomClosure = {
             .success(())
@@ -117,8 +116,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(roomProxyMock.leaveRoomCallsCount == 1)
     }
     
-    @Test
-    func leaveRoomError() async throws {
+    @Test("A room that fails to be left shows an error")
+    func leaveRoomFailure() async throws {
         try await confirmation("leaveRoomError") { confirm in
             roomProxyMock.leaveRoomClosure = {
                 defer {
@@ -135,8 +134,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(roomProxyMock.leaveRoomCallsCount == 1)
     }
     
-    @Test
-    mutating func initialDMDetailsState() async throws {
+    @Test("A direct message shows its recipient")
+    mutating func directMessage() async throws {
         let recipient = RoomMemberProxyMock.mockDan
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, recipient]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", isDirect: true, isEncrypted: true, members: mockedMembers))
@@ -155,7 +154,7 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.dmRecipientInfo?.member == RoomMemberDetails(withProxy: recipient))
     }
     
-    @Test
+    @Test("The recipient of a direct message can be ignored")
     mutating func ignoreSuccess() async throws {
         let recipient = RoomMemberProxyMock.mockDan
         
@@ -182,7 +181,7 @@ struct RoomDetailsScreenViewModelTests {
         try await deferredIgnored.fulfill()
     }
     
-    @Test
+    @Test("Failing to ignore somebody shows an error")
     mutating func ignoreFailure() async throws {
         let recipient = RoomMemberProxyMock.mockDan
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, recipient]
@@ -213,7 +212,7 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.alertInfo != nil)
     }
     
-    @Test
+    @Test("An ignored recipient can be unignored")
     mutating func unignoreSuccess() async throws {
         let recipient = RoomMemberProxyMock.mockIgnored
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, recipient]
@@ -239,7 +238,7 @@ struct RoomDetailsScreenViewModelTests {
         try await deferredUnignored.fulfill()
     }
     
-    @Test
+    @Test("Failing to unignore somebody shows an error")
     mutating func unignoreFailure() async throws {
         let recipient = RoomMemberProxyMock.mockIgnored
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, recipient]
@@ -270,8 +269,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.alertInfo != nil)
     }
     
-    @Test
-    mutating func cannotInvitePeople() async {
+    @Test("People can't be invited without the permission")
+    mutating func inviteWithoutPermission() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test",
                                                   members: mockedMembers,
@@ -290,7 +289,7 @@ struct RoomDetailsScreenViewModelTests {
         #expect(!context.viewState.canInviteUsers)
     }
     
-    @Test
+    @Test("People can be invited with the permission")
     mutating func invitePeople() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockBob, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", members: mockedMembers, joinRule: .public))
@@ -323,8 +322,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(callbackCorrectlyCalled)
     }
     
-    @Test
-    mutating func canEditAvatar() async {
+    @Test("The permission to change the avatar is enough to edit the room")
+    mutating func avatarPermission() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockBob, .mockAlice]
         
         let configuration = JoinedRoomProxyMockConfiguration(name: "Test",
@@ -358,8 +357,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.canEditBaseInfo)
     }
     
-    @Test
-    mutating func canEditName() async {
+    @Test("The permission to change the name is enough to edit the room")
+    mutating func namePermission() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockBob, .mockAlice]
         
         let configuration = JoinedRoomProxyMockConfiguration(name: "Test",
@@ -393,8 +392,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.canEditBaseInfo)
     }
     
-    @Test
-    mutating func canEditTopic() async {
+    @Test("The permission to change the topic is enough to edit the room")
+    mutating func topicPermission() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockBob, .mockAlice]
         
         let configuration = JoinedRoomProxyMockConfiguration(name: "Test",
@@ -428,8 +427,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.canEditBaseInfo)
     }
     
-    @Test
-    mutating func cannotEditRoom() async {
+    @Test("The room can't be edited without any permission")
+    mutating func editWithoutPermission() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockBob, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", isDirect: false, members: mockedMembers))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
@@ -448,8 +447,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(!context.viewState.canEditBaseInfo)
     }
     
-    @Test
-    mutating func cannotEditDirectRoom() async {
+    @Test("A direct message can't be edited")
+    mutating func editDirectMessage() async {
         let mockedMembers: [RoomMemberProxyMock] = [.mockMeAdmin, .mockBob, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", isDirect: true, members: mockedMembers))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
@@ -467,8 +466,8 @@ struct RoomDetailsScreenViewModelTests {
     
     // MARK: - Notifications
     
-    @Test
-    mutating func notificationLoadingSettingsFailure() async throws {
+    @Test("Notification settings that fail to load show an error")
+    mutating func notificationSettingsFailure() async throws {
         notificationSettingsProxyMock.getNotificationSettingsRoomIdIsEncryptedIsOneToOneThrowableError = NotificationSettingsError.Generic(msg: "error")
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
                                                userSession: UserSessionMock(.init()),
@@ -496,7 +495,7 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.bindings.alertInfo?.message == expectedAlertInfo.message)
     }
     
-    @Test
+    @Test("A room can follow the default notification mode")
     func notificationDefaultMode() async throws {
         notificationSettingsProxyMock.getNotificationSettingsRoomIdIsEncryptedIsOneToOneReturnValue = RoomNotificationSettingsProxyMock(with: .init(mode: .allMessages, isDefault: true))
         
@@ -508,7 +507,7 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.notificationSettingsState.label == "Default")
     }
     
-    @Test
+    @Test("A room can have its own notification mode")
     func notificationCustomMode() async throws {
         notificationSettingsProxyMock.getNotificationSettingsRoomIdIsEncryptedIsOneToOneReturnValue = RoomNotificationSettingsProxyMock(with: .init(mode: .allMessages, isDefault: false))
         
@@ -520,8 +519,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.notificationSettingsState.label == "Custom")
     }
     
-    @Test
-    func notificationRoomMuted() async throws {
+    @Test("A muted room offers to be unmuted")
+    func mutedRoom() async throws {
         notificationSettingsProxyMock.getNotificationSettingsRoomIdIsEncryptedIsOneToOneReturnValue = RoomNotificationSettingsProxyMock(with: .init(mode: .mute, isDefault: false))
         
         let deferred = deferFulfillment(context.observe(\.viewState.notificationSettingsState)) { $0.isLoaded }
@@ -535,8 +534,8 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.notificationShortcutButtonIcon == \.notificationsOff)
     }
     
-    @Test
-    func notificationRoomNotMuted() async throws {
+    @Test("A room that notifies offers to be muted")
+    func unmutedRoom() async throws {
         notificationSettingsProxyMock.getNotificationSettingsRoomIdIsEncryptedIsOneToOneReturnValue = RoomNotificationSettingsProxyMock(with: .init(mode: .mentionsAndKeywordsOnly, isDefault: false))
         
         let deferred = deferFulfillment(context.observe(\.viewState.notificationSettingsState)) { $0.isLoaded }
@@ -548,9 +547,9 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.notificationShortcutButtonIcon == \.notifications)
     }
     
-    @Test
-    func unmuteTappedFailure() async throws {
-        try await notificationRoomMuted()
+    @Test("Failing to unmute a room shows an error")
+    func unmuteFailure() async throws {
+        try await mutedRoom()
         
         try await confirmation("unmuteTappedFailure") { confirm in
             notificationSettingsProxyMock.unmuteRoomRoomIdIsEncryptedIsOneToOneClosure = { _, _, _ in
@@ -575,9 +574,9 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.bindings.alertInfo?.message == expectedAlertInfo.message)
     }
     
-    @Test
-    func muteTappedFailure() async throws {
-        try await notificationRoomNotMuted()
+    @Test("Failing to mute a room shows an error")
+    func muteFailure() async throws {
+        try await unmutedRoom()
         
         try await confirmation("muteTappedFailure") { confirm in
             notificationSettingsProxyMock.setNotificationModeRoomIdModeClosure = { _, _ in
@@ -604,9 +603,9 @@ struct RoomDetailsScreenViewModelTests {
         #expect(context.viewState.bindings.alertInfo?.message == expectedAlertInfo.message)
     }
     
-    @Test
-    func muteTapped() async throws {
-        try await notificationRoomNotMuted()
+    @Test("A room can be muted")
+    func mute() async throws {
+        try await unmutedRoom()
         
         try await confirmation("muteTapped") { confirm in
             notificationSettingsProxyMock.setNotificationModeRoomIdModeClosure = { [weak notificationSettingsProxyMock] _, mode in
@@ -638,9 +637,9 @@ struct RoomDetailsScreenViewModelTests {
         }
     }
     
-    @Test
-    func unmuteTapped() async throws {
-        try await notificationRoomMuted()
+    @Test("A room can be unmuted")
+    func unmute() async throws {
+        try await mutedRoom()
         
         try await confirmation("unmuteTapped") { confirm in
             notificationSettingsProxyMock.unmuteRoomRoomIdIsEncryptedIsOneToOneClosure = { [weak notificationSettingsProxyMock] _, _, _ in
@@ -674,8 +673,8 @@ struct RoomDetailsScreenViewModelTests {
     
     // MARK: - Knock Requests
     
-    @Test
-    mutating func knockRequestsCounter() async throws {
+    @Test("The requests to join are counted and can be opened")
+    mutating func knockRequests() async throws {
         let mockedRequests: [KnockRequestProxyMock] = [.init(), .init()]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", isDirect: false, knockRequestsState: .loaded(mockedRequests), joinRule: .knock))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
@@ -696,8 +695,8 @@ struct RoomDetailsScreenViewModelTests {
         try await deferredAction.fulfill()
     }
     
-    @Test
-    mutating func knockRequestsCounterIsLoading() async throws {
+    @Test("The requests to join are shown while they load")
+    mutating func knockRequestsLoading() async throws {
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", isDirect: false, knockRequestsState: .loading, joinRule: .knock))
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
                                                userSession: UserSessionMock(.init()),
@@ -714,8 +713,8 @@ struct RoomDetailsScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    mutating func knockRequestsCounterIsNotShownIfNoPermissions() async throws {
+    @Test("The requests to join are hidden without the permission to answer them")
+    mutating func knockRequestsWithoutPermission() async throws {
         let mockedRequests: [KnockRequestProxyMock] = [.init(), .init()]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test",
                                                   isDirect: false,
@@ -740,8 +739,8 @@ struct RoomDetailsScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    mutating func knockRequestsCounterIsNotShownIfDM() async throws {
+    @Test("The requests to join are hidden in a direct message")
+    mutating func knockRequestsInDirectMessage() async throws {
         let mockedRequests: [KnockRequestProxyMock] = [.init(), .init()]
         let mockedMembers: [RoomMemberProxyMock] = [.mockMe, .mockAlice]
         roomProxyMock = JoinedRoomProxyMock(.init(name: "Test", isDirect: true, members: mockedMembers, knockRequestsState: .loaded(mockedRequests), joinRule: .knock))
@@ -765,8 +764,8 @@ struct RoomDetailsScreenViewModelTests {
     
     // MARK: - History Sharing
     
-    @Test
-    mutating func historySharingPillDisplayed() async throws {
+    @Test("A room that shares its history says so")
+    mutating func sharedHistory() async throws {
         let configuration = JoinedRoomProxyMockConfiguration(historyVisibility: .shared)
         let infoSubject = CurrentValueSubject<RoomInfoProxyProtocol, Never>(RoomInfoProxyMock(configuration))
         let roomProxyMock = JoinedRoomProxyMock(configuration)
@@ -811,5 +810,38 @@ struct RoomDetailsScreenViewModelTests {
         let deferredAction = deferFulfillment(viewModel.actions) { $0 == .requestImagePacksPresentation }
         context.send(viewAction: .processTapImagePacks)
         try await deferredAction.fulfill()
+    }
+    
+    // MARK: - Pinned Messages
+    
+    @Test("The pinned messages row is only shown once there are some", arguments: [(0, false), (1, true), (3, true)])
+    mutating func pinnedMessages(count: Int, isShown: Bool) async throws {
+        let itemProvider = TimelineItemProviderMock()
+        itemProvider.updatePublisher = Empty().eraseToAnyPublisher()
+        itemProvider.itemProxies = (0..<count).map { .event(.init(item: EventTimelineItem(configuration: .init(eventID: "$\($0)")), uniqueID: .init("\($0)"))) }
+        let (stream, continuation) = AsyncStream.makeStream(of: TimelineProxyProtocol.self)
+        roomProxyMock = JoinedRoomProxyMock(.init(name: "Test"))
+        roomProxyMock.pinnedEventsTimelineClosure = {
+            for await timeline in stream {
+                return .success(timeline)
+            }
+            return .failure(.failedCreatingPinnedTimeline)
+        }
+        viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxyMock,
+                                               userSession: UserSessionMock(.init()),
+                                               analyticsService: AnalyticsServiceMock(.init()),
+                                               userIndicatorController: UserIndicatorControllerMock(),
+                                               notificationSettingsProxy: notificationSettingsProxyMock,
+                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                permalinkBuilder: .mock))
+        #expect(context.viewState.pinnedEventsActionState.isLoading)
+        #expect(!context.viewState.showsPinnedEvents, "nothing is shown while the number is unknown")
+        
+        let deferred = deferFulfillment(context.observe(\.viewState.pinnedEventsActionState.isLoading)) { !$0 }
+        continuation.yield(TimelineProxyMock(.init(timelineItemProvider: itemProvider)))
+        try await deferred.fulfill()
+        
+        #expect(context.viewState.pinnedEventsActionState.count == "\(count)")
+        #expect(context.viewState.showsPinnedEvents == isShown)
     }
 }

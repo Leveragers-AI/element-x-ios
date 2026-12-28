@@ -21,6 +21,8 @@ public struct SendButton: View {
     private let action: () -> Void
     /// Whether the button is drawn at 32pt x 32pt, for compact composers.
     private let isCompact: Bool
+    /// Whether the button has the colours of a primary action instead of the accent's.
+    private let usesActionColors: Bool
     
     private var icon: KeyPath<CompoundIcons, Image> {
         switch mode {
@@ -31,17 +33,22 @@ public struct SendButton: View {
     
     private var iconColor: Color {
         guard isEnabled else { return .compound.iconQuaternary }
+        if usesActionColors {
+            return .compound.iconOnSolidPrimary
+        }
         return colorScheme == .light ? .compound.iconOnSolidPrimary : .compound.iconPrimary
     }
     
     private var backgroundColor: Color {
-        isEnabled ? .compound.bgAccentRest : .clear
+        guard isEnabled else { return .clear }
+        return usesActionColors ? .compound.bgActionPrimaryRest : .compound.bgAccentRest
     }
     
     /// Creates a send button that performs the provided action.
-    public init(mode: Mode = .send, isCompact: Bool = false, action: @escaping () -> Void) {
+    public init(mode: Mode = .send, isCompact: Bool = false, usesActionColors: Bool = false, action: @escaping () -> Void) {
         self.mode = mode
         self.isCompact = isCompact
+        self.usesActionColors = usesActionColors
         self.action = action
     }
     

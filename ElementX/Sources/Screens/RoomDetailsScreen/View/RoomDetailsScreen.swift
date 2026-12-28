@@ -162,12 +162,14 @@ struct RoomDetailsScreen: View {
                         context.send(viewAction: .processTapMediaEvents)
                     })
             
-            ListRow(label: .default(title: L10n.screenRoomDetailsPinnedEventsRowTitle, icon: \.pin),
-                    details: context.viewState.pinnedEventsActionState.isLoading ? .isWaiting(true) : .title(context.viewState.pinnedEventsActionState.count),
-                    kind: context.viewState.pinnedEventsActionState.isLoading ? .label : .navigationLink {
-                        context.send(viewAction: .processTapPinnedEvents)
-                    })
-                    .disabled(context.viewState.pinnedEventsActionState.isLoading)
+            if context.viewState.showsPinnedEvents {
+                ListRow(label: .default(title: L10n.screenRoomDetailsPinnedEventsRowTitle, icon: \.pin),
+                        details: context.viewState.pinnedEventsActionState.isLoading ? .isWaiting(true) : .title(context.viewState.pinnedEventsActionState.count),
+                        kind: context.viewState.pinnedEventsActionState.isLoading ? .label : .navigationLink {
+                            context.send(viewAction: .processTapPinnedEvents)
+                        })
+                        .disabled(context.viewState.pinnedEventsActionState.isLoading)
+            }
             
             // Leveragers: no polls history, polls aren't offered.
             

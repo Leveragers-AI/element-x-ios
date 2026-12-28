@@ -8,7 +8,9 @@ struct RecentSound {
     
     mutating func append(_ new: [Int16]) {
         samples.append(contentsOf: new)
-        if samples.count > limit { samples.removeFirst(samples.count - limit) }
+        if samples.count > limit {
+            samples.removeFirst(samples.count - limit)
+        }
     }
     
     mutating func removeAll() {
@@ -37,7 +39,9 @@ struct SpokenText {
     private var volatile = ""
     private var failed = false
     
-    var shown: String { finalized + volatile }
+    var shown: String {
+        finalized + volatile
+    }
     
     /// Rien de ce qui a été montré ne se perd : l'hypothèse compte tant que son texte définitif n'est pas arrivé.
     var outcome: Transcription {
@@ -54,7 +58,9 @@ struct SpokenText {
     }
     
     mutating func fail(of segment: Int) {
-        if segment == self.segment { failed = true }
+        if segment == self.segment {
+            failed = true
+        }
     }
     
     /// Les résultats en retard d'une phrase précédente ne comptent pas.

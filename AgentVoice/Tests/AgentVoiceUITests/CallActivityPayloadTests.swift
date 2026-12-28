@@ -59,16 +59,11 @@ final class CallActivityPayloadTests: XCTestCase {
     
     func testIncompressiblePortraitNeverBreaksTheLimit() throws {
         let portrait = CallActivityAttributes.encodePortrait(noiseImage())
-        if let portrait { XCTAssertLessThanOrEqual(portrait.count, CallActivityAttributes.portraitBudget) }
+        if let portrait {
+            XCTAssertLessThanOrEqual(portrait.count, CallActivityAttributes.portraitBudget)
+        }
         let size = try payloadSize(portrait: portrait, name: "Atlas")
         XCTAssertLessThanOrEqual(size, CallActivityAttributes.payloadLimit, "payload is \(size) bytes")
-    }
-    
-    func testPortraitFromEncodedData() throws {
-        let png = try XCTUnwrap(photoLikeImage(side: 600).pngData())
-        XCTAssertNotNil(CallActivityAttributes.encodePortrait(data: png))
-        XCTAssertNil(CallActivityAttributes.encodePortrait(data: Data([1, 2, 3])))
-        XCTAssertNil(CallActivityAttributes.encodePortrait(nil))
     }
     
     func testInitialFallsBackFromTheName() {

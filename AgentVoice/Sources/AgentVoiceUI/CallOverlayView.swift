@@ -4,15 +4,16 @@ import SwiftUI
 
 /// The call screen, full screen over Element (`NavigationRootCoordinator.setOverlayCoordinator`).
 ///
-/// Who is called (name and picture from Element), the status pill, the orb, the hint, the live
-/// thread, and the two call buttons. The room belongs to Element, so there is no topic switching
-/// here. Swipe down, or the chevron, minimizes the call to the pill (`CallPillOverlay`) so the
-/// person can read the room while talking.
+/// One presence (the agent's portrait, its name, the timer), one sentence saying what is happening,
+/// two buttons. The live thread unfolds between them: the portrait shrinks to leave it room, then
+/// moves up into a header (`CallPresence`). Swipe down, or the chevron, minimizes the call to the
+/// pill (`CallPillOverlay`) so the person can read the room while talking.
 public struct CallOverlayView: View {
     private let model: CallModel
     private let agentName: String
     private let agentAvatar: UIImage?
     private let startedAt: Date?
+    private let portraitNamespace: Namespace.ID?
     private let onMinimize: () -> Void
     private let onHangUp: () -> Void
     
@@ -21,21 +22,24 @@ public struct CallOverlayView: View {
     ///   - agentName: the agent's display name, from the room's agent member.
     ///   - agentAvatar: the agent's picture, `nil` for the cloudy orb.
     ///   - startedAt: when the conversation started, for the timer; `nil` hides it.
+    ///   - portraitNamespace: shared with the pill, so the portrait glides between the two.
     ///   - onMinimize: the person minimized the call (chevron or swipe down): show the pill.
     ///   - onHangUp: the person hung up; the app calls `model.endCall()`.
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
+                portraitNamespace: Namespace.ID? = nil,
                 onMinimize: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
         self.agentAvatar = agentAvatar
         self.startedAt = startedAt
+        self.portraitNamespace = portraitNamespace
         self.onMinimize = onMinimize
         self.onHangUp = onHangUp
     }
     
     public var body: some View {
         CallScreen(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                   onMinimize: onMinimize, onHangUp: onHangUp)
+                   portraitNamespace: portraitNamespace, onMinimize: onMinimize, onHangUp: onHangUp)
     }
 }
 
@@ -45,38 +49,69 @@ struct CallScreen<Model: CallScreenModel>: View {
     let agentName: String
     let agentAvatar: UIImage?
     let startedAt: Date?
+    var portraitNamespace: Namespace.ID?
     let onMinimize: () -> Void
     let onHangUp: () -> Void
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pressing = false
     @State private var hangUpTaps = 0
+    @State private var redialTaps = 0
     /// Vertical drag of the swipe-down-to-minimize gesture, 0 at rest.
     @State private var dragOffset: CGFloat = 0
     
-    private var visual: CallVisualState { model.visual }
-    private var displayName: String { agentName.isEmpty ? "Agent" : agentName }
+    private var visual: CallVisualState {
+        model.visual
+    }
+    
+    private var displayName: String {
+        agentName.isEmpty ? "Agent" : agentName
+    }
+    
+    /// Height of the whole thread, scrolled part included: it decides the portrait's size.
+    @State private var threadHeight: CGFloat = 0
+    @ScaledMetric(relativeTo: .title2) private var presenceTextHeight: CGFloat = 84
+    
+    private let controlsHeight: CGFloat = 116
+    
+    private var hasThread: Bool {
+        !model.messages.isEmpty
+    }
+    
+    /// The one sentence. An empty call with an open microphone invites to speak.
+    private var phrase: String {
+        !hasThread && visual.canSpeakNow
+            ? tr("Je t'écoute. De quoi veux-tu parler ?", "I'm listening. What do you want to talk about?", "Te escucho. ¿De qué quieres hablar?")
+            : visual.phrase
+    }
     
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                CallBackdrop(tone: visual.orbTone)
-                VStack(spacing: 12) {
-                    VStack(spacing: 12) {
-                        header
-                        statusPill
-                        orb(height: geometry.size.height)
-                        hint
+                let layout = presenceLayout(height: geometry.size.height)
+                CallBackdrop(tone: visual.orbTone, isLit: !layout.isHeader)
+                VStack(spacing: 0) {
+                    if !layout.isHeader {
+                        Spacer(minLength: 0)
                     }
-                    // The upper half carries the swipe: the thread scrolls and the buttons tap.
-                    .contentShape(Rectangle())
-                    .gesture(minimizeGesture)
-                    liveThread
+                    presence(layout)
+                        // The presence carries the swipe: the thread scrolls and the buttons tap.
+                        .contentShape(Rectangle())
+                        .gesture(minimizeGesture)
+                    Spacer(minLength: 0)
+                    if hasThread {
+                        liveThread
+                            .frame(maxHeight: threadHeight)
+                            .layoutPriority(-1)
+                            .transition(.opacity)
+                    }
                     callControls
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 6)
-                .padding(.bottom, 16)
+                .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.5), value: layout)
+                .overlay(alignment: .topLeading) { minimizeButton }
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
@@ -93,14 +128,200 @@ struct CallScreen<Model: CallScreenModel>: View {
         } message: {
             Text(model.downloadError ?? "")
         }
-        // The orb and its shaders are calibrated for a light background.
-        .environment(\.colorScheme, .light)
         .accessibilityAction(.escape) { onMinimize() }
+    }
+    
+    // MARK: - Presence
+    
+    /// Who I am talking to and what is happening, read in one glance.
+    private func presence(_ layout: CallPresence) -> some View {
+        // One layout turning into the other, not two views: the portrait glides.
+        let stack = layout.isHeader ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
+        return stack {
+            orb(diameter: layout.diameter)
+                // Room for the halo; in the header it may spill over.
+                .padding(layout.isHeader ? 0 : layout.diameter * 0.15)
+            VStack(alignment: layout.isHeader ? .leading : .center, spacing: layout.isHeader ? 2 : 8) {
+                nameAndTimer(isHeader: layout.isHeader)
+                phraseText(isHeader: layout.isHeader)
+            }
+            // The words fade out and come back in their new place: gliding, they would cross the portrait.
+            .id(layout.isHeader)
+            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(reduceMotion ? 0 : 0.25)),
+                                    removal: .opacity.animation(.easeOut(duration: 0.1))))
+        }
+        .frame(maxWidth: .infinity)
+        // Beside the minimize button in the header, whose line it shares.
+        .padding(.leading, layout.isHeader ? 60 : 0)
+        .padding(.bottom, layout.isHeader ? 8 : 12)
+        // Moves as one block: the timer and the sentence change on their own clocks and would
+        // otherwise jump ahead of the portrait.
+        .geometryGroup()
+    }
+    
+    private func nameAndTimer(isHeader: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(displayName)
+                .font(isHeader ? VoiceFont.display(17, .semibold, relativeTo: .headline) : VoiceFont.display(24, .semibold, relativeTo: .title2))
+                .foregroundStyle(VoiceBrand.ink)
+                .lineLimit(1)
+            if let startedAt, model.isConnected {
+                Text(startedAt, style: .timer)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(VoiceBrand.inkSecondary)
+                    .accessibilityLabel(tr("Durée de l'appel", "Call duration", "Duración de la llamada"))
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+    
+    private func phraseText(isHeader: Bool) -> some View {
+        // One text replaces the other, each in its place: a content transition would slide the
+        // longer one sideways.
+        ZStack {
+            Text(phrase)
+                .font(isHeader ? .subheadline : .body)
+                .foregroundStyle(VoiceBrand.inkSecondary)
+                .multilineTextAlignment(isHeader ? .leading : .center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: isHeader ? .leading : .center)
+                .id(phrase)
+                .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.25), value: phrase)
+        // Its own animation is for the words only, not for its place under the name.
+        .geometryGroup()
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+    
+    private func presenceLayout(height: CGFloat) -> CallPresence {
+        CallPresence(height: height, threadHeight: hasThread ? threadHeight : nil,
+                     reservedHeight: presenceTextHeight + controlsHeight)
+    }
+    
+    private func orb(diameter: CGFloat) -> some View {
+        CallPortrait(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
+                     level: model.speakerLevel, diameter: diameter, namespace: portraitNamespace)
+            .scaleEffect(pressing ? 0.94 : 1)
+            .animation(.spring(duration: 0.2), value: pressing)
+            // Only the visible sphere: the halo around it must not mute.
+            .contentShape(Circle())
+            .modifier(OrbGestures(model: model, pressing: $pressing))
+            .allowsHitTesting(model.isConnected)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(model.pushToTalk
+                ? tr("Maintenez pour parler", "Hold to talk", "Mantén pulsado para hablar")
+                : tr("Touchez pour couper ou rouvrir le micro", "Tap to mute or unmute the mic", "Toca para silenciar o activar el micrófono"))
+    }
+    
+    private var minimizeButton: some View {
+        Button(action: onMinimize) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(VoiceBrand.ink)
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Réduire l'appel", "Minimize the call", "Minimizar la llamada"))
+        .accessibilityHint(tr("La conversation continue pendant que vous lisez le salon", "The conversation goes on while you read the room", "La conversación sigue mientras lees la sala"))
+    }
+    
+    // MARK: - Live thread
+    
+    private var liveThread: some View {
+        ChatThread(messages: model.messages,
+                   downloadingFilePath: model.downloadingFilePath,
+                   onOpenFile: { model.openAttachment($0) },
+                   onHeightChange: { threadHeight = $0 })
+            // Fades of a fixed height: a share of a tall thread would dim whole messages.
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 20)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                }
+            }
+    }
+    
+    // MARK: - Call buttons
+    
+    /// Two round, labelled buttons, far enough apart not to be mistaken. Red only ever means
+    /// hanging up; once the call is over, they close it and offer what can help, if anything can.
+    private var callControls: some View {
+        HStack(spacing: 72) {
+            if visual.isOver {
+                closeButton
+                if visual.canRedial {
+                    redialButton
+                } else if visual.needsMicPermission {
+                    settingsButton
+                }
+            } else {
+                if visual.canRestartMic {
+                    restartMicButton
+                } else {
+                    muteButton
+                }
+                hangUpButton
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
+        // Their height is fixed: larger titles would be cut, and push the buttons off a small screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .animation(.easeInOut(duration: 0.25), value: visual.isOver)
+        .animation(.easeInOut(duration: 0.25), value: visual.canRestartMic)
+    }
+    
+    private var muteButton: some View {
+        let muted = visual.showsMuted
+        return CallControl(symbol: muted ? "mic.slash.fill" : "mic.fill",
+                           title: tr("Micro", "Mic", "Micro"),
+                           label: muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"),
+                           style: muted ? .filled : .plain) { model.toggleMicMuted() }
+            .disabled(!visual.canToggleMic)
+            .sensoryFeedback(.impact(weight: .medium), trigger: muted)
+    }
+    
+    private var restartMicButton: some View {
+        CallControl(symbol: "arrow.clockwise", title: tr("Réessayer", "Try again", "Reintentar"),
+                    label: tr("Relancer le micro", "Restart the mic", "Reiniciar el micrófono"),
+                    style: .filled) { model.startListening() }
+    }
+    
+    private var hangUpButton: some View {
+        CallControl(symbol: "phone.down.fill", title: tr("Raccrocher", "Hang up", "Colgar"), style: .destructive) {
+            hangUpTaps += 1
+            onHangUp()
+        }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
+    }
+    
+    private var closeButton: some View {
+        CallControl(symbol: "xmark", title: tr("Fermer", "Close", "Cerrar"), style: .plain, action: onHangUp)
+    }
+    
+    private var redialButton: some View {
+        CallControl(symbol: "phone.fill", title: tr("Rappeler", "Call again", "Volver a llamar"), style: .filled) {
+            redialTaps += 1
+            model.redial()
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: redialTaps)
+    }
+    
+    private var settingsButton: some View {
+        CallControl(symbol: "gearshape.fill", title: tr("Réglages", "Settings", "Ajustes"),
+                    label: tr("Ouvrir Réglages", "Open Settings", "Abrir Ajustes"),
+                    style: .filled, action: openAppSettings)
     }
     
     // MARK: - Swipe down to minimize
     
-    private var dragProgress: CGFloat { min(1, max(0, dragOffset / 600)) }
+    private var dragProgress: CGFloat {
+        min(1, max(0, dragOffset / 600))
+    }
     
     private var minimizeGesture: some Gesture {
         DragGesture(minimumDistance: 12)
@@ -112,11 +333,9 @@ struct CallScreen<Model: CallScreenModel>: View {
             .onEnded { value in
                 let predicted = value.predictedEndTranslation.height
                 if value.translation.height > 140 || predicted > 420 {
+                    // No reset: the screen leaves from where the finger let it go, and the next
+                    // expansion makes a new one.
                     onMinimize()
-                    // The coordinator hides this screen; reset for the next expansion.
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { dragOffset = 0 }
                 } else {
                     withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.25)) {
                         dragOffset = 0
@@ -125,219 +344,107 @@ struct CallScreen<Model: CallScreenModel>: View {
             }
     }
     
-    // MARK: - Header
-    
-    /// Who is called and since when, centred like a system call screen; the chevron minimizes.
-    private var header: some View {
-        VStack(spacing: 8) {
-            Capsule()
-                .fill(VoiceBrand.ink.opacity(0.16))
-                .frame(width: 36, height: 5)
-                .accessibilityHidden(true)
-            ZStack {
-                HStack(spacing: 11) {
-                    AgentAvatar(name: displayName, image: agentAvatar, size: 38)
-                        .overlay(Circle().strokeBorder(Color.white, lineWidth: 1.5))
-                        .shadow(color: VoiceBrand.navy.opacity(0.12), radius: 4, y: 2)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(displayName)
-                            .font(VoiceFont.display(20, .semibold, relativeTo: .title3))
-                            .foregroundStyle(VoiceBrand.ink)
-                            .lineLimit(1)
-                        if let startedAt {
-                            Text(startedAt, style: .timer)
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(VoiceBrand.inkSecondary)
-                                .accessibilityLabel(tr("Durée de l'appel", "Call duration", "Duración de la llamada"))
-                        } else {
-                            Text(tr("Appel vocal", "Voice call", "Llamada de voz"))
-                                .font(.subheadline)
-                                .foregroundStyle(VoiceBrand.inkSecondary)
-                        }
-                    }
-                }
-                .padding(.horizontal, 52)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                
-                HStack {
-                    Button(action: onMinimize) {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(VoiceBrand.ink)
-                            .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().strokeBorder(VoiceBrand.border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Réduire l'appel", "Minimize the call", "Minimizar la llamada"))
-                    .accessibilityHint(tr("La conversation continue pendant que tu lis le salon", "The conversation goes on while you read the room", "La conversación sigue mientras lees la sala"))
-                    Spacer()
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-    
-    // MARK: - Status pill
-    
-    private var statusPill: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(visual.statusColor)
-                .frame(width: 8, height: 8)
-                .shadow(color: visual.statusColor.opacity(0.8), radius: 4)
-            if visual.showsMuted {
-                Image(systemName: "mic.slash.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(VoiceBrand.danger)
-            }
-            Text(visual.status)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(visual.showsMuted ? VoiceBrand.danger : VoiceBrand.ink.opacity(0.9))
-                .contentTransition(.opacity)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(VoiceBrand.border, lineWidth: 1))
-        .animation(.easeInOut(duration: 0.2), value: visual.status)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(visual.status)
-    }
-    
-    // MARK: - Orb
-    
-    private func orb(height: CGFloat) -> some View {
-        // Smaller on short screens so the thread keeps room.
-        let diameter = height < 700 ? AgentOrb.coreDiameter * 0.8 : AgentOrb.coreDiameter
-        return AgentOrb(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
-                        diameter: diameter, level: model.speakerLevel)
-            .scaleEffect(pressing ? 0.94 : 1)
-            .animation(.spring(duration: 0.2), value: pressing)
-            // Hit area reduced to the visible sphere: the transparent crown must not mute.
-            .contentShape(Circle().inset(by: AgentOrb.haloInset(for: diameter)))
-            .modifier(OrbGestures(model: model, pressing: $pressing))
-            .allowsHitTesting(model.isConnected)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(model.pushToTalk
-                ? tr("Maintiens pour parler", "Hold to talk", "Mantén pulsado para hablar")
-                : tr("Touche pour couper ou rouvrir le micro", "Tap to mute or unmute the mic", "Toca para silenciar o activar el micrófono"))
-            .frame(height: diameter * 1.45)
-    }
-    
-    /// The line under the orb: empty but always there, so muting does not move the thread one is
-    /// reading. The place is reserved, not the text (a no-break space has a line's height).
-    private var hint: some View {
-        Text(visual.hint ?? "\u{00A0}")
-            .font(.callout)
-            .foregroundStyle(VoiceBrand.inkSecondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .opacity(visual.hint == nil ? 0 : 1)
-            .animation(.easeInOut(duration: 0.2), value: visual.hint)
-            .accessibilityHidden(visual.hint == nil)
-    }
-    
-    // MARK: - Live thread
-    
-    private var liveThread: some View {
-        ChatThread(messages: model.messages,
-                   agentName: displayName,
-                   agentAvatar: agentAvatar,
-                   downloadingFilePath: model.downloadingFilePath,
-                   onOpenFile: { model.openAttachment($0) }) {
-            // Inviting a question into a closed microphone was the screen's most visible fault.
-            Text(visual.canSpeakNow
-                ? tr("De quoi veux-tu parler ?", "What do you want to talk about?", "¿De qué quieres hablar?")
-                : tr("Notre échange s'écrira ici", "Our conversation will appear here", "Nuestra conversación aparecerá aquí"))
-                .font(.callout)
-                .foregroundStyle(VoiceBrand.inkSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 24)
-        }
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                     .init(color: .black, location: 0.06),
-                                     .init(color: .black, location: 1)],
-                             startPoint: .top, endPoint: .bottom))
-    }
-    
-    // MARK: - Call buttons
-    
-    /// Round, labelled, centred, like the system's call apps. Hang up is red, isolated and a bit
-    /// bigger: the only irreversible gesture. The mute button keeps its place and size; only its
-    /// fill changes.
-    private var callControls: some View {
-        HStack(spacing: 44) {
-            muteButton
-            hangUpButton
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-    }
-    
-    private var muteButton: some View {
-        let muted = model.micMuted
-        return VStack(spacing: 8) {
-            Button { model.toggleMicMuted() } label: {
-                Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
-                    .font(.system(size: 24, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(muted ? Color.white : VoiceBrand.ink.opacity(0.9))
-                    .frame(width: 64, height: 64)
-                    .background(muted ? AnyShapeStyle(VoiceBrand.danger) : AnyShapeStyle(.regularMaterial), in: Circle())
-                    .overlay(Circle().strokeBorder(muted ? VoiceBrand.danger : VoiceBrand.border, lineWidth: 1))
-                    .shadow(color: VoiceBrand.navy.opacity(0.08), radius: 6, y: 2)
-            }
-            .buttonStyle(.plain)
-            .disabled(!model.isConnected)
-            .opacity(model.isConnected ? 1 : 0.45)
-            .sensoryFeedback(.impact(weight: .medium), trigger: muted)
-            .accessibilityLabel(muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"))
-            
-            // The label names the current state, as call apps do.
-            Text(muted ? tr("Coupé", "Muted", "Silenciado") : tr("Micro", "Mic", "Micro"))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(muted ? VoiceBrand.danger : VoiceBrand.inkSecondary)
-                .accessibilityHidden(true)
-        }
-        .animation(.easeInOut(duration: 0.2), value: muted)
-    }
-    
-    private var hangUpButton: some View {
-        VStack(spacing: 8) {
-            Button {
-                hangUpTaps += 1
-                onHangUp()
-            } label: {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 72, height: 72)
-                    .background(VoiceBrand.danger, in: Circle())
-                    .shadow(color: VoiceBrand.danger.opacity(0.35), radius: 12, y: 4)
-            }
-            .buttonStyle(.plain)
-            .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
-            .accessibilityLabel(tr("Raccrocher", "Hang up", "Colgar"))
-            
-            Text(tr("Raccrocher", "Hang up", "Colgar"))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(VoiceBrand.inkSecondary)
-                .accessibilityHidden(true)
-        }
-    }
-    
     // MARK: - Bindings
     
     private var previewBinding: Binding<PreviewItem?> {
         Binding(get: { model.previewURL.map { PreviewItem(url: $0) } },
-                set: { if $0 == nil { model.previewURL = nil } })
+                set: {
+                    if $0 == nil {
+                        model.previewURL = nil
+                    }
+                })
     }
     
     private var downloadErrorBinding: Binding<Bool> {
         Binding(get: { model.downloadError != nil },
-                set: { if !$0 { model.downloadError = nil } })
+                set: {
+                    if !$0 {
+                        model.downloadError = nil
+                    }
+                })
+    }
+}
+
+/// Where the agent stands on the call screen: in the middle while there is room, in a header once the
+/// conversation needs the space. The words matter more than the face when both do not fit.
+struct CallPresence: Equatable {
+    let diameter: CGFloat
+    let isHeader: Bool
+    
+    /// Under this size a centred portrait costs the thread more than it gives.
+    private static let smallestCentredDiameter: CGFloat = 132
+    private static let headerDiameter: CGFloat = 44
+    
+    /// - Parameters:
+    ///   - height: the screen's usable height.
+    ///   - threadHeight: the whole thread, scrolled part included; `nil` before the first words.
+    ///   - reservedHeight: the name, the sentence and the call buttons.
+    init(height: CGFloat, threadHeight: CGFloat?, reservedHeight: CGFloat) {
+        let largest = min(AgentOrb.coreDiameter, height * 0.25)
+        // The halo takes 15 % of the diameter on each side.
+        let available = threadHeight.map { (height - $0 - reservedHeight) / 1.3 } ?? largest
+        isHeader = available < min(Self.smallestCentredDiameter, largest)
+        diameter = isHeader ? Self.headerDiameter : min(largest, available)
+    }
+}
+
+/// A round call button with its name under it.
+private struct CallControl: View {
+    enum Style { case plain, filled, destructive }
+    
+    let symbol: String
+    let title: String
+    /// What VoiceOver says when the title alone does not tell the action.
+    var label: String?
+    let style: Style
+    let action: () -> Void
+    
+    @Environment(\.isEnabled) private var isEnabled
+    
+    private var glyph: Color {
+        switch style {
+        case .plain: return VoiceBrand.ink
+        case .filled: return VoiceBrand.canvas
+        case .destructive: return .white
+        }
+    }
+    
+    private var fill: AnyShapeStyle {
+        switch style {
+        case .plain: return AnyShapeStyle(.regularMaterial)
+        case .filled: return AnyShapeStyle(VoiceBrand.ink)
+        case .destructive: return AnyShapeStyle(VoiceBrand.danger)
+        }
+    }
+    
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 25, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(glyph)
+                    .frame(width: 68, height: 68)
+                    .background(fill, in: Circle())
+                    .overlay(Circle().strokeBorder(style == .plain ? VoiceBrand.border : .clear, lineWidth: 1))
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(VoiceBrand.inkSecondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CallControlButtonStyle())
+        .opacity(isEnabled ? 1 : 0.4)
+        .animation(.easeInOut(duration: 0.2), value: style)
+        .accessibilityLabel(label ?? title)
+    }
+}
+
+private struct CallControlButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
 }
 
@@ -378,10 +485,12 @@ private struct OrbGestures<Model: CallScreenModel>: ViewModifier {
     }
 }
 
-/// The screen's background: the fork's cream, lit from behind the orb by the colour of whose turn
-/// it is. The light moves slowly; still with Reduce Motion.
+/// The screen's background: the app's canvas, lit from behind the orb by the colour of whose turn
+/// it is. The light moves slowly; still with Reduce Motion. It goes out with the portrait in the header:
+/// it would only tint the words.
 struct CallBackdrop: View {
     let tone: AgentOrb.Tone
+    let isLit: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var glow: Color {
@@ -395,16 +504,22 @@ struct CallBackdrop: View {
     var body: some View {
         ZStack {
             VoiceBrand.canvas
-            if reduceMotion {
-                lights(0)
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                    lights(ctx.date.timeIntervalSinceReferenceDate)
+            if isLit {
+                Group {
+                    if reduceMotion {
+                        lights(0)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                            lights(ctx.date.timeIntervalSinceReferenceDate)
+                        }
+                    }
                 }
+                .transition(.opacity)
             }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: tone)
+        .animation(.easeInOut(duration: 0.6), value: isLit)
         .accessibilityHidden(true)
     }
     
@@ -418,7 +533,7 @@ struct CallBackdrop: View {
                     .blur(radius: 90)
                     .offset(x: CGFloat(sin(t * 0.21)) * w * 0.12, y: -geometry.size.height * 0.18 + CGFloat(cos(t * 0.17)) * 24)
                 Circle()
-                    .fill(VoiceBrand.turquoise.opacity(tone == .dormant ? 0.05 : 0.10))
+                    .fill((tone == .blocked ? glow : VoiceBrand.turquoise).opacity(tone == .dormant ? 0.05 : 0.10))
                     .frame(width: w * 0.8, height: w * 0.8)
                     .blur(radius: 80)
                     .offset(x: -w * 0.35 + CGFloat(cos(t * 0.13)) * 30, y: geometry.size.height * 0.30)

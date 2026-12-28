@@ -15,6 +15,8 @@ final class VoiceCallPresentation {
     var agentName = ""
     var agentAvatar: UIImage?
     var isMinimized = false
+    /// Shared by the call screen and the pill, which are drawn in two places of the root view.
+    var portraitNamespace: Namespace.ID?
     
     func reset(agentName: String) {
         self.agentName = agentName
@@ -57,6 +59,8 @@ private struct VoiceCallOverlayScreen: View {
     let onMinimize: () -> Void
     let onHangUp: () -> Void
     
+    @Namespace private var portraitNamespace
+    
     var body: some View {
         ZStack {
             if !presentation.isMinimized {
@@ -64,11 +68,13 @@ private struct VoiceCallOverlayScreen: View {
                                 agentName: presentation.agentName,
                                 agentAvatar: presentation.agentAvatar,
                                 startedAt: model.callStartedAt,
+                                portraitNamespace: portraitNamespace,
                                 onMinimize: onMinimize,
                                 onHangUp: onHangUp)
                     .transition(.opacity)
             }
         }
+        .onAppear { presentation.portraitNamespace = portraitNamespace }
     }
 }
 
@@ -83,8 +89,10 @@ private struct VoiceCallPillLayer: View {
                         agentName: presentation.agentName,
                         agentAvatar: presentation.agentAvatar,
                         startedAt: model.callStartedAt,
+                        portraitNamespace: presentation.portraitNamespace,
                         onExpand: onExpand,
                         onHangUp: onHangUp)
-            .transition(.move(edge: .top).combined(with: .opacity))
+            // Only a fade: the portrait already makes the move.
+            .transition(.opacity)
     }
 }

@@ -8,10 +8,17 @@ final class FakeFetch: @unchecked Sendable {
     private var responses: [Result<(Int, Data), Error>] = []
     var handler: ((URLRequest) throws -> (Int, Data))?
     
-    var requests: [URLRequest] { lock.withLock { _requests } }
+    var requests: [URLRequest] {
+        lock.withLock { _requests }
+    }
     
-    func enqueue(status: Int, json: String) { lock.withLock { responses.append(.success((status, Data(json.utf8)))) } }
-    func enqueue(error: Error) { lock.withLock { responses.append(.failure(error)) } }
+    func enqueue(status: Int, json: String) {
+        lock.withLock { responses.append(.success((status, Data(json.utf8)))) }
+    }
+    
+    func enqueue(error: Error) {
+        lock.withLock { responses.append(.failure(error)) }
+    }
     
     var fetch: VoiceFetch {
         { [self] request in
@@ -20,9 +27,13 @@ final class FakeFetch: @unchecked Sendable {
                 return responses.isEmpty ? nil : responses.removeFirst()
             }
             let (status, data): (Int, Data)
-            if let next { (status, data) = try next.get() }
-            else if let handler { (status, data) = try handler(request) }
-            else { throw URLError(.cannotConnectToHost) }
+            if let next {
+                (status, data) = try next.get()
+            } else if let handler {
+                (status, data) = try handler(request)
+            } else {
+                throw URLError(.cannotConnectToHost)
+            }
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
             return (data, response)
         }
@@ -36,19 +47,26 @@ final class FakeTokens: VoiceAccessTokenProviding {
     private(set) var calls = 0
     private(set) var rejected: [String] = []
     
-    init(_ tokens: [String] = ["tok-1"]) { queue = tokens }
+    init(_ tokens: [String] = ["tok-1"]) {
+        queue = tokens
+    }
     
     func accessToken() async throws -> String {
         calls += 1
-        if let error { throw error }
+        if let error {
+            throw error
+        }
         return queue.count > 1 ? queue.removeFirst() : (queue.first ?? "tok")
     }
     
-    func tokenRejected(_ token: String) { rejected.append(token) }
+    func tokenRejected(_ token: String) {
+        rejected.append(token)
+    }
 }
 
 @MainActor
 final class FakeTransport: VoiceCallTransport {
+    var watchesSilence = false
     private(set) var requests: [URLRequest] = []
     private(set) var sent: [ClientFrame] = []
     private var continuation: AsyncStream<VoiceTransportEvent>.Continuation?
@@ -59,7 +77,9 @@ final class FakeTransport: VoiceCallTransport {
         return AsyncStream { self.continuation = $0 }
     }
     
-    func send(_ frame: ClientFrame) async throws { sent.append(frame) }
+    func send(_ frame: ClientFrame) async throws {
+        sent.append(frame)
+    }
     
     func close() {
         closeCount += 1
@@ -67,9 +87,17 @@ final class FakeTransport: VoiceCallTransport {
         continuation = nil
     }
     
-    func yield(_ event: VoiceTransportEvent) { continuation?.yield(event) }
-    func yield(_ message: ServerMessage) { continuation?.yield(.message(message)) }
-    func finish() { continuation?.finish(); continuation = nil }
+    func yield(_ event: VoiceTransportEvent) {
+        continuation?.yield(event)
+    }
+    
+    func yield(_ message: ServerMessage) {
+        continuation?.yield(.message(message))
+    }
+    
+    func finish() {
+        continuation?.finish(); continuation = nil
+    }
 }
 
 extension CallAudioEnvironment {
@@ -105,14 +133,18 @@ final class Box<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var _value: Value
     
-    init(_ value: Value) { _value = value }
+    init(_ value: Value) {
+        _value = value
+    }
     
     var value: Value {
         get { lock.withLock { _value } }
         set { lock.withLock { _value = newValue } }
     }
     
-    func change(_ body: (inout Value) -> Void) { lock.withLock { body(&_value) } }
+    func change(_ body: (inout Value) -> Void) {
+        lock.withLock { body(&_value) }
+    }
 }
 
 /// Un micro de synthèse : des tampons d'un niveau donné, et une heure qui avance avec eux.
@@ -142,11 +174,15 @@ final class FakeMic {
     
     /// Une voix soutenue, sans attente.
     func speak(_ seconds: Double, level: Double = 0.1) {
-        for _ in 0..<Self.buffers(in: seconds) { hear(level) }
+        for _ in 0..<Self.buffers(in: seconds) {
+            hear(level)
+        }
     }
     
     /// La phrase est finie : personne ne parle plus jusqu'au plafond de silence.
-    func close() { speak(4.1, level: 0) }
+    func close() {
+        speak(4.1, level: 0)
+    }
     
     /// Un silence, pendant lequel le jugement de fin de tour a le temps de revenir.
     func pause(_ seconds: Double, judge: FakeJudge) async {
@@ -154,11 +190,15 @@ final class FakeMic {
             let before = judge.heard.value.count
             hear(0)
             try? await Task.sleep(for: .milliseconds(1))
-            if judge.heard.value.count > before { try? await Task.sleep(for: .milliseconds(20)) }
+            if judge.heard.value.count > before {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
         }
     }
     
-    static func buffers(in seconds: Double) -> Int { Int((seconds * 16000 / Double(buffer)).rounded(.up)) }
+    static func buffers(in seconds: Double) -> Int {
+        Int((seconds * 16000 / Double(buffer)).rounded(.up))
+    }
 }
 
 /// Le jugement de fin de phrase, décidé par le test ; `nil` : il n'a pas pu juger.
@@ -184,7 +224,9 @@ final class FakeTranscriber: SpeechTranscribing, @unchecked Sendable {
     private var active = false
     private var finishing: CheckedContinuation<Transcription, Never>?
     
-    init(refusals: Int = 0) { self.refusals = refusals }
+    init(refusals: Int = 0) {
+        self.refusals = refusals
+    }
     
     func beginSegment() -> Bool {
         begins += 1
@@ -193,13 +235,17 @@ final class FakeTranscriber: SpeechTranscribing, @unchecked Sendable {
         return true
     }
     
-    func append(_ buffer: AVAudioPCMBuffer) { buffers += 1 }
+    func append(_ buffer: AVAudioPCMBuffer) {
+        buffers += 1
+    }
     
     func finishSegment() async -> Transcription {
         await withCheckedContinuation { finishing = $0 }
     }
     
-    func cancelSegment() { active = false }
+    func cancelSegment() {
+        active = false
+    }
     
     /// Le texte définitif arrive ; `nil` : aucun mot.
     func finish(_ text: String?, file: StaticString = #filePath, line: UInt = #line) async {
@@ -224,13 +270,19 @@ extension CallAudioEnvironment {
     /// Un vrai moteur qui ne démarre jamais : ni micro ni haut-parleur.
     static func stopped(_ make: @escaping () -> VoiceAudio) -> CallAudioEnvironment {
         let configured = Box(false)
-        return CallAudioEnvironment(requestMicPermission: { true },
+        return CallAudioEnvironment(requestMicPermission: {
+                                        // Chaque essai commence ici, que la session soit restée active ou non.
+                                        configured.value = false
+                                        return true
+                                    },
                                     configureSession: {
                                         // Avant chaque connexion, puis juste avant de démarrer : là, on refuse.
-                                        if configured.value { throw CocoaError(.featureUnsupported) }
+                                        if configured.value {
+                                            throw CocoaError(.featureUnsupported)
+                                        }
                                         configured.value = true
                                     },
-                                    deactivateSession: { configured.value = false },
+                                    deactivateSession: { },
                                     makeEngine: { _, _, _, _ in make() })
     }
 }

@@ -49,6 +49,8 @@ private class TimelineUITableView: UITableView {
 
 class TypingMembersObservableObject: ObservableObject {
     @Published var members: [String] = []
+    /// Leveragers: the message just above.
+    @Published var lastMessage: LastMessage?
     
     init(members: [String]) {
         self.members = members
@@ -155,6 +157,13 @@ class TimelineTableViewController: UIViewController {
         DispatchQueue.main.async {
             // Avoid `Publishing changes from within view update` warnings
             self.typingMembers.members = members
+        }
+    }
+    
+    /// Leveragers: updates the message above the typing members.
+    func setLastMessage(_ lastMessage: LastMessage?) {
+        DispatchQueue.main.async {
+            self.typingMembers.lastMessage = lastMessage
         }
     }
     
@@ -362,7 +371,7 @@ class TimelineTableViewController: UIViewController {
                 }
                 
                 cell.contentConfiguration = UIHostingConfiguration {
-                    TypingIndicatorView(typingMembers: self.typingMembers)
+                    TypingIndicatorView(typingMembers: self.typingMembers, cellMargin: tableView.layoutMargins.left) // Leveragers: the margin.
                         .environment(\.timelineContext, self.coordinator.context)
                 }
                 .margins(.vertical, 0)

@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Observation
 import os
+import UIKit
 
 private let log = Logger(subsystem: "com.leveragers.agentvoice", category: "call")
 private let perf = Logger(subsystem: "com.leveragers.agentvoice", category: "latency")
@@ -15,6 +16,8 @@ struct CallAudioEnvironment {
     var configureSession: () throws -> Void
     var deactivateSession: () -> Void
     var makeEngine: (_ config: VoiceAudio.Config, _ locale: Locale, _ localASR: Bool, _ streamASR: Bool) -> VoiceAudio?
+    /// Whether the phone transcribes this call itself; asks for the permission the first time.
+    var transcribesOnDevice: (_ locale: Locale) async -> Bool = { _ in true }
     
     static let live = CallAudioEnvironment(requestMicPermission: { await AudioSession.requestMicPermission() },
                                            configureSession: { try AudioSession.configure() },
@@ -23,11 +26,13 @@ struct CallAudioEnvironment {
                                                let detector = EndOfTurnDetector()
                                                return VoiceAudio(config: config, asrLocale: locale, localASR: localASR, streamASR: streamASR,
                                                                  endOfTurn: { await detector.endOfTurnProbability(int16: $0) })
-                                           })
+                                           },
+                                           transcribesOnDevice: { await TranscriberFactory.isReady(locale: $0) })
 }
 
 @MainActor
 @Observable
+// swiftlint:disable:next type_body_length
 public final class CallModel {
     // MARK: - Dépendances
     
@@ -66,12 +71,18 @@ public final class CallModel {
     public private(set) var bargeInArmed = false
     public private(set) var outputLevel: Float = 0
     public private(set) var lastLatencyMs: Int?
-    public private(set) var chatID: String?
     
-    public var pushToTalk: Bool { false }
-    public var bargeIn: Bool { true }
+    public var pushToTalk: Bool {
+        false
+    }
     
-    public var isConnected: Bool { connection == .connected }
+    public var bargeIn: Bool {
+        true
+    }
+    
+    public var isConnected: Bool {
+        connection == .connected
+    }
     
     // MARK: - L'appel
     
@@ -86,11 +97,12 @@ public final class CallModel {
     @ObservationIgnored private var terminalNotice: CallNotice?
     private var serverClosing = false
     
-    public func startCall(roomID: String, agentName: String) {
+    public func startCall(roomID: String, agentName: String, voice: SpokenVoice = .female) {
         guard !callPresented, connection == .disconnected, !roomID.isEmpty else { return }
         callPresented = true
         self.roomID = roomID
         self.agentName = agentName
+        self.voice = voice
         Self.clearAttachments()
         callStartedAt = nil
         endReason = .user
@@ -114,6 +126,15 @@ public final class CallModel {
         }
     }
     
+    /// Calls the same agent again after a call that failed or was lost, without leaving the call.
+    public func redial() {
+        guard callPresented, connection == .disconnected, notice?.allowsRedial == true || micFailure == .unavailable else { return }
+        Self.clearAttachments()
+        callStartedAt = nil
+        endReason = .user
+        connect()
+    }
+    
     private func leaveCall() {
         guard callPresented else { return }
         callPresented = false
@@ -122,20 +143,15 @@ public final class CallModel {
                               reason: endReason,
                               notice: notice == .ending ? nil : notice)
         callStartedAt = nil
+        previewURL = nil
+        Self.clearAttachments()
         onCallEnded?(ended)
-    }
-    
-    public func prewarm(roomID: String) {
-        guard connection == .disconnected, !roomID.isEmpty else { return }
-        let url = configuration.prewarmURL(roomID: roomID, language: AppLocale.shared.language)
-        let fetch = fetch
-        Task {
-            _ = try? await VoiceHTTP.send(VoiceHTTP.request(url), with: tokens, fetch: fetch)
-        }
     }
     
     // MARK: - Connexion WS (moteur de l'appel)
     
+    /// Set when the call starts: the agent keeps its voice through a reconnection.
+    @ObservationIgnored private var voice = SpokenVoice.female
     @ObservationIgnored private var audio: VoiceAudio?
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
     @ObservationIgnored private var keepaliveTask: Task<Void, Never>?
@@ -173,7 +189,6 @@ public final class CallModel {
     
     private let clock = ContinuousClock()
     @ObservationIgnored private var tSend: ContinuousClock.Instant?
-    @ObservationIgnored private var tTranscript: ContinuousClock.Instant?
     @ObservationIgnored private var tReplyStart: ContinuousClock.Instant?
     /// Du dernier mot de la phrase envoyée à son envoi, en secondes ; `nil` une fois l'échange mesuré.
     @ObservationIgnored private var quietBeforeSending: Double?
@@ -183,6 +198,7 @@ public final class CallModel {
     
     /// Whether the server just refused a token: refused again before the line opens, the account has no access.
     @ObservationIgnored private var tokenRefused = false
+    @ObservationIgnored private var permissionsAsked = false
     
     func connect() {
         guard connection == .disconnected else { return }
@@ -192,6 +208,7 @@ public final class CallModel {
         terminalNotice = nil
         serverClosing = false
         tokenRefused = false
+        permissionsAsked = false
         endReconnect()
         replyCount = 0
         measures = [:]
@@ -203,7 +220,6 @@ public final class CallModel {
         liveUserMessageID = nil
         socketEverOpen = false
         sessionEverReady = false
-        streamASR = !TranscriberFactory.isSupported
         beginLinkAttempt()
         connectionTask = Task { await run(resume: false) }
     }
@@ -216,13 +232,17 @@ public final class CallModel {
     
     public private(set) var awaitingReply = false {
         didSet {
-            guard awaitingReply != oldValue else { return }
-            if awaitingReply { beginReplyWait() } else { endReplyWait() }
+            // Chaque phrase envoyée relance l'attente, même si la précédente attend encore sa réponse.
+            if awaitingReply {
+                beginReplyWait()
+            } else if oldValue {
+                endReplyWait()
+            }
         }
     }
     
     @ObservationIgnored private var replyTimeoutTask: Task<Void, Never>?
-    private let replyMaxWait = Duration.seconds(35)
+    @ObservationIgnored var replyMaxWait = Duration.seconds(35)
     
     private func beginReplyWait() {
         replyTimeoutTask?.cancel()
@@ -230,6 +250,11 @@ public final class CallModel {
             guard let self else { return }
             try? await Task.sleep(for: self.replyMaxWait)
             guard !Task.isCancelled, self.awaitingReply, self.connection == .connected else { return }
+            // Un outil long n'est pas un silence.
+            guard self.activity != .tooling else {
+                self.beginReplyWait()
+                return
+            }
             log.error("aucune réponse après \(self.replyMaxWait, privacy: .public) — la parole est rendue")
             self.notice = .agentSilent
             self.awaitingReply = false
@@ -263,7 +288,7 @@ public final class CallModel {
     
     // MARK: - Établissement de la liaison (première connexion ET reprise)
     
-    static let reconnectWindow: Duration = .seconds(15)
+    @ObservationIgnored var reconnectWindow = Duration.seconds(15)
     static let reconnectInterval: Duration = .seconds(2)
     
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
@@ -273,7 +298,9 @@ public final class CallModel {
     @ObservationIgnored private var socketEverOpen = false
     private var sessionEverReady = false
     
-    public var reconnecting: Bool { linkRetrying && sessionEverReady }
+    public var reconnecting: Bool {
+        linkRetrying && sessionEverReady
+    }
     
     private func beginLinkAttempt() {
         guard !linkRetrying else { return }
@@ -283,7 +310,12 @@ public final class CallModel {
     
     private func handleLinkAttemptEnded(retryingIn delay: Duration) {
         beginLinkAttempt()
-        if assistantSpeaking { endAssistantTurn() }
+        stayAwake()
+        if assistantSpeaking {
+            endAssistantTurn()
+        }
+        // Un outil en cours à la coupure : sa fin ne viendra plus, et l'agent resterait sourd.
+        setActivity(.idle)
         notice = nil
         introTimeoutTask?.cancel(); introTimeoutTask = nil
         introWaiting = false
@@ -301,9 +333,10 @@ public final class CallModel {
     private func armLinkDeadline() {
         linkDeadlineTask?.cancel()
         linkDeadlineTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.reconnectWindow)
+            guard let window = self?.reconnectWindow else { return }
+            try? await Task.sleep(for: window)
             guard let self, !Task.isCancelled, self.linkRetrying else { return }
-            log.error("liaison abandonnée après \(Self.reconnectWindow, privacy: .public)")
+            log.error("liaison abandonnée après \(self.reconnectWindow, privacy: .public)")
             let verdict = self.linkFailureNotice()
             self.disconnect()
             self.notice = verdict
@@ -311,8 +344,12 @@ public final class CallModel {
     }
     
     private func linkFailureNotice() -> CallNotice {
-        if sessionEverReady { return .lost }
-        if socketEverOpen { return .noSession }
+        if sessionEverReady {
+            return .lost
+        }
+        if socketEverOpen {
+            return .noSession
+        }
         return .unreachable
     }
     
@@ -327,15 +364,43 @@ public final class CallModel {
         reconnectTask?.cancel(); reconnectTask = nil
         linkDeadlineTask?.cancel(); linkDeadlineTask = nil
         linkRetrying = false
+        letSleep()
     }
+    
+    @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    
+    /// Sans son ni micro entre deux essais, iOS suspendrait l'app d'un téléphone verrouillé.
+    private func stayAwake() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Voice reconnection") { [weak self] in
+            self?.letSleep()
+        }
+    }
+    
+    private func letSleep() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+    
+    @ObservationIgnored var keepaliveInterval = Duration.seconds(20)
     
     private func startKeepalive() {
         keepaliveTask?.cancel()
         keepaliveTask = Task { [weak self] in
+            var expected = (last: 0, before: 0)
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(20))
+                guard let interval = self?.keepaliveInterval else { return }
+                try? await Task.sleep(for: interval)
                 guard let self, !Task.isCancelled, self.connection == .connected, !self.serverClosing else { return }
+                // Deux intervalles sans pong : la ligne est morte sans l'avoir dit, on la reprend.
+                guard self.client.watchesSilence || self.pings.answered >= expected.before else {
+                    log.error("aucun pong depuis deux intervalles → liaison reprise")
+                    self.client.close()
+                    return
+                }
                 self.pings.sent += 1
+                expected = (self.pings.sent, expected.last)
                 try? await self.sendPing()
             }
         }
@@ -360,6 +425,11 @@ public final class CallModel {
         toolingShownAt = nil
         activity = .idle
         serverClosing = false
+        // Le modèle sert à l'appel suivant : rien de l'accueil ni de la réponse coupés ne doit y passer.
+        introShieldReleaseTask?.cancel(); introShieldReleaseTask = nil
+        introShield = false
+        replyBubbles = []
+        resetTurnState()
         cancelPendingHangup()
     }
     
@@ -378,7 +448,9 @@ public final class CallModel {
     private func applyPartialTranscript(_ text: String?) {
         guard !introInProgress, let text, !text.isEmpty, callPresented, !serverClosing else { removeLiveUserBubble(); return }
         if let id = liveUserMessageID, let idx = messages.firstIndex(where: { $0.id == id }) {
-            if messages[idx].text != text { lastWordAt = clock.now }
+            if messages[idx].text != text {
+                lastWordAt = clock.now
+            }
             messages[idx].text = text
         } else {
             lastWordAt = clock.now
@@ -432,7 +504,11 @@ public final class CallModel {
     }()
     
     static func parseTimestamp(_ s: String) -> Date? {
-        for p in isoParsers { if let d = p.date(from: s) { return d } }
+        for p in isoParsers {
+            if let d = p.date(from: s) {
+                return d
+            }
+        }
         return nil
     }
     
@@ -465,7 +541,9 @@ public final class CallModel {
             return
         }
         guard let idx = messages.lastIndex(where: { $0.role == .tool && $0.toolID == id }) else { return }
-        if let summary, !summary.isEmpty { messages[idx].toolSummary = summary }
+        if let summary, !summary.isEmpty {
+            messages[idx].toolSummary = summary
+        }
         if phase == "end" {
             messages[idx].toolRunning = false
             messages[idx].toolDurationMs = durationMs
@@ -483,17 +561,28 @@ public final class CallModel {
         }
         guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
         
-        guard await audioEnvironment.requestMicPermission() else {
+        let micAllowed = await answer(to: audioEnvironment.requestMicPermission)
+        guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
+        guard micAllowed else {
             endReconnect(); micFailure = .denied; connection = .disconnected; return
         }
+        // Sans transcription prête sur l'appareil, le serveur transcrit au fil de l'eau : une phrase envoyée d'un bloc ne
+        // garderait que sa fin (`soundKept`).
+        streamASR = await !answer(to: { await audioEnvironment.transcribesOnDevice(AppLocale.shared.language.locale) })
+        guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
+        permissionsAsked = true
         do { try audioEnvironment.configureSession() } catch {
+            // Pendant une reprise, l'audio peut être refusé un moment (app en arrière-plan) : le délai de reprise tranche.
+            guard !resume else {
+                handleLinkAttemptEnded(retryingIn: Self.reconnectInterval)
+                return
+            }
             endReconnect(); micFailure = .unavailable; connection = .disconnected; return
         }
-        guard !Task.isCancelled, callPresented, connection != .disconnected else { return }
         setupAudio()
         
         let url = configuration.webSocketURL(roomID: roomID ?? "", language: AppLocale.shared.language,
-                                             streamASR: streamASR, resume: resume)
+                                             voice: voice, streamASR: streamASR, resume: resume)
         var retryDelay = Self.reconnectInterval
         for await event in client.connect(webSocketRequest(url: url, token: token)) {
             if event == .rejected(httpStatus: 401) {
@@ -514,13 +603,26 @@ public final class CallModel {
             stopForTerminal(verdict)
             return
         }
-        teardownAudio()
-        guard !deliberate, callPresented else {
+        // La session audio reste active d'un essai à l'autre : en arrière-plan, iOS refuserait de la rouvrir.
+        let retries = !deliberate && callPresented
+        teardownAudio(keepingSession: retries)
+        guard retries else {
             endReconnect()
             connection = .disconnected
             return
         }
         handleLinkAttemptEnded(retryingIn: retryDelay)
+    }
+    
+    /// La première demande attend une personne : le délai de liaison ne court pas pendant qu'elle lit.
+    private func answer(to question: () async -> Bool) async -> Bool {
+        guard !permissionsAsked else { return await question() }
+        linkDeadlineTask?.cancel()
+        let allowed = await question()
+        if !Task.isCancelled, linkRetrying {
+            armLinkDeadline()
+        }
+        return allowed
     }
     
     func handle(_ event: VoiceTransportEvent) {
@@ -548,10 +650,14 @@ public final class CallModel {
         case .audio(let frame):
             guard !isFromDroppedReply else { return }
             let pcm = decoder.decode(frame)
-            if !holds(pcm) { play(pcm) }
+            if !holds(pcm) {
+                play(pcm)
+            }
         case .message(let msg):
             // Même d'une réponse qu'on n'écoute pas : le son qui suit se lit comme elle le dit.
-            if case .replyStart(_, let audio, _) = msg { decoder = ReplyDecoder(audio) }
+            if case .replyStart(_, let audio, _) = msg {
+                decoder = ReplyDecoder(audio)
+            }
             guard !isFromDroppedReply || !msg.isReply else { return }
             handle(msg)
         }
@@ -569,18 +675,24 @@ public final class CallModel {
         return true
     }
     
+    // swiftlint:disable:next function_body_length
     private func handle(_ msg: ServerMessage) {
         switch msg {
-        case .ready(let id, let intro):
+        case .ready(_, let intro):
             log.info("← ready (intro=\(intro, privacy: .public))")
-            chatID = id
             sessionReady = true
-            if !sessionEverReady { callStartedAt = callStartedAt ?? Date.now }
+            if !sessionEverReady {
+                callStartedAt = callStartedAt ?? Date.now
+            }
             sessionEverReady = true
             endReconnect()
-            if intro { beginIntroWait() }
+            if intro {
+                beginIntroWait()
+            }
         case .intro(let state):
-            if state == "done" { endIntroWait() }
+            if state == "done" {
+                endIntroWait()
+            }
         case .hangup:
             log.info("← hangup (demandé par l'agent)")
             handleHangupRequest()
@@ -591,7 +703,6 @@ public final class CallModel {
             if let t = tSend {
                 perf.info("⏱️ ASR envoi→transcript: \(String(format: "%.0f", ms(t.duration(to: now))), privacy: .public) ms")
             }
-            tTranscript = now
             // Le serveur passe à cette phrase : ce qu'il avait écrit pour répondre à la précédente ne se dira pas.
             if awaitingReply {
                 removeReplyBubbles()
@@ -613,17 +724,25 @@ public final class CallModel {
             if !turnStarted {
                 beginAssistantTurn(initialText: everStreamedThisTurn ? "" : text)
             }
-            if !everStreamedThisTurn, !text.isEmpty { setAssistantMessage(text) }
+            if !everStreamedThisTurn, !text.isEmpty {
+                setAssistantMessage(text)
+            }
         case .replyEnd(let text, let turn):
             let now = clock.now
             guard isCurrentTurn(turn) else { return }
             if let s = tSend {
                 perf.info("⏱️ TOTAL envoi→reply_end: \(String(format: "%.0f", ms(s.duration(to: now))), privacy: .public) ms")
             }
-            if !everStreamedThisTurn, !text.isEmpty { setAssistantMessage(text) }
+            if !everStreamedThisTurn, !text.isEmpty {
+                setAssistantMessage(text)
+            }
             finalizeAssistantMessage()
             displayStreaming = false; streamedText = ""; everStreamedThisTurn = false
-            if heldReply != nil { heldReply?.complete = true } else { audio?.endOfStream() }
+            if heldReply != nil {
+                heldReply?.complete = true
+            } else {
+                audio?.endOfStream()
+            }
         case .replyInterrupted(let turn):
             guard !awaitingReply else {
                 log.info("reply_interrupted ignoré — j'attends la réponse d'un tour PLUS RÉCENT")
@@ -646,6 +765,7 @@ public final class CallModel {
             if verdict.endsCall {
                 terminalNotice = verdict
                 serverClosing = true
+                closeIfServerDoesNot()
                 removeLiveUserBubble()
                 if code == "access_revoked" {
                     audio?.stopPlayback()
@@ -656,11 +776,25 @@ public final class CallModel {
             }
         case .pong:
             pings.answered += 1
-            if !pingsUnderway.isEmpty { roundTrip = pingsUnderway.removeFirst().duration(to: clock.now) }
+            if !pingsUnderway.isEmpty {
+                roundTrip = pingsUnderway.removeFirst().duration(to: clock.now)
+            }
         case .unknown:
             break
         }
     }
+    
+    /// Le serveur ferme lui-même après une erreur qui met fin à l'appel ; sinon, le micro resterait ouvert.
+    private func closeIfServerDoesNot() {
+        Task { [weak self] in
+            guard let wait = self?.serverCloseMaxWait else { return }
+            try? await Task.sleep(for: wait)
+            guard let self, self.serverClosing, self.connection == .connected else { return }
+            self.client.close()
+        }
+    }
+    
+    @ObservationIgnored var serverCloseMaxWait = Duration.seconds(10)
     
     private func beginAssistantTurn(initialText: String) {
         turnStarted = true
@@ -672,7 +806,9 @@ public final class CallModel {
         tReplyStart = clock.now
         gotFirstAudio = false
         assistantAudible = false
-        if !initialText.isEmpty, !everStreamedThisTurn { setAssistantMessage(initialText) }
+        if !initialText.isEmpty, !everStreamedThisTurn {
+            setAssistantMessage(initialText)
+        }
         assistantSpeaking = true
         replyCount += 1
         audio?.beginPlayback()
@@ -702,7 +838,9 @@ public final class CallModel {
         finalizeAssistantMessage()
         setActivity(.idle)
         // Un au revoir qui n'ira pas au bout : l'appel se termine quand même.
-        if hangupPending { armHangupWatchdog() }
+        if hangupPending {
+            armHangupWatchdog()
+        }
     }
     
     private func resetTurnState() {
@@ -737,7 +875,9 @@ public final class CallModel {
                 deferredResponding = Task { [weak self] in
                     try? await Task.sleep(for: remaining)
                     guard let self, !Task.isCancelled else { return }
-                    if self.activity == .tooling { self.applyActivity(.responding) }
+                    if self.activity == .tooling {
+                        self.applyActivity(.responding)
+                    }
                 }
                 return
             }
@@ -754,18 +894,24 @@ public final class CallModel {
             toolingShownAt = clock.now
             audio?.setAssistantSpeaking(false)
         case .responding:
-            if assistantSpeaking { audio?.setAssistantSpeaking(!introShield, echoSettled: echoSettled) }
+            if assistantSpeaking {
+                audio?.setAssistantSpeaking(!introShield, echoSettled: echoSettled)
+            }
         case .idle:
             toolingShownAt = nil
         }
     }
     
-    private var echoSettled: Bool { replyCount > bargeInWarmupTurns }
+    private var echoSettled: Bool {
+        replyCount > bargeInWarmupTurns
+    }
     
     func handlePlaybackFinished() {
         guard assistantSpeaking else { return }
         endAssistantTurn()
-        if hangupPending { performPendingHangup() }
+        if hangupPending {
+            performPendingHangup()
+        }
     }
     
     // MARK: - Raccrochage demandé par l'agent
@@ -778,7 +924,9 @@ public final class CallModel {
         guard callPresented, !hangupPending else { return }
         hangupPending = true
         armHangupWatchdog()
-        if !assistantSpeaking { performPendingHangup() }
+        if !assistantSpeaking {
+            performPendingHangup()
+        }
     }
     
     private func armHangupWatchdog() {
@@ -819,7 +967,9 @@ public final class CallModel {
     private var introShield = false
     @ObservationIgnored private var introShieldReleaseTask: Task<Void, Never>?
     
-    public var introInProgress: Bool { introWaiting || introShield }
+    public var introInProgress: Bool {
+        introWaiting || introShield
+    }
     
     private func handleBargeIn() {
         guard assistantSpeaking else { return }
@@ -865,20 +1015,10 @@ public final class CallModel {
         a.onPartialTranscript = { [weak self] text in
             Task { @MainActor [weak self] in self?.applyPartialTranscript(text) }
         }
-        a.onAudioChunk = { [weak self] data in
-            guard let self else { return }
-            Task { try? await self.client.send(.audioChunk(data)) }
-        }
-        a.onStreamFlush = { [weak self, weak a] in
-            Task { @MainActor in
-                let said = a?.takeClosedSentence()
-                await self?.sendStreamFlush(quiet: said?.quiet)
-            }
-        }
-        a.onStreamDiscard = { [weak self] in
-            guard let self else { return }
-            Task { try? await self.client.send(.discard) }
-        }
+        let live = sendInOrder(from: a)
+        a.onAudioChunk = { live.yield(.chunk($0)) }
+        a.onStreamFlush = { live.yield(.flush) }
+        a.onStreamDiscard = { live.yield(.discard) }
         a.onLevel = { [weak self] level in
             Task { @MainActor [weak self] in self?.applyMicLevel(level) }
         }
@@ -903,10 +1043,45 @@ public final class CallModel {
         a.onAudioInterrupted = { [weak self] in
             Task { @MainActor [weak self] in self?.handleAudioInterrupted() }
         }
+        a.onAudioReset = { [weak self] in
+            Task { @MainActor [weak self] in self?.handleAudioReset() }
+        }
         a.onAudioResumable = { [weak self] in
             Task { @MainActor [weak self] in self?.handleAudioResumable() }
         }
         audio = a
+    }
+    
+    private enum LiveSound {
+        case chunk(Data)
+        case flush
+        case discard
+    }
+    
+    @ObservationIgnored private var liveSound: AsyncStream<LiveSound>.Continuation?
+    
+    /// Le son transcrit par le serveur part morceau par morceau, dans l'ordre où il a été dit : une tâche par morceau
+    /// les mélangerait.
+    private func sendInOrder(from audio: VoiceAudio) -> AsyncStream<LiveSound>.Continuation {
+        liveSound?.finish()
+        let (sounds, live) = AsyncStream<LiveSound>.makeStream()
+        liveSound = live
+        Task { [weak self, weak audio] in
+            for await sound in sounds {
+                guard let self else { return }
+                switch sound {
+                case .chunk(let data):
+                    guard !self.serverClosing else { continue }
+                    try? await self.client.send(.audioChunk(data))
+                case .flush:
+                    let said = audio?.takeClosedSentence()
+                    await self.sendStreamFlush(quiet: said?.quiet)
+                case .discard:
+                    try? await self.client.send(.discard)
+                }
+            }
+        }
+        return live
     }
     
     private func applyOutputLevel(_ raw: Float) {
@@ -924,7 +1099,20 @@ public final class CallModel {
         listening = false
         micFailure = .interrupted
         micLevel = 0; outputLevel = 0; bargeInArmed = false
-        if assistantSpeaking { endAssistantTurn() }
+        if assistantSpeaking {
+            endAssistantTurn()
+        }
+    }
+    
+    /// Le service audio d'iOS a redémarré : l'ancien moteur ne sert plus à rien.
+    private func handleAudioReset() {
+        guard connection == .connected else { return }
+        if assistantSpeaking {
+            endAssistantTurn()
+        }
+        teardownAudio()
+        setupAudio()
+        startListening()
     }
     
     private func handleAudioResumable() {
@@ -945,12 +1133,24 @@ public final class CallModel {
     }
     
     private var speechBlockedReason: String {
-        if connection != .connected { return "hors connexion" }
-        if serverClosing { return "appel fermé par le serveur" }
-        if !sessionReady { return "session pas confirmée" }
-        if introWaiting { return "mot d'accueil en préparation" }
-        if introShield { return "mot d'accueil en cours (étalonnage AEC)" }
-        if activity == .tooling { return "agent en tooling" }
+        if connection != .connected {
+            return "hors connexion"
+        }
+        if serverClosing {
+            return "appel fermé par le serveur"
+        }
+        if !sessionReady {
+            return "session pas confirmée"
+        }
+        if introWaiting {
+            return "mot d'accueil en préparation"
+        }
+        if introShield {
+            return "mot d'accueil en cours (étalonnage AEC)"
+        }
+        if activity == .tooling {
+            return "agent en tooling"
+        }
         return "-"
     }
     
@@ -959,6 +1159,8 @@ public final class CallModel {
     
     public func startListening() {
         guard let audio else { return }
+        // Avant le démarrage : pas un son ne doit partir d'un micro coupé.
+        audio.setMuted(micMuted)
         do {
             try audioEnvironment.configureSession()
             try audio.start()
@@ -970,7 +1172,6 @@ public final class CallModel {
             log.error("Moteur audio: démarrage impossible — code \((error as NSError).code)")
             scheduleMicRetry()
         }
-        audio.setMuted(micMuted)
     }
     
     private func scheduleMicRetry() {
@@ -983,20 +1184,20 @@ public final class CallModel {
         }
     }
     
-    public func stopListening() {
-        audio?.stop(); listening = false
-    }
-    
     // MARK: - Micro coupé (mute)
     
     public func setMicMuted(_ v: Bool) {
         guard micMuted != v else { return }
         micMuted = v
         audio?.setMuted(v)
-        if v { micLevel = 0; outputLevel = 0; bargeInArmed = false }
+        if v {
+            micLevel = 0; outputLevel = 0; bargeInArmed = false
+        }
     }
     
-    public func toggleMicMuted() { setMicMuted(!micMuted) }
+    public func toggleMicMuted() {
+        setMicMuted(!micMuted)
+    }
     
     private func reportUserSpeaking(_ on: Bool) {
         guard connection == .connected, !serverClosing else { return }
@@ -1021,7 +1222,7 @@ public final class CallModel {
         notice = nil
         tSend = clock.now
         quietBeforeSending = quiet
-        tTranscript = nil; tReplyStart = nil; gotFirstAudio = false
+        tReplyStart = nil; gotFirstAudio = false
         assistantAudible = false; lastLatencyMs = nil
         resetTurnState()
         do {
@@ -1043,7 +1244,9 @@ public final class CallModel {
             removeLiveUserBubble()
             // Aucun mot reconnu : un bruit, s'il couvrait une réponse que personne n'avait encore entendue.
             // Peut-être un bruit : l'échange en cours ne se mesure plus, il compterait depuis lui.
-            if !replyUnheard, voice.rank != noiseRank { await sendUtterance(audioFallback) }
+            if !replyUnheard, voice.rank != noiseRank {
+                await sendUtterance(audioFallback)
+            }
             return
         }
         let dropped = takeTheFloor(words: true)
@@ -1052,7 +1255,6 @@ public final class CallModel {
         notice = nil
         tSend = clock.now
         quietBeforeSending = voice.quiet
-        tTranscript = clock.now
         tReplyStart = nil; gotFirstAudio = false; assistantAudible = false; lastLatencyMs = nil
         resetTurnState()
         do {
@@ -1074,7 +1276,7 @@ public final class CallModel {
         notice = nil
         tSend = clock.now
         quietBeforeSending = quiet
-        tTranscript = nil; tReplyStart = nil; gotFirstAudio = false; assistantAudible = false; lastLatencyMs = nil
+        tReplyStart = nil; gotFirstAudio = false; assistantAudible = false; lastLatencyMs = nil
         resetTurnState()
         do {
             try await send(.audio(data), droppingReply: dropped)
@@ -1086,7 +1288,9 @@ public final class CallModel {
     }
     
     public func pttBegin() {
-        if assistantSpeaking { handleBargeIn() }
+        if assistantSpeaking {
+            handleBargeIn()
+        }
         audio?.pttBegin()
     }
     
@@ -1094,26 +1298,21 @@ public final class CallModel {
         audio?.pttEnd()
     }
     
-    private func teardownAudio() {
+    private func teardownAudio(keepingSession: Bool = false) {
         forgetHeldReply()
         noiseRank = nil
-        if let audio { measures = audio.finishMeasures() }
+        if let audio {
+            measures = audio.finishMeasures()
+        }
         audio?.stop(); audio = nil
+        liveSound?.finish(); liveSound = nil
         turnStarted = false
-        audioEnvironment.deactivateSession()
+        if !keepingSession {
+            audioEnvironment.deactivateSession()
+        }
         listening = false
         micLevel = 0; outputLevel = 0; bargeInArmed = false
         micFailure = nil; micRetried = false
-    }
-    
-    // MARK: - État d'affichage
-    
-    public var visualInput: VisualInput {
-        VisualInput(connection: connection, micMuted: micMuted, assistantSpeaking: assistantSpeaking,
-                    tooling: activity == .tooling, introWaiting: introWaiting, listening: listening,
-                    pushToTalk: pushToTalk, bargeIn: bargeIn, bargeInArmed: bargeInArmed,
-                    micFailure: micFailure, sessionReady: sessionReady, awaitingReply: awaitingReply,
-                    assistantAudible: assistantAudible, notice: notice, reconnecting: reconnecting)
     }
     
     // MARK: - Pièces jointes de l'appel (`topic_activity`)
@@ -1121,16 +1320,28 @@ public final class CallModel {
     public var previewURL: URL?
     public private(set) var downloadingFilePath: String?
     public var downloadError: String?
+}
+
+// MARK: - Fichiers de l'appel, affichage
+
+public extension CallModel {
+    var visualInput: VisualInput {
+        VisualInput(connection: connection, micMuted: micMuted, assistantSpeaking: assistantSpeaking,
+                    tooling: activity == .tooling, introWaiting: introWaiting, listening: listening,
+                    pushToTalk: pushToTalk, bargeIn: bargeIn, bargeInArmed: bargeInArmed,
+                    micFailure: micFailure, sessionReady: sessionReady, awaitingReply: awaitingReply,
+                    assistantAudible: assistantAudible, notice: notice, reconnecting: reconnecting)
+    }
     
-    static var attachmentsDirectory: URL {
+    internal static var attachmentsDirectory: URL {
         FileManager.default.temporaryDirectory.appending(path: "voice-attachments", directoryHint: .isDirectory)
     }
     
-    static func clearAttachments() {
+    internal static func clearAttachments() {
         try? FileManager.default.removeItem(at: attachmentsDirectory)
     }
     
-    static func attachmentFile(roomID: String, path: String, name: String) -> URL {
+    internal static func attachmentFile(roomID: String, path: String, name: String) -> URL {
         let key = SHA256.hash(data: Data("\(roomID)\n\(path)".utf8))
             .prefix(12).map { String(format: "%02x", $0) }.joined()
         let safeName = name.replacingOccurrences(of: "/", with: "_")
@@ -1138,7 +1349,7 @@ public final class CallModel {
             .appending(path: safeName.isEmpty ? "fichier" : safeName)
     }
     
-    public func openAttachment(_ message: ChatMessage) {
+    func openAttachment(_ message: ChatMessage) {
         guard let path = message.filePath, !path.isEmpty, let roomID, downloadingFilePath == nil else { return }
         let tmp = Self.attachmentFile(roomID: roomID, path: path, name: message.fileName ?? message.text)
         let dir = tmp.deletingLastPathComponent()
@@ -1169,21 +1380,15 @@ public final class CallModel {
             }
         }
     }
-    
-    #if DEBUG
-    public func debugForceReconnecting(_ v: Bool) {
-        linkRetrying = v
-        sessionEverReady = v
-        socketEverOpen = v
-    }
-    #endif
 }
 
 // MARK: - Réponse retenue
 
 extension CallModel {
     /// L'agent a commencé à répondre et rien ne s'est encore entendu.
-    private var replyUnheard: Bool { assistantSpeaking && !assistantAudible }
+    private var replyUnheard: Bool {
+        assistantSpeaking && !assistantAudible
+    }
     
     /// La personne a la parole quand la réponse arrive : son son attend. L'accueil, lui, joue toujours.
     private func holds(_ pcm: Data) -> Bool {
@@ -1197,7 +1402,9 @@ extension CallModel {
                     try? await Task.sleep(for: .milliseconds(50))
                     guard let self, let voice = self.audio?.voice, !Task.isCancelled else { return }
                     guard self.heldReply?.canPlay(over: voice, lastWordAt: self.lastWordAt, now: self.clock.now) == true else { continue }
-                    if voice.speech > 0 { self.noiseRank = voice.rank }
+                    if voice.speech > 0 {
+                        self.noiseRank = voice.rank
+                    }
                     self.playHeldReply()
                 }
             }
@@ -1217,9 +1424,15 @@ extension CallModel {
         // Ce délai-là est le nôtre, pas celui du trajet.
         quietBeforeSending = nil
         forgetHeldReply()
-        for pcm in held.sound { play(pcm) }
-        if held.complete { audio?.endOfStream() }
-        if hangupPending { armHangupWatchdog() }
+        for pcm in held.sound {
+            play(pcm)
+        }
+        if held.complete {
+            audio?.endOfStream()
+        }
+        if hangupPending {
+            armHangupWatchdog()
+        }
     }
     
     /// Le serveur ne dira plus rien de cette réponse. Retenue, ce qui en est arrivé attend encore son tour.
@@ -1241,7 +1454,9 @@ extension CallModel {
         } else if !awaitingReply {
             replyBubbles = []
         }
-        if assistantSpeaking { silenceAssistant() }
+        if assistantSpeaking {
+            silenceAssistant()
+        }
         cancelPendingHangup()
         return dropped
     }
@@ -1249,19 +1464,27 @@ extension CallModel {
     private func send(_ sentence: ClientFrame, droppingReply: Bool) async throws {
         // Avant la phrase : le serveur apprend que rien ne s'est entendu de sa réponse, pour la joindre à la précédente.
         // Même si rien n'en est arrivé ici : ses premiers mots sont peut-être en route.
-        if droppingReply { try await client.send(.interrupt(playedMs: 0)) }
+        if droppingReply {
+            try await client.send(.interrupt(playedMs: 0))
+        }
         try await client.send(sentence)
         // Après elle : au pong, il a tourné la page.
-        if droppingReply { try await sendPing() }
+        if droppingReply {
+            try await sendPing()
+        }
     }
     
-    private var isFromDroppedReply: Bool { pings.answered < pings.afterDroppedReply }
+    private var isFromDroppedReply: Bool {
+        pings.answered < pings.afterDroppedReply
+    }
     
     /// Une fois par seconde au plus.
     private func report(_ talk: CrossTalk) {
         guard connection == .connected, !serverClosing else { return }
         let now = clock.now
-        if let last = crossTalkSentAt, last.duration(to: now) < .seconds(1) { return }
+        if let last = crossTalkSentAt, last.duration(to: now) < .seconds(1) {
+            return
+        }
         crossTalkSentAt = now
         let reply = replyCount
         Task { try? await client.send(.crossTalk(talk, reply: reply)) }

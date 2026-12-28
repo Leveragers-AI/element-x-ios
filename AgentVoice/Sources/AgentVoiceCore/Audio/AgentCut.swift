@@ -13,7 +13,9 @@ enum AudioRoute: String, Sendable {
         }
     }
     
-    static var current: AudioRoute { .init(AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType) }
+    static var current: AudioRoute {
+        .init(AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType)
+    }
 }
 
 /// Ce qu'on entend à un instant : le micro, ce que le haut-parleur joue, et le niveau à partir duquel le micro capte
@@ -64,7 +66,9 @@ struct AgentCut {
             echo = nil
             guard seconds >= AgentCut.measureMin else { return }
             let low = heard.map(\.ratio).sorted()[heard.count / 4]
-            if low <= AgentCut.believable { echo = low }
+            if low <= AgentCut.believable {
+                echo = low
+            }
         }
     }
     
@@ -88,7 +92,11 @@ struct AgentCut {
     let unmeasured: Double
     
     var route = AudioRoute.other {
-        didSet { if route != oldValue { learn(on: oldValue) } }
+        didSet {
+            if route != oldValue {
+                learn(on: oldValue)
+            }
+        }
     }
     
     /// Chaque sortie audio a la sienne.
@@ -106,15 +114,21 @@ struct AgentCut {
         self.unmeasured = unmeasured
     }
     
-    private var echo: Double? { measures[route]?.echo ?? echoSoFar }
+    private var echo: Double? {
+        measures[route]?.echo ?? echoSoFar
+    }
     
     /// Sait-on ce qui sépare une voix de l'écho ? Oui avec un casque, sinon après une mesure. Le Bluetooth se mesure
     /// aussi : iOS ne distingue pas des écouteurs, que le micro n'entend pas, d'une voiture ou d'une enceinte.
-    var isKnown: Bool { route == .headphones || echo != nil }
+    var isKnown: Bool {
+        route == .headphones || echo != nil
+    }
     
     mutating func agentPlays(_ level: Double, at time: Double) {
         played.append((time, level))
-        if let loudest = undated { undated = max(loudest, level) }
+        if let loudest = undated {
+            undated = max(loudest, level)
+        }
     }
     
     mutating func agentStops() {
@@ -132,12 +146,16 @@ struct AgentCut {
     mutating func hears(_ mic: Double, for seconds: Double, at now: Double) -> CrossLevels {
         played.removeAll { $0.at < now - Self.echoTail }
         let speaker = undated ?? played.reduce(0) { $1.at <= now ? max($0, $1.level) : $0 }
-        if undated == nil { measure(mic: mic, speaker: speaker, for: seconds, at: now) }
+        if undated == nil {
+            measure(mic: mic, speaker: speaker, for: seconds, at: now)
+        }
         return CrossLevels(mic: mic, speaker: speaker, threshold: threshold(over: speaker))
     }
     
     private func threshold(over speaker: Double) -> Double {
-        if route == .headphones { return Self.floor }
+        if route == .headphones {
+            return Self.floor
+        }
         guard let echo else { return unmeasured }
         // Jamais plus que ce que donnerait, par-dessus l'écho, une voix aussi forte que l'agent : elle coupe toujours.
         return max(Self.floor, min(Self.margin * echo, hypot(1, echo)) * speaker)

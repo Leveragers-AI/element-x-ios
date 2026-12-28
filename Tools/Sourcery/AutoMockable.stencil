@@ -4,6 +4,7 @@
 
 @preconcurrency import MatrixRustSDK
 
+import AgentVoiceCore
 import AnalyticsEvents
 import AVFoundation
 import CallKit
