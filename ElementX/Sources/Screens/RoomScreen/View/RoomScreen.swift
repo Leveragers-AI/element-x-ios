@@ -152,6 +152,7 @@ struct RoomScreen: View {
                     dismissMarkAsReadPill()
                 }
             }
+            .stepLines(timelineContext.viewState.stepLines) // Leveragers
             .track(screen: .Room)
             .sentryTrace("\(Self.self)")
     }
