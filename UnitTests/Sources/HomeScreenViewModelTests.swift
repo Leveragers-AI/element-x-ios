@@ -199,6 +199,58 @@ final class HomeScreenViewModelTests {
         #expect(roomSummaryProvider.roomListPublisher.value.count == 1)
     }
     
+    @Test("A search looks through the messages once they are picked, and starts over from the rooms when it closes")
+    func searchMessages() async throws {
+        setupViewModel()
+        let setQuerySubject = PassthroughSubject<String, Never>()
+        setupSearchService(results: [], setQuerySubject: setQuerySubject)
+        #expect(context.viewState.messageSearch == nil)
+        #expect(!clientProxy.startSearchBackfillStrategyCalled)
+        
+        // Typing first looks through the rooms, while the history loads.
+        let deferredSearch = deferFulfillment(context.$viewState) { $0.messageSearch != nil }
+        context.isSearchFieldFocused = true
+        #expect(!context.viewState.shouldShowSearchModePicker)
+        context.searchQuery = "quote"
+        try await deferredSearch.fulfill()
+        #expect(context.viewState.shouldShowSearchModePicker)
+        #expect(context.searchMode == .rooms)
+        #expect((clientProxy.searchService as? SearchServiceProxyMock)?.setQueryCalled == false)
+        
+        let deferredQuery = deferFulfillment(setQuerySubject) { $0 == "quote" }
+        context.searchMode = .messages
+        try await deferredQuery.fulfill()
+        #expect(clientProxy.startSearchBackfillStrategyCallsCount == 1)
+        
+        let deferredClose = deferFulfillment(context.$viewState) { $0.bindings.searchMode == .rooms }
+        context.isSearchFieldFocused = false
+        context.searchQuery = ""
+        try await deferredClose.fulfill()
+        #expect(!context.viewState.shouldShowSearchModePicker)
+        #expect(context.viewState.messageSearch?.searchQuery.isEmpty == true)
+    }
+    
+    @Test("Selecting a message that was found asks to present it in its room")
+    func selectFoundMessage() async throws {
+        setupViewModel()
+        setupSearchService(results: [.init(roomID: "1", eventID: "$quote", sender: .init(id: "@atlas:client.com"), content: .message(.text(.init(body: "The quote is ready"))), timestamp: .mock)])
+        let deferredSearch = deferFulfillment(context.$viewState) { $0.messageSearch != nil }
+        context.isSearchFieldFocused = true
+        context.searchQuery = "quote"
+        context.searchMode = .messages
+        try await deferredSearch.fulfill()
+        let messageSearch = try #require(context.viewState.messageSearch)
+        
+        let deferredAction = deferFulfillment(viewModel.actions) { action in
+            switch action {
+            case .presentEvent(let eventID, let roomID): eventID == "$quote" && roomID == "1"
+            default: false
+            }
+        }
+        messageSearch.send(viewAction: .selectMessage(roomID: "1", eventID: "$quote"))
+        try await deferredAction.fulfill()
+    }
+    
     @Test("Filters without any match show the empty state, unless searching")
     func filtersEmptyState() async throws {
         setupViewModel()
@@ -693,6 +745,17 @@ final class HomeScreenViewModelTests {
         setupViewModel(roomSummaryProvider: provider)
         
         return (roomListSubject, stateSubject)
+    }
+    
+    private func setupSearchService(results: [SearchServiceResult], setQuerySubject: PassthroughSubject<String, Never> = .init()) {
+        let searchService = SearchServiceProxyMock()
+        searchService.resultsPublisher = CurrentValueSubject<[SearchServiceResult], Never>(results).asCurrentValuePublisher()
+        searchService.paginationStatePublisher = .init(.idle(endReached: true))
+        searchService.setQueryClosure = { query in
+            setQuerySubject.send(query)
+            return .success(())
+        }
+        clientProxy.searchService = searchService
     }
     
     private func setupViewModel(otherAccountUserIDs: [String] = [], securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil, invites: InviteType? = nil, roomSummaryProvider: RoomSummaryProviderMock? = nil) {

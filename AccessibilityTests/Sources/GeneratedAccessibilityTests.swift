@@ -227,6 +227,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "HomeScreenKnockedCell_Previews")
     }
 
+    func testHomeScreenMessageSearchResults() async throws {
+        try await performAccessibilityAudit(named: "HomeScreenMessageSearchResults_Previews")
+    }
+
     func testHomeScreenMultiAccountGestureBanner() async throws {
         try await performAccessibilityAudit(named: "HomeScreenMultiAccountGestureBanner_Previews")
     }
@@ -669,6 +673,10 @@ extension AccessibilityTests {
 
     func testRoomScreen() async throws {
         try await performAccessibilityAudit(named: "RoomScreen_Previews")
+    }
+
+    func testRoomSearchScreen() async throws {
+        try await performAccessibilityAudit(named: "RoomSearchScreen_Previews")
     }
 
     func testRoomSelectionScreen() async throws {

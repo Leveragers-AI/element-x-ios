@@ -31,6 +31,7 @@ enum RoomDetailsScreenCoordinatorAction {
     case presentRolesAndPermissionsScreen
     case presentPinnedEventsTimeline
     case presentMediaEventsTimeline
+    case presentMessageSearch
     case presentKnockingRequestsListScreen
     case presentSecurityAndPrivacyScreen
     case presentReportRoomScreen
@@ -88,6 +89,8 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.presentPinnedEventsTimeline)
                 case .displayMediaEventsTimeline:
                     actionsSubject.send(.presentMediaEventsTimeline)
+                case .displayMessageSearch:
+                    actionsSubject.send(.presentMessageSearch)
                 case .displayKnockingRequests:
                     actionsSubject.send(.presentKnockingRequestsListScreen)
                 case .displaySecurityAndPrivacy:

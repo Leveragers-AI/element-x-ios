@@ -2679,6 +2679,34 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
     nonisolated(unsafe) var underlyingLiveLocationOwnInfoUpdatesPublisher: AnyPublisher<LiveLocationOwnInfoUpdate, Never>!
 
+    //MARK: - makeSearchService
+
+    private let makeSearchServiceCallsCountLock = NSLock()
+    private nonisolated(unsafe) var makeSearchServiceUnderlyingCallsCount = 0
+    var makeSearchServiceCallsCount: Int {
+        get { makeSearchServiceCallsCountLock.withLock { makeSearchServiceUnderlyingCallsCount } }
+        set { makeSearchServiceCallsCountLock.withLock { makeSearchServiceUnderlyingCallsCount = newValue } }
+    }
+    var makeSearchServiceCalled: Bool {
+        return makeSearchServiceCallsCount > 0
+    }
+
+    private let makeSearchServiceReturnValueLock = NSLock()
+    private nonisolated(unsafe) var makeSearchServiceUnderlyingReturnValue: SearchServiceProxyProtocol!
+    var makeSearchServiceReturnValue: SearchServiceProxyProtocol! {
+        get { makeSearchServiceReturnValueLock.withLock { makeSearchServiceUnderlyingReturnValue } }
+        set { makeSearchServiceReturnValueLock.withLock { makeSearchServiceUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var makeSearchServiceClosure: (() -> SearchServiceProxyProtocol)?
+
+    func makeSearchService() -> SearchServiceProxyProtocol {
+        makeSearchServiceCallsCountLock.withLock { makeSearchServiceUnderlyingCallsCount += 1 }
+        if let makeSearchServiceClosure = makeSearchServiceClosure {
+            return makeSearchServiceClosure()
+        } else {
+            return makeSearchServiceReturnValue
+        }
+    }
     //MARK: - makeNativeCallBackend
 
     private let makeNativeCallBackendCallsCountLock = NSLock()
@@ -4435,14 +4463,14 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
 
     private let makeStepLineLinkReturnValueLock = NSLock()
-    private nonisolated(unsafe) var makeStepLineLinkUnderlyingReturnValue: (any StepLineLinkProtocol)!
-    var makeStepLineLinkReturnValue: (any StepLineLinkProtocol)! {
+    private nonisolated(unsafe) var makeStepLineLinkUnderlyingReturnValue: StepLineLinkProtocol!
+    var makeStepLineLinkReturnValue: StepLineLinkProtocol! {
         get { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue } }
         set { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var makeStepLineLinkClosure: (() -> any StepLineLinkProtocol)?
+    nonisolated(unsafe) var makeStepLineLinkClosure: (() -> StepLineLinkProtocol)?
 
-    func makeStepLineLink() -> any StepLineLinkProtocol {
+    func makeStepLineLink() -> StepLineLinkProtocol {
         makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount += 1 }
         if let makeStepLineLinkClosure = makeStepLineLinkClosure {
             return makeStepLineLinkClosure()
@@ -4574,6 +4602,48 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return await leveragersMemberAvatarsRoomIDClosure(roomID)
         } else {
             return leveragersMemberAvatarsRoomIDReturnValue
+        }
+    }
+    //MARK: - leveragersEditedEventID
+
+    private let leveragersEditedEventIDRoomIDEventIDCallsCountLock = NSLock()
+    private nonisolated(unsafe) var leveragersEditedEventIDRoomIDEventIDUnderlyingCallsCount = 0
+    var leveragersEditedEventIDRoomIDEventIDCallsCount: Int {
+        get { leveragersEditedEventIDRoomIDEventIDCallsCountLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingCallsCount } }
+        set { leveragersEditedEventIDRoomIDEventIDCallsCountLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingCallsCount = newValue } }
+    }
+    var leveragersEditedEventIDRoomIDEventIDCalled: Bool {
+        return leveragersEditedEventIDRoomIDEventIDCallsCount > 0
+    }
+    private let leveragersEditedEventIDRoomIDEventIDReceivedArgumentsLock = NSLock()
+    private nonisolated(unsafe) var leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedArguments: (roomID: String, eventID: String)?
+    var leveragersEditedEventIDRoomIDEventIDReceivedArguments: (roomID: String, eventID: String)? {
+        get { leveragersEditedEventIDRoomIDEventIDReceivedArgumentsLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedArguments } }
+        set { leveragersEditedEventIDRoomIDEventIDReceivedArgumentsLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedArguments = newValue } }
+    }
+    private let leveragersEditedEventIDRoomIDEventIDReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedInvocations: [(roomID: String, eventID: String)] = []
+    var leveragersEditedEventIDRoomIDEventIDReceivedInvocations: [(roomID: String, eventID: String)] {
+        get { leveragersEditedEventIDRoomIDEventIDReceivedInvocationsLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedInvocations } }
+        set { leveragersEditedEventIDRoomIDEventIDReceivedInvocationsLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let leveragersEditedEventIDRoomIDEventIDReturnValueLock = NSLock()
+    private nonisolated(unsafe) var leveragersEditedEventIDRoomIDEventIDUnderlyingReturnValue: String?
+    var leveragersEditedEventIDRoomIDEventIDReturnValue: String? {
+        get { leveragersEditedEventIDRoomIDEventIDReturnValueLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReturnValue } }
+        set { leveragersEditedEventIDRoomIDEventIDReturnValueLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var leveragersEditedEventIDRoomIDEventIDClosure: ((String, String) async -> String?)?
+
+    @concurrent func leveragersEditedEventID(roomID: String, eventID: String) async -> String? {
+        leveragersEditedEventIDRoomIDEventIDCallsCountLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingCallsCount += 1 }
+        leveragersEditedEventIDRoomIDEventIDReceivedArguments = (roomID: roomID, eventID: eventID)
+        leveragersEditedEventIDRoomIDEventIDReceivedInvocationsLock.withLock { leveragersEditedEventIDRoomIDEventIDUnderlyingReceivedInvocations.append((roomID: roomID, eventID: eventID)) }
+        if let leveragersEditedEventIDRoomIDEventIDClosure = leveragersEditedEventIDRoomIDEventIDClosure {
+            return await leveragersEditedEventIDRoomIDEventIDClosure(roomID, eventID)
+        } else {
+            return leveragersEditedEventIDRoomIDEventIDReturnValue
         }
     }
     //MARK: - unreadFromEventID
@@ -12388,11 +12458,23 @@ nonisolated class SearchServiceProxyMock: SearchServiceProxyProtocol, @unchecked
     var paginateCalled: Bool {
         return paginateCallsCount > 0
     }
-    nonisolated(unsafe) var paginateClosure: (() async -> Void)?
 
-    @concurrent func paginate() async {
+    private let paginateReturnValueLock = NSLock()
+    private nonisolated(unsafe) var paginateUnderlyingReturnValue: Result<Void, SearchServiceProxyError>!
+    var paginateReturnValue: Result<Void, SearchServiceProxyError>! {
+        get { paginateReturnValueLock.withLock { paginateUnderlyingReturnValue } }
+        set { paginateReturnValueLock.withLock { paginateUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var paginateClosure: (() async -> Result<Void, SearchServiceProxyError>)?
+
+    @discardableResult
+    @concurrent func paginate() async -> Result<Void, SearchServiceProxyError> {
         paginateCallsCountLock.withLock { paginateUnderlyingCallsCount += 1 }
-        await paginateClosure?()
+        if let paginateClosure = paginateClosure {
+            return await paginateClosure()
+        } else {
+            return paginateReturnValue
+        }
     }
 }
 nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @unchecked Sendable {

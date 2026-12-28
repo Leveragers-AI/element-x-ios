@@ -83,7 +83,9 @@ class SearchScreenViewModel: SearchScreenViewModelType, SearchScreenViewModelPro
         searchService.paginationStatePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] paginationState in
-                self?.state.isLoadingMessages = paginationState == .loading
+                guard let self else { return }
+                state.isLoadingMessages = paginationState == .loading
+                state.isLoadingHistory = clientProxy.isSearchBackfillRunning
             }
             .store(in: &cancellables)
         
@@ -192,6 +194,8 @@ class SearchScreenViewModel: SearchScreenViewModelType, SearchScreenViewModelPro
             state.searchedQueries[mode] = searchQuery
             roomSummaryProvider.setFilter(.search(query: searchQuery))
         case .messages:
+            // Leveragers: typing back the last query searched has to replace the one that waits.
+            state.searchedQueries[mode] = nil
             setQueryTask = Task { [weak self] in
                 // Debounce message queries; superseded keystrokes cancel this before it commits.
                 try? await Task.sleep(for: .milliseconds(250))

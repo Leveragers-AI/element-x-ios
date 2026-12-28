@@ -456,7 +456,7 @@ private struct SearchScreenRemoveBreadcrumbButton: View {
     }
 }
 
-private struct SearchScreenMessageCell: View {
+struct SearchScreenMessageCell: View {
     let message: SearchScreenMessage
     let context: SearchScreenViewModel.Context
     let isSelected: Bool
@@ -516,7 +516,7 @@ private struct SearchScreenMessageCell: View {
     }
 }
 
-private struct SearchScreenMediaPreviewView: View {
+struct SearchScreenMediaPreviewView: View {
     let preview: SearchScreenMediaPreview
     let mediaProvider: MediaProviderProtocol?
     
@@ -705,6 +705,7 @@ struct SearchScreen_Previews: PreviewProvider, TestablePreview {
         mock.underlyingResultsPublisher = CurrentValueSubject<[SearchServiceResult], Never>(results).asCurrentValuePublisher()
         mock.underlyingPaginationStatePublisher = CurrentValueSubject(paginationState).asCurrentValuePublisher()
         mock.setQueryReturnValue = .success(())
+        mock.paginateReturnValue = .success(())
         return mock
     }
     

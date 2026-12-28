@@ -21,7 +21,8 @@ protocol SearchServiceProxyProtocol {
     func setQuery(_ query: String) async -> Result<Void, SearchServiceProxyError>
     
     /// Loads the next page of results. No-ops if a page is already loading or the end has been reached.
-    func paginate() async
+    /// Leveragers: after a failure the SDK only says that the end has been reached, the query has to be set again.
+    @discardableResult func paginate() async -> Result<Void, SearchServiceProxyError>
 }
 
 struct SearchServiceResult {

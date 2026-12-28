@@ -81,6 +81,22 @@ struct SearchScreenViewModelTests {
         #expect(searchService.setQueryReceivedQuery == "Foundation")
     }
     
+    @Test("Typing back the last query replaces the one that was about to be searched")
+    func typeBackMessageQuery() async throws {
+        let deferred = deferFulfillment(setQuerySubject) { $0 == "Found" }
+        context.searchMode = .messages
+        context.searchQuery = "Found"
+        try await deferred.fulfill()
+        
+        let deferredAgain = deferFulfillment(setQuerySubject) { _ in true }
+        context.searchQuery = "Founda"
+        try await Task.sleep(for: .milliseconds(50))
+        context.searchQuery = "Found"
+        try await deferredAgain.fulfill()
+        
+        #expect(searchService.setQueryReceivedInvocations == ["Found", "Found"])
+    }
+    
     @Test
     func switchingToMessagesModeIsPendingUntilSearched() async throws {
         let deferredRooms = deferFulfillment(context.observe(\.viewState.rooms)) { $0.count == 1 }

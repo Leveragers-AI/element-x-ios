@@ -57,6 +57,8 @@ class ClientProxy: ClientProxyProtocol {
     private var delegateHandle: TaskHandle?
     
     private var searchBackfillTaskHandle: TaskHandle?
+    /// Leveragers: the history was still loading when the app was suspended. It takes longer than most people keep the app open.
+    private var resumesSearchBackfill = false
     
     // These following summary providers both operate on the same allRooms() list but
     // can apply their own filtering and pagination
@@ -189,13 +191,7 @@ class ClientProxy: ClientProxyProtocol {
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
         let searchUserID = try client.userId()
-        searchService = SearchServiceProxy(searchService: client.searchService(),
-                                           timelineItemFactory: RoomTimelineItemFactory(userID: searchUserID,
-                                                                                        attributedStringBuilder: AttributedStringBuilder(cacheKey: "search",
-                                                                                                                                         mentionBuilder: PlainMentionBuilder(),
-                                                                                                                                         permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
-                                                                                                                                         rendersEmoticonsAsImages: false),
-                                                                                        stateEventStringBuilder: RoomStateEventStringBuilder(userID: searchUserID)))
+        searchService = Self.makeSearchService(client: client, userID: searchUserID, userSettings: userSettings)
         
         capabilities = HomeserverCapabilitiesProxy(underlyingCapabilities: client.homeserverCapabilities())
         
@@ -428,6 +424,20 @@ class ClientProxy: ClientProxyProtocol {
         }
         
         await transitionServices(to: .suspended).value
+    }
+    
+    func makeSearchService() -> SearchServiceProxyProtocol {
+        Self.makeSearchService(client: client, userID: userID, userSettings: userSettings)
+    }
+    
+    private static func makeSearchService(client: ClientProtocol, userID: String, userSettings: UserSettings) -> SearchServiceProxyProtocol {
+        SearchServiceProxy(searchService: client.searchService(),
+                           timelineItemFactory: RoomTimelineItemFactory(userID: userID,
+                                                                        attributedStringBuilder: AttributedStringBuilder(cacheKey: "search",
+                                                                                                                         mentionBuilder: PlainMentionBuilder(),
+                                                                                                                         permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
+                                                                                                                         rendersEmoticonsAsImages: false),
+                                                                        stateEventStringBuilder: RoomStateEventStringBuilder(userID: userID)))
     }
     
     func startSearchBackfill(strategy: SearchBackfillStrategy) {
@@ -937,6 +947,11 @@ class ClientProxy: ClientProxyProtocol {
         return members.compactMapValues { ($0["avatar_url"] as? String).flatMap(URL.init) }
     }
     
+    func leveragersEditedEventID(roomID: String, eventID: String) async -> String? {
+        guard let response = await leveragersGet(["rooms", roomID, "event", eventID]), response.statusCode == 200 else { return nil }
+        return EditedEvent.eventID(fromJSON: response.data)
+    }
+    
     /// Reads from the homeserver what the SDK has no method for.
     private func leveragersGet(_ path: [String], queryItems: [URLQueryItem] = []) async -> (data: Data, statusCode: Int)? {
         guard let session = try? client.session() else { return nil }
@@ -1402,6 +1417,11 @@ class ClientProxy: ClientProxyProtocol {
             await syncService.start()
             syncStallDetector.syncStarted()
             
+            if resumesSearchBackfill {
+                resumesSearchBackfill = false
+                startSearchBackfill(strategy: .foreground)
+            }
+            
             updateHomeserverReachability()
             
             // If we are using OAuth we want to cache the account management URL in volatile memory on the SDK side.
@@ -1416,6 +1436,8 @@ class ClientProxy: ClientProxyProtocol {
             syncStallDetector.syncStopped()
             updateHomeserverReachability()
             
+            // Kept when suspended again before the network came back.
+            resumesSearchBackfill = resumesSearchBackfill || isSearchBackfillRunning
             stopSearchBackfill()
             
             MXLog.info("Stopping sync")

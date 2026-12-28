@@ -49,7 +49,9 @@ struct HomeScreenContent: View {
                 case .rooms:
                     LazyVStack(spacing: 0) {
                         Section {
-                            if context.viewState.bindings.isSearchFieldFocused, context.viewState.visibleRooms.isEmpty {
+                            if context.viewState.shouldShowSearchModePicker, context.searchMode == .messages, let messageSearch = context.viewState.messageSearch {
+                                HomeScreenMessageSearchResults(context: messageSearch)
+                            } else if context.viewState.bindings.isSearchFieldFocused, context.viewState.visibleRooms.isEmpty {
                                 searchEmptyState
                             } else if context.viewState.shouldShowEmptyFilterState {
                                 RoomListFiltersEmptyStateView(state: context.filtersState)
@@ -80,8 +82,14 @@ struct HomeScreenContent: View {
             .onReceive(scrollViewAdapter.isScrolling) { _ in
                 updateVisibleRange()
             }
+            .backportSafeAreaBar(edge: .top, spacing: 0) { searchModePicker }
             .onChange(of: context.searchQuery) {
                 updateVisibleRange()
+            }
+            .onChange(of: context.searchMode) {
+                // The picker stays in reach while scrolling, the other results start from their top.
+                guard let scrollView = scrollViewAdapter.scrollView else { return }
+                scrollView.setContentOffset(.init(x: 0, y: -scrollView.adjustedContentInset.top), animated: false)
             }
             .onChange(of: context.viewState.visibleRooms) {
                 updateVisibleRange()
@@ -117,12 +125,28 @@ struct HomeScreenContent: View {
         }
     }
     
+    /// Leveragers: like Element X's search screen, which has its own tab.
+    @ViewBuilder
+    private var searchModePicker: some View {
+        if context.viewState.shouldShowSearchModePicker {
+            Picker(L10n.actionSearch, selection: $context.searchMode) {
+                ForEach(SearchScreenMode.allCases) { mode in
+                    // The same word as the room list's section.
+                    Text(mode == .rooms ? L10n.screenRoomlistFilterRooms : mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+    }
+    
     /// Leveragers: like Element X's search screen, an invitation to search, then a message when nothing matches.
     @ViewBuilder
     private var searchEmptyState: some View {
         if context.viewState.bindings.searchQuery.isEmpty {
             TitleAndIcon(title: L10n.screenSearchEmptyStateTitle,
-                         subtitle: L10n.tr("Untranslated", "screen_roomlist_search_empty_state_message"),
+                         subtitle: LeveragersL10n.searchEmptyStateMessage,
                          icon: \.search,
                          iconStyle: .defaultSolid)
                 .frame(maxWidth: .infinity)

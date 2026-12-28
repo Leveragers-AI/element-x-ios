@@ -161,6 +161,8 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             actionsSubject.send(.displayPinnedEventsTimeline)
         case .processTapMediaEvents:
             actionsSubject.send(.displayMediaEventsTimeline)
+        case .processTapMessageSearch:
+            actionsSubject.send(.displayMessageSearch)
         case .processTapRequestsToJoin:
             actionsSubject.send(.displayKnockingRequests)
         case .processTapSecurityAndPrivacy:

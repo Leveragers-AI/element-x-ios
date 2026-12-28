@@ -290,3 +290,8 @@
 "platform_notice_usage_restored_member_detail" = "Their usage limit has reset.";
 /* Platform card: your agent. */
 "platform_notice_your_agent" = "Your agent";
+"screen_roomlist_search_empty_state_message" = "Search for rooms and messages";
+"screen_room_search_title" = "Search messages";
+"screen_room_search_empty_state_message" = "Search the messages and files of this room";
+"screen_room_search_nothing_yet" = "Nothing found yet in the latest messages.";
+"screen_room_search_further" = "Search further";

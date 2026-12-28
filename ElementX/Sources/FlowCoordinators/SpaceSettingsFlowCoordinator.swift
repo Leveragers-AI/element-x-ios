@@ -235,7 +235,7 @@ final class SpaceSettingsFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.presentTransferOwnership)
             case .presentRecipientDetails, .presentNotificationSettingsScreen, .presentReportRoomScreen,
                  .presentInviteUsersScreen, .presentInviteToNewRoom, .presentPollsHistory, .presentImagePacks,
-                 .presentPinnedEventsTimeline, .presentMediaEventsTimeline, .presentKnockingRequestsListScreen:
+                 .presentPinnedEventsTimeline, .presentMediaEventsTimeline, .presentMessageSearch, .presentKnockingRequestsListScreen:
                 fatalError("Not handled in the space context")
             }
         }

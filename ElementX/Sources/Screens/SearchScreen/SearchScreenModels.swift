@@ -34,6 +34,8 @@ struct SearchScreenViewState: BindableState {
     var breadcrumbs = [SearchScreenBreadcrumb]()
     var isLoadingRooms = false
     var isLoadingMessages = false
+    /// Leveragers: whether the history was still loading when the messages were last searched.
+    var isLoadingHistory = false
     /// The query each mode last searched, so switching modes only re-searches when the query changed.
     var searchedQueries: [SearchScreenMode: String] = [:]
     var bindings: SearchScreenViewStateBindings
@@ -136,7 +138,7 @@ struct SearchScreenMessage: Identifiable, Equatable {
         return "\(senderName): \(messageBody)"
     }
     
-    private var messageBody: String? {
+    var messageBody: String? {
         switch content {
         case .message(let content):
             switch content {
