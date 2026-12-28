@@ -243,7 +243,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         composerViewModel.stop()
-        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere)
+        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !timelineViewModel.hasUnseenItems)
     }
     
     func toPresentable() -> AnyView {
