@@ -74,16 +74,26 @@ class UserSessionScreenTests: XCTestCase {
         app.buttons[A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions].tap(.center)
     }
     
-    func testUserSessionReply() async throws {
-        let app = Application.launch(.userSessionScreenReply, disableTimelineAccessibility: false)
-        app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)].tap()
-        XCTAssert(app.buttons[firstRoomName].waitForExistence(timeout: 5.0))
-        try await Task.sleep(for: .seconds(1))
+    func testSidePanel() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The rooms stay beside the conversation on iPad.")
+        let app = Application.launch(.userSessionScreen)
+        let firstRoom = app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)]
+        let sidePanelButton = app.buttons[A11yIdentifiers.roomScreen.openSidePanel]
         
-        let cell = app.cells.element(boundBy: 1) // Skip the typing indicator cell
-        cell.swipeRight(velocity: .slow) // The iOS 26 simulator doesn't like a fast swipe.
+        firstRoom.tap()
+        XCTAssert(sidePanelButton.waitForExistence(timeout: 5.0))
         
-        try await app.assertScreenshot(delay: .seconds(1))
+        // Leaving the only screen of the conversation leaves the rooms alone.
+        sidePanelButton.tap()
+        XCTAssert(firstRoom.waitForExistence(timeout: 5.0))
+        firstRoom.press(forDuration: 1.5)
+        app.buttons[A11yIdentifiers.homeScreen.roomSettings].tap()
+        let backButton = app.buttons["BackButton"].firstMatch
+        XCTAssert(backButton.waitForExistence(timeout: 5.0))
+        backButton.tap()
+        
+        XCTAssert(firstRoom.waitForExistence(timeout: 5.0))
+        XCTAssertFalse(sidePanelButton.isHittable)
     }
     
     func testRoomDetails() {
@@ -270,7 +280,7 @@ class UserSessionScreenTests: XCTestCase {
         
         if UIDevice.current.userInterfaceIdiom == .phone {
             // Go back to the room list on iPhone.
-            app.navigationBars.buttons["Chats"].firstMatch.tap(.center)
+            app.buttons["BackButton"].firstMatch.tap(.center)
             XCTAssert(app.staticTexts["Chats"].waitForExistence(timeout: 5.0))
         } else {
             // Select a different room on iPad (otherwise nothing changes when the join button is tapped below).

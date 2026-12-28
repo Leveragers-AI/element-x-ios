@@ -30,6 +30,8 @@ struct ChatsTabFlowCoordinatorTests {
     
     init() async throws {
         clientProxy = ClientProxyMock(.init(userID: "hi@bob", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
+        // Only the fourth one is unread.
+        clientProxy.staticRoomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded([RoomSummary].mockRooms.filter { ["1", "4"].contains($0.id) })))
         timelineControllerFactory = TimelineControllerFactoryMock(.init())
         
         splitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: PlaceholderScreenCoordinator(hideBrandChrome: false))
@@ -78,6 +80,24 @@ struct ChatsTabFlowCoordinatorTests {
         #expect(detailCoordinator == nil)
         
         #expect(notificationService.removeDeliveredMessageNotificationsForReceivedInvocations == ["1", "1", "2"])
+    }
+    
+    @Test("The side panel is full width without a room, closes when one opens and shows a dot for the other rooms only")
+    mutating func sidePanel() async throws {
+        let sidePanel = try #require(splitCoordinator.sidePanel)
+        let deferredDot = deferFulfillment(sidePanel.observe(\.showsUnreadDot)) { $0 }
+        try await deferredDot.fulfill()
+        #expect(sidePanel.isOpen)
+        #expect(sidePanel.isFullWidth)
+        
+        let deferredNoDot = deferFulfillment(sidePanel.observe(\.showsUnreadDot)) { !$0 }
+        try await process(route: .room(roomID: "4", via: []), expectedState: .roomList(detailState: .room(roomID: "4")))
+        try await deferredNoDot.fulfill()
+        #expect(!sidePanel.isOpen)
+        
+        try await process(route: .roomList, expectedState: .roomList(detailState: nil))
+        #expect(sidePanel.isOpen)
+        #expect(sidePanel.isFullWidth)
     }
     
     @Test("The room alias route presents the room the alias resolves to")

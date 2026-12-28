@@ -161,6 +161,14 @@ import SwiftUI
     /// Leveragers: whether the detail shows beside the sidebar rather than pushed over it. `false` until shown.
     fileprivate(set) var isShowingDetailBesideSidebar = false
     
+    /// Leveragers: shows the sidebar beside the detail on compact layouts rather than as the stack's root, when set.
+    var sidePanel: NavigationSidePanel?
+    
+    /// Only the detail's first screen opens the panel, the screens pushed above it go back.
+    fileprivate func sidePanel(for module: NavigationModule) -> NavigationSidePanel? {
+        module == (detailModule?.coordinator as? NavigationStackCoordinator)?.rootModule ? sidePanel : nil
+    }
+    
     /// Default NavigationSplitCoordinator initialiser
     /// - Parameter placeholderCoordinator: coordinator to use if no siderbar or detail is set
     init(placeholderCoordinator: CoordinatorProtocol) {
@@ -345,7 +353,15 @@ private struct NavigationSplitCoordinatorView: View {
     var body: some View {
         Group {
             if horizontalSizeClass == .compact {
-                navigationStack
+                if let sidePanel = navigationSplitCoordinator.sidePanel {
+                    NavigationSidePanelContainer(sidePanel: sidePanel) {
+                        sidePanelContent
+                    } content: {
+                        navigationStack
+                    }
+                } else {
+                    navigationStack
+                }
             } else {
                 navigationSplitView
             }
@@ -378,12 +394,32 @@ private struct NavigationSplitCoordinatorView: View {
     var navigationStack: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $navigationSplitCoordinator.compactLayoutStackModules) {
-            navigationSplitCoordinator.compactLayoutRootModule?.coordinator?.toPresentable()
-                .id(navigationSplitCoordinator.compactLayoutRootModule?.id) // Is a nil ID ok?
+            navigationStackRoot
                 .navigationDestination(for: NavigationModule.self) { module in
                     module.coordinator?.toPresentable()
                         .id(module.id)
+                        .environment(\.sidePanel, navigationSplitCoordinator.sidePanel(for: module))
                 }
+        }
+    }
+    
+    @ViewBuilder
+    private var navigationStackRoot: some View {
+        if let sidePanel = navigationSplitCoordinator.sidePanel {
+            // Leveragers: the panel shows the root, which leaves its place to an empty conversation.
+            NavigationSidePanelPlaceholder(sidePanel: sidePanel)
+        } else {
+            navigationSplitCoordinator.compactLayoutRootModule?.coordinator?.toPresentable()
+                .id(navigationSplitCoordinator.compactLayoutRootModule?.id) // Is a nil ID ok?
+        }
+    }
+    
+    /// Leveragers: in a stack of its own for its toolbar and search field.
+    private var sidePanelContent: some View {
+        // swiftlint:disable:next prefer_element_navigation_stack
+        NavigationStack {
+            navigationSplitCoordinator.compactLayoutRootModule?.coordinator?.toPresentable()
+                .id(navigationSplitCoordinator.compactLayoutRootModule?.id)
         }
     }
     

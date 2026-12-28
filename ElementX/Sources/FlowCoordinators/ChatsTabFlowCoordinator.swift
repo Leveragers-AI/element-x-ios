@@ -45,6 +45,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     
     private let selectedRoomSubject = CurrentValueSubject<String?, Never>(nil)
     private var launchRoomCancellable: AnyCancellable?
+    private let sidePanel = NavigationSidePanel()
     
     private let actionsSubject: PassthroughSubject<ChatsTabFlowCoordinatorAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ChatsTabFlowCoordinatorAction, Never> {
@@ -59,6 +60,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         
         sidebarNavigationStackCoordinator = NavigationStackCoordinator(navigationSplitCoordinator: navigationSplitCoordinator)
         navigationSplitCoordinator.setSidebarCoordinator(sidebarNavigationStackCoordinator)
+        navigationSplitCoordinator.sidePanel = sidePanel
         
         setupStateMachine()
         setupObservers()
@@ -204,12 +206,15 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                 handleSelectRoomTransition(roomID: roomID, via: via, entryPoint: entryPoint, detailState: detailState, animated: animated)
             case(.roomList, .deselectRoom, .roomList):
                 dismissRoomFlow(animated: animated)
+                sidePanel.openFullWidth()
                 
             case(.roomList, .startSpaceFlow, .roomList):
                 guard let spaceRoomListProxy = userInfo?.spaceRoomListProxy else { fatalError("A space room list proxy is required.") }
                 startSpaceFlow(spaceRoomListProxy: spaceRoomListProxy, animated: animated)
+                sidePanel.close()
             case (.roomList, .finishedSpaceFlow, .roomList):
                 dismissSpaceFlow(animated: animated)
+                sidePanel.openFullWidth()
                 
             case (.roomList, .feedbackScreen, .feedbackScreen):
                 bugReportFlowCoordinator = BugReportFlowCoordinator(parameters: .init(flow: .userSession(userSession),
@@ -320,9 +325,24 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                           detached: false,
                           animated: animated)
         }
+        
+        sidePanel.close()
     }
     
     private func setupObservers() {
+        userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher
+            .combineLatest(selectedRoomSubject)
+            .map { rooms, selectedRoomID in
+                rooms.contains { room in
+                    guard room.id != selectedRoomID else { return false }
+                    return room.isMarkedUnread || room.hasUnreadMentions || (!room.isMuted && room.hasUnreadMessages)
+                }
+            }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.sidePanel.showsUnreadDot = $0 }
+            .store(in: &cancellables)
+        
         userSession.clientProxy.actionsPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] action in
@@ -408,15 +428,18 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
             .sink { [weak self] action in
                 guard let self else { return }
                 
+                // From the panel, the closing panel is the animation.
+                let isAnimated = navigationSplitCoordinator.isShowingDetailBesideSidebar || !sidePanel.isOpen
+                
                 switch action {
                 case .presentRoom(let roomID):
-                    handleAppRoute(.room(roomID: roomID, via: []), animated: true)
+                    handleAppRoute(.room(roomID: roomID, via: []), animated: isAnimated)
                 case .presentEvent(let eventID, let roomID):
-                    handleAppRoute(.event(eventID: eventID, roomID: roomID, via: []), animated: true)
+                    handleAppRoute(.event(eventID: eventID, roomID: roomID, via: []), animated: isAnimated)
                 case .detachRoom(let roomID):
                     startRoomFlow(roomID: roomID, via: [], entryPoint: .room, detached: true, animated: true)
                 case .presentRoomDetails(let roomID):
-                    handleAppRoute(.roomDetails(roomID: roomID), animated: true)
+                    handleAppRoute(.roomDetails(roomID: roomID), animated: isAnimated)
                 case .presentReportRoom(let roomID):
                     stateMachine.processEvent(.presentReportRoomScreen(roomID: roomID))
                 case .presentSpace(let spaceRoomListProxy):

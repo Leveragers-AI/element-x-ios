@@ -576,7 +576,7 @@ class MockScreen: Identifiable {
                                                                             flow: .deviceInitiator,
                                                                             userSession: UserSessionMock(.init()))
             return SessionVerificationScreenCoordinator(parameters: parameters)
-        case .userSessionScreen, .userSessionScreenReply, .userSessionSpacesFlow:
+        case .userSessionScreen, .userSessionSpacesFlow:
             let userID = "@mock:client.com"
             let userSettings = appSettings.userSettings(for: userID)
             userSettings.account.hasRunIdentityConfirmationOnboarding = true

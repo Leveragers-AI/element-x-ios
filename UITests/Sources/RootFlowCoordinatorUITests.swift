@@ -178,7 +178,7 @@ class RootFlowCoordinatorUITests: XCTestCase {
         XCTAssertFalse(continueButton.exists, "Opening the permalink should close the account selection.")
         
         if UIDevice.current.userInterfaceIdiom == .phone {
-            app.navigationBars.buttons["Chats"].firstMatch.tap(.center)
+            app.buttons[A11yIdentifiers.roomScreen.openSidePanel].tap(.center)
         }
         let userAvatar = app.buttons[A11yIdentifiers.homeScreen.userAvatar]
         XCTAssertTrue(userAvatar.waitForExistence(timeout: 5.0))

@@ -14,14 +14,20 @@ import SwiftUI
 struct HomeScreenRoomCell: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.redactionReasons) private var redactionReasons
+    @Environment(\.isInSidePanel) private var isInSidePanel
     
     let room: HomeScreenRoom
     let isSelected: Bool
     let mediaProvider: MediaProviderProtocol!
     let action: (HomeScreenViewAction) -> Void
     
-    private let verticalInsets = 14.0
-    private let horizontalInsets = 16.0
+    private var verticalInsets: CGFloat {
+        isInSidePanel ? 9 : 14
+    }
+    
+    private var horizontalInsets: CGFloat {
+        isInSidePanel ? 10 : 16
+    }
     
     var body: some View {
         Button {
@@ -29,7 +35,7 @@ struct HomeScreenRoomCell: View {
                 action(.selectRoom(roomIdentifier: roomID))
             }
         } label: {
-            HStack(spacing: 14.0) {
+            HStack(spacing: isInSidePanel ? 12 : 14) {
                 avatar
                 
                 content
@@ -47,7 +53,7 @@ struct HomeScreenRoomCell: View {
     private var avatar: some View {
         if dynamicTypeSize < .accessibility3 {
             RoomAvatarImage(avatar: room.avatar,
-                            avatarSize: .room(on: .chats),
+                            avatarSize: .room(on: isInSidePanel ? .messageForwarding : .chats),
                             mediaProvider: mediaProvider)
                 .dynamicTypeSize(dynamicTypeSize < .accessibility1 ? dynamicTypeSize : .accessibility1)
                 .accessibilityHidden(true)
@@ -187,9 +193,23 @@ private extension HomeScreenRoomCell {
 }
 
 struct HomeScreenRoomCellButtonStyle: ButtonStyle {
+    @Environment(\.isInSidePanel) private var isInSidePanel
+    
     let isSelected: Bool
     
     func makeBody(configuration: Configuration) -> some View {
+        if isInSidePanel {
+            configuration.label
+                .background(isSelected || configuration.isPressed ? Color.compound.bgSubtleSecondary : .clear,
+                            in: .rect(cornerRadius: 14, style: .continuous))
+                .contentShape(.rect)
+                .padding(.horizontal, 10)
+        } else {
+            fullWidthRow(configuration)
+        }
+    }
+    
+    private func fullWidthRow(_ configuration: Configuration) -> some View {
         configuration.label
             .background(isSelected ? Color.compound.bgSubtleSecondary : Color.compound.bgCanvasDefault)
             .contentShape(Rectangle())

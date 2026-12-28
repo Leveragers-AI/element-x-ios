@@ -13,6 +13,7 @@ import SwiftUI
 
 struct HomeScreen: View {
     @Environment(\.isInSidebar) private var isInSidebar
+    @Environment(\.isInSidePanel) private var isInSidePanel
     
     @ObservedObject var context: HomeScreenViewModel.Context
     
@@ -32,11 +33,12 @@ struct HomeScreen: View {
             .navigationTitle(context.viewState.hasSimplifiedHeader ? "" : title)
             .navigationBarTitleDisplayMode(Compound.supportsGlass ? .inline : .automatic)
             .toolbar { toolbar }
+            .toolbarVisibility(Compound.supportsGlass && isInSidePanel ? .hidden : .automatic, for: .navigationBar)
             // The editor role leading aligns the title, the large space title doesn't need it and it would stick to the rooms pushed above.
             .toolbarRole(Compound.supportsGlass && !context.viewState.hasSimplifiedHeader ? .editor : .automatic)
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .track(screen: .Home)
-            .toolbarBloom(hasSearchBar: context.viewState.isRoomListSearchEnabled)
+            .modifier(HomeScreenBloomModifier(isEnabled: !isInSidePanel, hasSearchBar: context.viewState.isRoomListSearchEnabled))
             .sentryTrace("\(Self.self)")
             .sheet(item: $context.spaceFiltersViewModel) { vm in
                 ChatsSpaceFiltersScreen(context: vm.context)
@@ -72,36 +74,40 @@ struct HomeScreen: View {
     /// Leveragers: the logo next to the app name and its signature, then the settings and new room buttons, like our Voice app.
     @ToolbarContentBuilder
     private var largeTitleToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            HStack(spacing: isInSidebar ? 8 : 10) {
-                Image(asset: Asset.Images.appLogo)
-                    .resizable()
-                    .frame(width: isInSidebar ? 22 : 26, height: isInSidebar ? 22 : 26)
-                    .clipShape(RoundedRectangle(cornerRadius: isInSidebar ? 6 : 7, style: .continuous))
-                    .accessibilityHidden(true)
-                
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    // The same sizes as Voice's header.
-                    Text(InfoPlistReader.main.bundleDisplayName)
-                        .font(.custom("Sora", size: isInSidebar ? 20 : 28, relativeTo: .title).weight(.bold))
-                        .tracking(-0.2)
-                        .foregroundStyle(.compound.textPrimary)
-                    
-                    // The iPad sidebar is too narrow for the signature next to the buttons.
-                    if !isInSidebar {
-                        Text(UntranslatedL10n.screenRoomlistBrandTagline)
-                            .font(.custom("Sora", size: 13, relativeTo: .subheadline))
-                            .foregroundStyle(.compound.textSecondary)
-                    }
-                }
-                .fixedSize()
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            }
+        if #available(iOS 26, *), isInSidePanel {
+            sidePanelBottomBar // The brand scrolls with the rooms.
+        } else {
+            ToolbarItem(placement: .topBarLeading) { HomeScreenBrand() }
+                // A brand, not a button.
+                .backportSharedBackgroundVisibility(.hidden)
+            
+            largeTitleActions
         }
-        // A brand, not a button.
-        .backportSharedBackgroundVisibility(.hidden)
+    }
+    
+    /// Leveragers: the actions around the search field, all within reach of the thumb.
+    @available(iOS 26, *)
+    @ToolbarContentBuilder
+    private var sidePanelBottomBar: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) { brandSettingsButton }
         
+        ToolbarSpacer(.fixed, placement: .bottomBar)
+        
+        if context.viewState.isRoomListSearchEnabled {
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+        }
+        
+        ToolbarSpacer(.fixed, placement: .bottomBar)
+        
+        ToolbarItem(placement: .bottomBar) {
+            newRoomButton
+                .backportButtonStyleGlassProminent()
+                .tint(.compound.bgActionPrimaryRest)
+        }
+    }
+    
+    @ToolbarContentBuilder
+    private var largeTitleActions: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             if #available(iOS 26, *) {
                 brandSettingsButton
@@ -298,6 +304,52 @@ struct HomeScreen: View {
             .accessibilityLabel(L10n.screenRoomlistYourSpaces)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier(A11yIdentifiers.homeScreen.spaceFilters)
+        }
+    }
+}
+
+private struct HomeScreenBloomModifier: ViewModifier {
+    let isEnabled: Bool
+    let hasSearchBar: Bool
+    
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.toolbarBloom(hasSearchBar: hasSearchBar)
+        } else {
+            content
+        }
+    }
+}
+
+/// Leveragers: the logo next to the app name and its signature.
+struct HomeScreenBrand: View {
+    @Environment(\.isInSidebar) private var isInSidebar
+    
+    var body: some View {
+        HStack(spacing: isInSidebar ? 8 : 10) {
+            Image(asset: Asset.Images.appLogo)
+                .resizable()
+                .frame(width: isInSidebar ? 22 : 26, height: isInSidebar ? 22 : 26)
+                .clipShape(RoundedRectangle(cornerRadius: isInSidebar ? 6 : 7, style: .continuous))
+                .accessibilityHidden(true)
+            
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                // The same sizes as Voice's header.
+                Text(InfoPlistReader.main.bundleDisplayName)
+                    .font(.custom("Sora", size: isInSidebar ? 20 : 28, relativeTo: .title).weight(.bold))
+                    .tracking(-0.2)
+                    .foregroundStyle(.compound.textPrimary)
+                
+                // The iPad sidebar is too narrow for the signature next to the buttons.
+                if !isInSidebar {
+                    Text(UntranslatedL10n.screenRoomlistBrandTagline)
+                        .font(.custom("Sora", size: 13, relativeTo: .subheadline))
+                        .foregroundStyle(.compound.textSecondary)
+                }
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
     }
 }

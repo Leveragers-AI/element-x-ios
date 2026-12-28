@@ -17,6 +17,7 @@ struct RoomScreen: View {
     @ObservedObject private var timelineContext: TimelineViewModelType.Context
     let composerToolbar: ComposerToolbar
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
+    @Environment(\.sidePanel) private var sidePanel // Leveragers
     
     enum MarkAsReadSource {
         case up
@@ -53,6 +54,7 @@ struct RoomScreen: View {
     
     var body: some View {
         TimelineView(timelineContext: timelineContext)
+            .opensSidePanelOnSwipe(isMessageSelectionActive ? nil : sidePanel)
             .overlay {
                 // Sits below the bottom-trailing overlay in z-order, so taps on the pill or
                 // buttons still go to them; taps anywhere else dismiss the pill.
@@ -136,7 +138,7 @@ struct RoomScreen: View {
                 .modifier(LowFloatingComposerModifier())
             }
             .particleEffect(timelineContext.viewState.particleEffect)
-            .navigationBarBackButtonHidden(isMessageSelectionActive)
+            .navigationBarBackButtonHidden(isMessageSelectionActive || sidePanel != nil)
             .toolbarRole(RoomHeaderView.toolbarRole)
             .fixesTitleViewOnCancelledPop()
             .navigationTitle(L10n.screenRoomTitle) // Hidden but used for back button text.
@@ -325,6 +327,12 @@ struct RoomScreen: View {
     
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if let sidePanel, !isMessageSelectionActive {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationSidePanelButton(sidePanel: sidePanel)
+            }
+        }
+        
         // .principal + .primaryAction works better than .navigation leading + trailing
         // as the latter disables interaction in the action button for rooms with long names
         ToolbarItem(placement: .principal) {
@@ -455,7 +463,7 @@ struct RoomScreen_Previews: PreviewProvider, TestablePreview {
 /// Leveragers: lets the floating composer sit low, over the home indicator area, like the room view of Grok.
 /// Bars always keep their content above the home indicator, so the composer is moved down into it,
 /// except while the keyboard is shown.
-private struct LowFloatingComposerModifier: ViewModifier {
+struct LowFloatingComposerModifier: ViewModifier {
     @State private var isKeyboardVisible = false
     @State private var homeIndicatorHeight: CGFloat = 0
     

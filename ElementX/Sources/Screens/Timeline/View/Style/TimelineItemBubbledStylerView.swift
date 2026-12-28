@@ -220,16 +220,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
             .longPressWithFeedback(isEnabled: !isMessageSelectionActive) {
                 context.send(viewAction: .displayTimelineItemMenu(itemID: timelineItem.id))
             }
-            .swipeRightAction {
-                CompoundIcon(\.reply)
-                    .foregroundColor(.compound.iconPrimary)
-                    .accessibilityHidden(true)
-            } shouldStartAction: {
-                !isMessageSelectionActive && timelineItem.canBeRepliedTo
-            } action: {
-                context.send(viewAction: .handleTimelineItemMenuAction(itemID: timelineItem.id,
-                                                                       action: .reply(isThread: timelineItem.properties.isThreaded)))
-            }
+            // Leveragers: no swipe to reply, swiping right opens the side panel. Reply stays in the menu.
             .contextMenu {
                 if !isMessageSelectionActive {
                     macContextMenu

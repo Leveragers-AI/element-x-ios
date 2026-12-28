@@ -295,3 +295,4 @@
 "screen_room_search_empty_state_message" = "Rechercher dans les messages et les fichiers de ce salon";
 "screen_room_search_nothing_yet" = "Rien trouvé pour l’instant dans les messages les plus récents.";
 "screen_room_search_further" = "Chercher plus loin";
+"side_panel_open" = "Afficher les salons";

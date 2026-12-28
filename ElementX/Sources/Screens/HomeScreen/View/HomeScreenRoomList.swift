@@ -87,6 +87,7 @@ struct HomeScreenRoomList: View {
                         } label: {
                             Label(L10n.commonSettings, icon: \.settings)
                         }
+                        .accessibilityIdentifier(A11yIdentifiers.homeScreen.roomSettings)
                         
                         if context.viewState.reportRoomEnabled, AppSettings.allowsBlockingAndReporting {
                             Button(role: .destructive) {

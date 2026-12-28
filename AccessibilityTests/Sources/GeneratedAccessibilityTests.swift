@@ -439,6 +439,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "MultiAccountAnnouncementView_Previews")
     }
 
+    func testNavigationSidePanelPlaceholder() async throws {
+        try await performAccessibilityAudit(named: "NavigationSidePanelPlaceholder_Previews")
+    }
+
     func testNoticeRoomTimelineView() async throws {
         try await performAccessibilityAudit(named: "NoticeRoomTimelineView_Previews")
     }

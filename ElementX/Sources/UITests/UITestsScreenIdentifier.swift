@@ -54,7 +54,6 @@ enum UITestsScreenIdentifier: String {
     case sessionVerification
     case startChatFlow
     case userSessionScreen
-    case userSessionScreenReply
     case userSessionSpacesFlow
     case autoUpdatingTimeline
     /// Leveragers Voice: an agent room with the call button.

@@ -12,6 +12,8 @@ import SwiftUI
 ///
 /// A collapsed section shows its unread messages next to its title.
 struct HomeScreenSectionHeader: View {
+    @Environment(\.isInSidePanel) private var isInSidePanel
+    
     let section: HomeScreenRoomSection
     let isCollapsed: Bool
     let action: () -> Void
@@ -45,9 +47,9 @@ struct HomeScreenSectionHeader: View {
                     .foregroundStyle(.compound.iconTertiary)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 28)
-            .padding(.bottom, 2)
+            .padding(.horizontal, isInSidePanel ? 20 : 16)
+            .padding(.top, isInSidePanel ? 20 : 28)
+            .padding(.bottom, isInSidePanel ? 6 : 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -54,7 +54,7 @@ class UserFlowTests: XCTestCase {
         checkTimelineItemActionMenu()
         
         // Go back to the room list
-        tapOnBackButton("Chats")
+        tapOnButton(A11yIdentifiers.roomScreen.openSidePanel)
     }
     
     private func sendMessages() {
@@ -107,15 +107,5 @@ class UserFlowTests: XCTestCase {
             expectation(for: doesNotExistPredicate, evaluatedWith: button)
             waitForExpectations(timeout: 10.0)
         }
-    }
-    
-    /// Taps on a back button that the system configured with a label but no identifier.
-    ///
-    /// When there are multiple buttons with the same label in the hierarchy, all the buttons we created
-    /// should have an identifier set, and so this method will ignore those picking the one with only a label.
-    private func tapOnBackButton(_ label: String = "Back") {
-        let button = app.buttons.matching(NSPredicate(format: "label == %@ && identifier == 'BackButton'", label)).firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10.0))
-        button.tap(.center)
     }
 }
