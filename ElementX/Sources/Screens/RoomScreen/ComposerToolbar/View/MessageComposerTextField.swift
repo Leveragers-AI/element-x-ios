@@ -326,6 +326,23 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
     }
 }
 
+extension NSAttributedString {
+    /// Whether the message composer needs more than one line to show this text in the given width.
+    func needsSeveralLines(width: CGFloat) -> Bool {
+        guard width > 0, length > 0 else { return false }
+        // The common cases, without measuring a long text each time it changes.
+        guard length < 200, !string.contains(where: \.isNewline) else { return true }
+        
+        let font = UIFont.preferredFont(forTextStyle: .body)
+        let text = NSMutableAttributedString(attributedString: self)
+        text.addAttribute(.font, value: font, range: NSRange(location: 0, length: length))
+        let size = text.boundingRect(with: .init(width: width, height: .greatestFiniteMagnitude),
+                                     options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                     context: nil)
+        return size.height > font.lineHeight * 1.5
+    }
+}
+
 private extension UIPasteboard {
     /// The pasteboard's string contents when they consist of a single link and nothing else.
     var pastedLink: String? {

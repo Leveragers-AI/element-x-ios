@@ -11,6 +11,21 @@ import SwiftUI
 import Testing
 
 struct AttributedStringTests {
+    @Test("The message composer needs several lines once the text wraps or contains a new line")
+    func needsSeveralLines() {
+        let word = NSAttributedString(string: "Bonjour")
+        let sentence = NSAttributedString(string: "Bonjour, je regarde ce point demain matin")
+        
+        #expect(!word.needsSeveralLines(width: 200))
+        #expect(!sentence.needsSeveralLines(width: 1000))
+        #expect(sentence.needsSeveralLines(width: 200))
+        #expect(NSAttributedString(string: "Bonjour\n").needsSeveralLines(width: 1000))
+        
+        // Nothing to move while there is no text, or before the width is known.
+        #expect(!NSAttributedString(string: "").needsSeveralLines(width: 200))
+        #expect(!sentence.needsSeveralLines(width: 0))
+    }
+    
     @Test("Fixed size fonts are replaced with presentation intents")
     func replacingFontWithPresentationIntent() throws {
         // Given a string parsed from HTML that contains specific fixed size fonts.

@@ -53,6 +53,9 @@ struct MessageComposer: View {
     
     // MARK: - Private
     
+    /// The padding around the text in the floating composer.
+    static let floatingHorizontalPadding: CGFloat = 4
+    
     @State private var composerFrame = CGRect.zero
     
     @ViewBuilder
@@ -149,6 +152,15 @@ struct MessageComposerReplyHeader: View {
     let action: () -> Void
     
     var body: some View {
+        if LeveragersTheme.hasFloatingComposer {
+            TimelineReplyView(placement: .composer, timelineItemReplyDetails: replyDetails, maxWidth: .infinity)
+                .modifier(MessageComposerHeaderPill(action: action))
+        } else {
+            framedReply
+        }
+    }
+    
+    private var framedReply: some View {
         TimelineReplyView(placement: .composer, timelineItemReplyDetails: replyDetails, maxWidth: .infinity)
             .overlay(alignment: .topTrailing) {
                 Button(action: action) {
@@ -160,6 +172,36 @@ struct MessageComposerReplyHeader: View {
             }
             .padding(.vertical, 8.0)
             .padding(.horizontal, -4.0)
+    }
+}
+
+/// Leveragers: a thin outline around the single line shown above the text, with the button to cancel the reply or the edit.
+private struct MessageComposerHeaderPill: ViewModifier {
+    let action: () -> Void
+    
+    func body(content: Content) -> some View {
+        HStack(spacing: 8) {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+            
+            Button(action: action) {
+                CompoundIcon(\.close, size: .xSmall, relativeTo: .compound.bodySM)
+                    .foregroundStyle(.compound.iconSecondary)
+                    .padding(14) // Easier to tap, without making the line higher.
+                    .contentShape(.rect)
+            }
+            .padding(-14)
+            .accessibilityLabel(L10n.actionClose)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .overlay {
+            Capsule()
+                .strokeBorder(.compound.separatorPrimary, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .padding(.top, 3)
+        .padding(.bottom, 4)
     }
 }
 
@@ -176,9 +218,22 @@ private struct MessageComposerEditHeader: View {
     }
     
     var body: some View {
+        if LeveragersTheme.hasFloatingComposer {
+            label
+                .modifier(MessageComposerHeaderPill(action: action))
+        } else {
+            plainHeader
+        }
+    }
+    
+    private var label: some View {
+        Label(title, icon: \.editSolid, iconSize: .xSmall, relativeTo: .compound.bodySMSemibold)
+            .labelStyle(MessageComposerHeaderLabelStyle())
+    }
+    
+    private var plainHeader: some View {
         HStack(alignment: .center, spacing: 8) {
-            Label(title, icon: \.editSolid, iconSize: .xSmall, relativeTo: .compound.bodySMSemibold)
-                .labelStyle(MessageComposerHeaderLabelStyle())
+            label
             Spacer()
             Button(action: action) {
                 CompoundIcon(\.close, size: .small, relativeTo: .compound.bodySMSemibold)
@@ -218,7 +273,7 @@ private struct MessageComposerStyleModifier<Header: View>: ViewModifier {
     let contentIncludesPadding: Bool
     
     private let composerShape = RoundedRectangle(cornerRadius: 21, style: .circular)
-    private let horizontalPadding: CGFloat = LeveragersTheme.hasFloatingComposer ? 4 : (Compound.supportsGlass ? 16 : 12)
+    private let horizontalPadding: CGFloat = LeveragersTheme.hasFloatingComposer ? MessageComposer.floatingHorizontalPadding : (Compound.supportsGlass ? 16 : 12)
     
     func body(content: Content) -> some View {
         if LeveragersTheme.hasFloatingComposer {

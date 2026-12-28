@@ -17,10 +17,14 @@ enum TimelineReplyViewPlacement {
 struct TimelineReplyView: View {
     @Environment(\.timelineContext) private var timelineContext
     
-    // periphery:ignore - might be useful to have
     let placement: TimelineReplyViewPlacement
     let timelineItemReplyDetails: TimelineItemReplyDetails?
     var maxWidth: CGFloat?
+    
+    /// Leveragers: the floating composer draws its own outline around a single line.
+    private var isSingleLine: Bool {
+        placement == .composer && LeveragersTheme.hasFloatingComposer
+    }
     
     var body: some View {
         ContentScanningView(contentScannerService: timelineContext?.contentScannerService,
@@ -31,20 +35,24 @@ struct TimelineReplyView: View {
                 .roundedContainer(padding: 4,
                                   maxWidth: maxWidth,
                                   backgroundColor: .compound.bgCanvasDefault,
-                                  borderColor: .compound.separatorPrimary)
+                                  borderColor: .compound.separatorPrimary,
+                                  isActive: !isSingleLine)
         } scanningContent: {
             LoadingReplyView()
                 .roundedContainer(padding: 4,
                                   maxWidth: maxWidth,
                                   backgroundColor: .compound.bgCanvasDefault,
-                                  borderColor: .compound.separatorPrimary)
+                                  borderColor: .compound.separatorPrimary,
+                                  isActive: !isSingleLine)
         } unsafeContent: { failure in
             ContentScanningFailureView(failure: failure)
                 .roundedContainer(padding: 8,
                                   maxWidth: maxWidth,
                                   backgroundColor: .compound.bgCriticalSubtle,
-                                  borderColor: .compound.borderCriticalSubtle)
+                                  borderColor: .compound.borderCriticalSubtle,
+                                  isActive: !isSingleLine)
         }
+        .environment(\.isSingleLineReply, isSingleLine)
     }
     
     /// The media source validated by the content scanner when the replied to message contains media.
@@ -219,7 +227,9 @@ struct TimelineReplyView: View {
         }
         
         @EnvironmentObject private var context: TimelineViewModel.Context
+        @Environment(\.isSingleLineReply) private var isSingleLine // Leveragers
         @ScaledMetric private var imageContainerSize = 36.0
+        @ScaledMetric(relativeTo: .caption) private var singleLineIconSize = 18.0
         
         let sender: TimelineItemSender
         let plainBody: String
@@ -228,6 +238,59 @@ struct TimelineReplyView: View {
         var icon: Icon?
         
         var body: some View {
+            if isSingleLine {
+                singleLine
+            } else {
+                framed
+            }
+        }
+        
+        private var senderName: String {
+            sender.disambiguatedDisplayName ?? sender.id
+        }
+        
+        private var singleLine: some View {
+            HStack(spacing: 6) {
+                switch icon?.kind {
+                case .mediaSource(let mediaSource):
+                    LoadableImage(mediaSource: mediaSource,
+                                  size: .init(width: singleLineIconSize, height: singleLineIconSize),
+                                  mediaProvider: context.mediaProvider) {
+                        Color.compound.bgSubtlePrimary
+                    }
+                    .scaledToFill()
+                    .frame(width: singleLineIconSize, height: singleLineIconSize)
+                    .clipShape(.rect(cornerRadius: 4))
+                    .padding(.vertical, -1) // As high as the line without an image.
+                case .icon(let keyPath):
+                    CompoundIcon(keyPath, size: .xSmall, relativeTo: .compound.bodySM)
+                        .foregroundStyle(.compound.iconSecondary)
+                case .iconAsset, .none:
+                    EmptyView()
+                }
+                
+                singleLineText
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityLabel("\(L10n.commonInReplyTo(senderName)), \(singleLinePreview)")
+            }
+        }
+        
+        private var singleLineText: Text {
+            let name = Text(senderName)
+                .font(.compound.bodySMSemibold)
+                .foregroundStyle(.compound.textPrimary)
+            return Text("\(name)  \(singleLinePreview)")
+        }
+        
+        private var singleLinePreview: String {
+            context.viewState.buildMessagePreview(formattedBody: formattedBody, plainBody: plainBody)
+                .split(whereSeparator: \.isNewline)
+                .joined(separator: " ")
+        }
+        
+        private var framed: some View {
             HStack(spacing: 8) {
                 iconView
                     .frame(width: imageContainerSize, height: imageContainerSize)
@@ -280,22 +343,32 @@ struct TimelineReplyView: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var isSingleLineReply = false
+}
+
 private extension View {
     /// Styles the view as a rounded container with a background fill and a border.
+    @ViewBuilder
     func roundedContainer(padding: CGFloat = 12,
                           maxWidth: CGFloat? = nil,
                           backgroundColor: Color,
-                          borderColor: Color) -> some View {
-        let backgroundShape = RoundedRectangle(cornerRadius: 8)
-        return fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: maxWidth, alignment: .leading)
-            .padding(padding)
-            .background {
-                ZStack {
-                    backgroundShape.fill(backgroundColor)
-                    backgroundShape.stroke(borderColor)
+                          borderColor: Color,
+                          isActive: Bool = true) -> some View {
+        if isActive {
+            let backgroundShape = RoundedRectangle(cornerRadius: 8)
+            fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: maxWidth, alignment: .leading)
+                .padding(padding)
+                .background {
+                    ZStack {
+                        backgroundShape.fill(backgroundColor)
+                        backgroundShape.stroke(borderColor)
+                    }
                 }
-            }
+        } else {
+            self
+        }
     }
 }
 
