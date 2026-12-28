@@ -339,10 +339,10 @@ class TimelineTableViewController: UIViewController {
                 }
                 
                 cell.contentConfiguration = UIHostingConfiguration {
-                    TypingIndicatorView(typingMembers: self.typingMembers)
+                    TypingIndicatorView(typingMembers: self.typingMembers, cellMargin: tableView.layoutMargins.left) // Leveragers: the margin.
                         .environment(\.timelineContext, self.coordinator.context)
                 }
-                .margins(.all, 0) // Leveragers: the edges are those of the messages.
+                .margins(.vertical, 0)
                 .minSize(height: 0)
                 .background(Color.clear)
                 

@@ -10,6 +10,8 @@ import SwiftUI
 
 struct TypingIndicatorView: View {
     @ObservedObject var typingMembers: TypingMembersObservableObject
+    /// Leveragers: the margin on each side of the cell. The bubble of the agent goes over it, to stand where messages do.
+    var cellMargin: CGFloat = 0
     @State private var didShowTextOnce = false
     
     @Environment(\.timelineContext) private var context
@@ -64,6 +66,7 @@ struct TypingIndicatorView: View {
             AgentBubble(agentID: agentAtWork,
                         line: stepLine,
                         joinsLastMessage: joinsLastMessage(agentAtWork))
+                .padding(.horizontal, -cellMargin)
                 .transition(.opacity)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(stepLine ?? agentName(agentAtWork) + L10n.screenRoomTypingNotificationSingularIos))
@@ -82,7 +85,7 @@ struct TypingIndicatorView: View {
                     .background(.compound._bgBubbleIncoming, in: Capsule())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 36)
+            .padding(.leading, 16)
             .padding(.vertical, bubbleVerticalPadding)
             .transition(.opacity.combined(with: .offset(y: 6)))
             .accessibilityElement(children: .ignore)
@@ -114,7 +117,7 @@ struct TypingIndicatorView: View {
             .foregroundColor(.compound.textSecondary)
             .lineLimit(1)
             .truncationMode(.middle)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 4)
             .animation(.elementDefault, value: typingMembers.members)
             .onChange(of: typingMembers.members) { _, newValue in
                 if !newValue.isEmpty {
