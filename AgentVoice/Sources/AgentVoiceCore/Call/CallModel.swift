@@ -823,10 +823,17 @@ public final class CallModel {
         assistantAudible = false
         if introShield {
             introShieldReleaseTask?.cancel()
-            introShieldReleaseTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1500))
-                guard let self, !Task.isCancelled else { return }
-                self.introShield = false
+            // L'accueil joué en entier a mesuré l'écho : le micro sait qui parle. Sinon, on laisse la pièce se taire.
+            if let audio, audio.knowsLoudspeaker, !audio.playbackPending {
+                firstRank = audio.voice.rank
+                audio.greetingEnded()
+                introShield = false
+            } else {
+                introShieldReleaseTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    guard let self, !Task.isCancelled else { return }
+                    self.introShield = false
+                }
             }
         }
         awaitingReply = false
@@ -965,7 +972,14 @@ public final class CallModel {
     // MARK: - Barge-in
     
     private var introShield = false
+    /// La première phrase qui puisse partir : celles d'avant se sont closes pendant l'accueil.
+    @ObservationIgnored private var firstRank = 0
     @ObservationIgnored private var introShieldReleaseTask: Task<Void, Never>?
+    
+    /// Sans rang, la phrase ne vient pas du micro.
+    private func isFromGreeting(_ voice: VoiceAudio.Voice) -> Bool {
+        voice.rank > 0 && voice.rank < firstRank
+    }
     
     public var introInProgress: Bool {
         introWaiting || introShield
@@ -995,6 +1009,7 @@ public final class CallModel {
     // MARK: - Audio
     
     private func setupAudio() {
+        firstRank = 0
         guard let a = audioEnvironment.makeEngine(audioConfig(), AppLocale.shared.language.locale,
                                                   !streamASR, streamASR) else {
             audio = nil
@@ -1005,8 +1020,10 @@ public final class CallModel {
         // La phrase close cesse d'être attendue au moment, et sur le fil, où son sort se décide.
         a.onUtterance = { [weak self, weak a] data in
             Task { @MainActor in
-                let said = a?.takeClosedSentence()
-                await self?.sendUtterance(data, quiet: said?.quiet)
+                guard let self else { return }
+                let said = a?.takeClosedSentence() ?? .init()
+                guard !self.isFromGreeting(said) else { return }
+                await self.sendUtterance(data, quiet: said.quiet)
             }
         }
         a.onUtteranceText = { [weak self, weak a] text, audioFallback in
@@ -1235,16 +1252,16 @@ public final class CallModel {
     }
     
     func sendUtterance(text: String?, audioFallback: Data, saidBy voice: VoiceAudio.Voice = .init()) async {
-        guard acceptsSpeech else {
+        guard acceptsSpeech, !isFromGreeting(voice) else {
             log.info("utterance ignorée (\(self.speechBlockedReason, privacy: .public))")
             removeLiveUserBubble()
             return
         }
         guard let text, !text.isEmpty else {
             removeLiveUserBubble()
-            // Aucun mot reconnu : un bruit, s'il couvrait une réponse que personne n'avait encore entendue.
+            // Aucun mot reconnu : un bruit, s'il est trop court pour une phrase (sans son à envoyer) ou s'il couvrait une réponse que personne n'avait encore entendue.
             // Peut-être un bruit : l'échange en cours ne se mesure plus, il compterait depuis lui.
-            if !replyUnheard, voice.rank != noiseRank {
+            if !audioFallback.isEmpty, !replyUnheard, voice.rank != noiseRank {
                 await sendUtterance(audioFallback)
             }
             return

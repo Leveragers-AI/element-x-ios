@@ -110,6 +110,8 @@ final class VoiceAudio: @unchecked Sendable {
     private let realPauseMin = 0.15
     private let longSpeechMin = 5.0
     private var loudCount = 0
+    /// Dans la phrase en cours, quelqu'un a parlé plus fort que l'écho de l'agent.
+    private var heardAVoice = false
     private var candidateCount = 0
     private let onsetMin = 0.12
     private var speechBeforeAssistant: Int?
@@ -130,6 +132,8 @@ final class VoiceAudio: @unchecked Sendable {
     private var _bargeInArmedNotified = false
     private var _awaitingFirstSound = false
     private var _assistantHeard = false
+    private var _forgetsGreeting = false
+    private var _greetingFadesUntil = 0.0
     private var _echoSettled = false
     private var _cut: AgentCut
     private var _voice = Voice(rank: 1)
@@ -169,6 +173,14 @@ final class VoiceAudio: @unchecked Sendable {
                 _bargeInReadyAt = nil
                 _awaitingFirstSound = false
             }
+        }
+    }
+    
+    /// L'accueil vient de finir de jouer : son écho n'est pas une phrase, ce que la personne dit en est une.
+    func greetingEnded() {
+        lock.withLock {
+            _forgetsGreeting = true
+            _greetingFadesUntil = now() + AgentCut.echoTail
         }
     }
     
@@ -346,7 +358,7 @@ final class VoiceAudio: @unchecked Sendable {
         lock.withLock { _pttActive }
     }
     
-    private var playbackPending: Bool {
+    var playbackPending: Bool {
         lock.withLock { _pendingPlayback > 0 }
     }
     
@@ -722,7 +734,16 @@ final class VoiceAudio: @unchecked Sendable {
         onLevel?(Float(rms))
         refreshBargeInArmed()
         
-        let speaking = rms >= config.threshold
+        let greeting = lock.withLock {
+            defer { _forgetsGreeting = false }
+            return (isOver: _forgetsGreeting, fades: now() < _greetingFadesUntil)
+        }
+        if greeting.isOver, !heardAVoice {
+            cancelTranscriptionSegment()
+            resetUtterance()
+        }
+        // Tant que la pièce résonne de l'accueil, il faut une voix pour commencer une phrase.
+        let speaking = rms >= (greeting.fades && !isSpeaking ? max(config.threshold, levels.threshold) : config.threshold)
         
         if assistantHeard {
             if speechBeforeAssistant == nil {
@@ -771,6 +792,9 @@ final class VoiceAudio: @unchecked Sendable {
             lock.withLock { _voice.hears(levels, speech: Double(speechCount) / sr) }
             if rms >= levels.threshold {
                 loudCount += samples.count
+                if knowsLoudspeaker, Double(loudCount) / sr >= config.bargeInOnset {
+                    heardAVoice = true
+                }
             } else {
                 loudCount = 0
             }
@@ -915,6 +939,7 @@ final class VoiceAudio: @unchecked Sendable {
         let endedAt = now() - Double(silenceCount) / sr
         isSpeaking = false; silenceCount = 0; speechCount = 0
         loudCount = 0
+        heardAVoice = false
         candidateCount = 0
         speechSinceRealPause = 0
         speechBeforeAssistant = nil
@@ -948,7 +973,8 @@ final class VoiceAudio: @unchecked Sendable {
                 : "aucun son encore joué de son côté"
             log.info("flush GARDÉ alors que l'assistant a la parole — \(why, privacy: .public)")
         }
-        let data = (enough && !isEcho) ? WavEncoder.wav(fromInt16: utterance.samples) : nil
+        // Trop court pour une phrase, sauf si des mots y sont reconnus.
+        let data = ((enough || segmentActive) && !isEcho) ? WavEncoder.wav(fromInt16: utterance.samples) : nil
         let hadSegment = segmentActive
         let hadStream = streamActive
         let dropped = data == nil && overAgent ? crossTalk(.dropped) : nil
@@ -982,7 +1008,9 @@ final class VoiceAudio: @unchecked Sendable {
                     onUtteranceText(text, data)
                 case .nothing:
                     log.info("PIPE 2/5 finishSegment — aucun mot")
-                    onUtteranceText(nil, data)
+                    onUtteranceText(nil, enough ? data : Data())
+                case .failed where !enough:
+                    onUtteranceText(nil, Data())
                 case .failed:
                     // Comme sans transcription sur l'appareil : personne ne sait si c'était une phrase.
                     log.info("PIPE 2/5 finishSegment — échec → audio brut")
