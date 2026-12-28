@@ -328,7 +328,8 @@ class TimelineTableViewController: UIViewController {
             guard barInsets != oldValue else { return }
             let wasShowingNewest = tableView.contentOffset.y <= newestContentOffset
             // The table is flipped: its top inset sits under the composer, its bottom inset under the navigation bar.
-            let insets = UIEdgeInsets(top: barInsets.bottom, left: 0, bottom: barInsets.top, right: 0)
+            // Rounded as the table rounds its offset to pixels, and wouldn't be seen as showing the newest item otherwise.
+            let insets = UIEdgeInsets(top: barInsets.bottom.rounded(.up), left: 0, bottom: barInsets.top, right: 0)
             tableView.contentInset = insets
             tableView.verticalScrollIndicatorInsets = insets
             layoutTableView()
