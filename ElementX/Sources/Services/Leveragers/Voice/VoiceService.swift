@@ -47,12 +47,14 @@ final class VoiceService {
     private let context: Context
     private let feature: VoiceFeature
     private let callState: VoiceCallState
+    private let settings: VoiceSettingsStore
     private let defaults: UserDefaults
     private let fetch: VoiceFetch
     
     private var account: Account?
     private var server: Server?
     private var reading: Task<Void, Never>?
+    private var roomListCancellable: AnyCancellable?
     
     private let liveActivity = VoiceLiveActivityBridge()
     private let presentation = VoiceCallPresentation()
@@ -64,12 +66,14 @@ final class VoiceService {
          context: Context,
          feature: VoiceFeature = .shared,
          callState: VoiceCallState = .shared,
+         settings: VoiceSettingsStore = .shared,
          defaults: UserDefaults = LeveragersVoice.sharedDefaults,
          fetch: @escaping VoiceFetch = VoiceHTTP.urlSessionFetch) {
         self.frontDoorURL = frontDoorURL
         self.context = context
         self.feature = feature
         self.callState = callState
+        self.settings = settings
         self.defaults = defaults
         self.fetch = fetch
         
@@ -109,7 +113,9 @@ final class VoiceService {
     /// Another account is active, its session was replaced, or the calls were switched on or off for this one.
     func accountDidChange() {
         let clientProxy = feature.isOn ? context.clientProxy() : nil
-        if let clientProxy, clientProxy === account?.clientProxy { return }
+        if let clientProxy, clientProxy === account?.clientProxy {
+            return
+        }
         
         leaveAccount()
         if let clientProxy {
@@ -127,15 +133,31 @@ final class VoiceService {
                           channel: clientProxy.makeLeveragersVoiceChannel())
         use(account?.frontDoor.current)
         readAddress()
+        followRoomList(of: clientProxy)
     }
     
-    /// Ends the call, and forgets the account's token, address and rooms.
+    /// A room was created or left, or its agent has joined: what can be called has changed.
+    private func followRoomList(of clientProxy: ClientProxyProtocol) {
+        let changes = clientProxy.staticRoomSummaryProvider.roomListPublisher
+            .map { rooms in Dictionary(rooms.map { ($0.id, $0.activeMembersCount) }) { first, _ in first } }
+            .removeDuplicates()
+            .dropFirst()
+        // Twice: the Voice server may list a room a little after its agent has joined.
+        roomListCancellable = changes.debounce(for: .seconds(2), scheduler: DispatchQueue.main)
+            .merge(with: changes.debounce(for: .seconds(15), scheduler: DispatchQueue.main))
+            .sink { [weak self] _ in
+                Task { await self?.loadRooms() }
+            }
+    }
+    
+    /// Ends the call, and forgets the account's token and rooms.
     private func leaveAccount() {
         guard account != nil else { return }
         
         let model = server?.model
         reading?.cancel()
         reading = nil
+        roomListCancellable = nil
         account = nil
         server = nil
         forgetRooms()
@@ -158,7 +180,7 @@ final class VoiceService {
     
     // MARK: - The Voice server
     
-    /// Reads the server's address again, then its rooms if they are still unknown.
+    /// Reads the server's address again, then its rooms.
     private func readAddress() {
         guard let account, reading == nil else { return }
         reading = Task { [weak self] in
@@ -205,7 +227,7 @@ final class VoiceService {
         
         let list: [VoiceTopic]
         do {
-            list = try await topicsClient.topics()
+            list = try await topicsClient.refresh()
         } catch VoiceRequestError.forbidden {
             MXLog.info("Leveragers Voice: this account has no access to the agents.")
             list = []
@@ -268,11 +290,6 @@ final class VoiceService {
         handleOverlay(.open)
     }
     
-    func agentDisplay(roomID: String) -> (name: String, avatar: UIImage?)? {
-        guard let model = server?.model, model.callPresented, model.roomID == roomID else { return nil }
-        return (presentation.agentName, presentation.agentAvatar)
-    }
-    
     private func openCall(roomID: String) {
         // The call of the account that was just left may still be closing.
         guard let server, !callState.isCallOpen else { return }
@@ -286,7 +303,7 @@ final class VoiceService {
         NotificationCenter.default.post(name: .leveragersVoiceCallWillOpen, object: nil)
         
         presentation.reset(agentName: name)
-        model.startCall(roomID: roomID, agentName: name)
+        model.startCall(roomID: roomID, agentName: name, voice: settings.voice)
         guard model.callPresented else {
             MXLog.error("Leveragers Voice: the call didn't open.")
             return

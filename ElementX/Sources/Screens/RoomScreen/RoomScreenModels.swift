@@ -77,9 +77,6 @@ struct RoomScreenViewState: BindableState {
     
     /// Leveragers Voice: the call button of an agent room, hidden elsewhere.
     var voiceCallButton = VoiceCallButtonState.hidden
-    var shouldShowVoiceCallButton: Bool {
-        voiceCallButton != .hidden && roomAgent?.isComposerClosed != true
-    }
     
     /// Whether the current room is a DM
     var isDM: Bool

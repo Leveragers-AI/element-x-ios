@@ -30,7 +30,9 @@ final class MatrixVoiceTokensTests: XCTestCase {
         let gate = AsyncStream.makeStream(of: Void.self)
         let tokens = MatrixVoiceTokens { [unowned self] in
             requests += 1
-            for await _ in gate.stream { break }
+            for await _ in gate.stream {
+                break
+            }
             return MatrixVoiceTokens.Token(value: "tok-\(requests)", lifetime: 300)
         }
         let callers = (0..<5).map { _ in Task { try await tokens.accessToken() } }
@@ -46,7 +48,9 @@ final class MatrixVoiceTokensTests: XCTestCase {
     func testAFailedRequestIsNotKept() async throws {
         let tokens = MatrixVoiceTokens { [unowned self] in
             requests += 1
-            if requests == 1 { throw URLError(.notConnectedToInternet) }
+            if requests == 1 {
+                throw URLError(.notConnectedToInternet)
+            }
             return MatrixVoiceTokens.Token(value: "tok-\(requests)", lifetime: 300)
         }
         await assertThrows(URLError(.notConnectedToInternet)) { _ = try await tokens.accessToken() }

@@ -8,6 +8,7 @@
 import AgentVoiceActivity
 @preconcurrency import AgentVoiceCore
 @preconcurrency import AgentVoiceUI
+import Combine
 import Observation
 import UIKit
 
@@ -18,17 +19,21 @@ final class VoiceLiveActivityBridge {
     private let controller = CallActivityController()
     
     private var callGeneration = 0
+    private var cancellables = Set<AnyCancellable>()
     
     private static var launchCleanUp: Task<Void, Never>?
     
     init() {
         let actions = CallActivityActions.shared
         actions.hangUp = { [weak self] in
-            self?.hangUpFromCard()
+            await self?.hangUpFromCard()
         }
         actions.toggleMic = { [weak self] in
             await self?.toggleMicFromCard()
         }
+        NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)
+            .sink { _ in Self.removeCardsBeforeTermination() }
+            .store(in: &cancellables)
     }
     
     static func cleanUpAtLaunch() {
@@ -80,13 +85,23 @@ final class VoiceLiveActivityBridge {
         }
     }
     
-    private func hangUpFromCard() {
+    private func hangUpFromCard() async {
         guard let model, model.callPresented else {
-            controller.end()
-            Task { await CallActivityController.endStrays() }
+            await CallActivityController.endStrays()
             return
         }
         model.endCall()
+        await controller.endNow()
+    }
+    
+    /// The app is being closed mid-call: without this, the card would count on until the next launch.
+    private static func removeCardsBeforeTermination() {
+        let removed = DispatchSemaphore(value: 0)
+        Task.detached {
+            await CallActivityController.endStrays()
+            removed.signal()
+        }
+        _ = removed.wait(timeout: .now() + 1)
     }
     
     private func toggleMicFromCard() async {

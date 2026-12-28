@@ -2,6 +2,6 @@
 "NSFaceIDUsageDescription" = "Face ID est utilisé pour protéger l'accès à votre compte.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Pour partager votre position en direct, l'application a besoin d'accéder à votre position même lorsqu'elle est en arrière-plan.";
 "NSLocationWhenInUseUsageDescription" = "Cela vous permet d'envoyer votre position actuelle ou des lieux à proximité dans les salons.";
-"NSMicrophoneUsageDescription" = "Afin d’enregistrer et d’envoyer des messages vocaux, Agents a besoin d’utiliser le microphone.";
+"NSMicrophoneUsageDescription" = "Pour parler avec vos agents en appel et envoyer des messages vocaux, Agents a besoin d’utiliser le microphone.";
 "NSPhotoLibraryUsageDescription" = "Cela vous permet d'enregistrer des images et des vidéos dans les photos de votre appareil.";
 "NSSpeechRecognitionUsageDescription" = "Agents transcrit sur cet appareil ce que vous dites en appel, pour que vos agents vous comprennent.";

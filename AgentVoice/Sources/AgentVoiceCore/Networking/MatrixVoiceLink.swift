@@ -129,13 +129,17 @@ public final class MatrixVoiceLink {
     private func path(of url: URL) -> String? {
         guard let asked = URLComponents(url: url, resolvingAgainstBaseURL: false),
               var base = URLComponents(url: server, resolvingAgainstBaseURL: false)?.percentEncodedPath else { return nil }
-        if !base.hasSuffix("/") { base += "/" }
+        if !base.hasSuffix("/") {
+            base += "/"
+        }
         guard asked.host == server.host, asked.percentEncodedPath.hasPrefix(base) else { return nil }
         return asked.percentEncodedPath.dropFirst(base.count) + (asked.percentEncodedQuery.map { "?\($0)" } ?? "")
     }
     
     private func openSession() -> MatrixVoiceSession {
-        if let session, !session.isOver { return session }
+        if let session, !session.isOver {
+            return session
+        }
         let session = MatrixVoiceSession(account: account, deviceID: deviceID, channel: channel, isOnline: isOnline, timing: timing)
         self.session = session
         return session
@@ -152,6 +156,8 @@ public final class MatrixVoiceLink {
 /// The call of `CallModel`, in the sessions of the link.
 @MainActor
 private final class MatrixVoiceTransport: VoiceCallTransport {
+    let watchesSilence = true
+    
     private let link: MatrixVoiceLink
     private var call: (session: MatrixVoiceSession, id: Int)?
     

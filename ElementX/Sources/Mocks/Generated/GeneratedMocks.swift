@@ -4402,14 +4402,14 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
 
     private let makeLeveragersVoiceChannelReturnValueLock = NSLock()
-    private nonisolated(unsafe) var makeLeveragersVoiceChannelUnderlyingReturnValue: (any MatrixVoiceChannel)!
-    var makeLeveragersVoiceChannelReturnValue: (any MatrixVoiceChannel)! {
+    private nonisolated(unsafe) var makeLeveragersVoiceChannelUnderlyingReturnValue: MatrixVoiceChannel!
+    var makeLeveragersVoiceChannelReturnValue: MatrixVoiceChannel! {
         get { makeLeveragersVoiceChannelReturnValueLock.withLock { makeLeveragersVoiceChannelUnderlyingReturnValue } }
         set { makeLeveragersVoiceChannelReturnValueLock.withLock { makeLeveragersVoiceChannelUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var makeLeveragersVoiceChannelClosure: (() -> any MatrixVoiceChannel)?
+    nonisolated(unsafe) var makeLeveragersVoiceChannelClosure: (() -> MatrixVoiceChannel)?
 
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel {
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel {
         makeLeveragersVoiceChannelCallsCountLock.withLock { makeLeveragersVoiceChannelUnderlyingCallsCount += 1 }
         if let makeLeveragersVoiceChannelClosure = makeLeveragersVoiceChannelClosure {
             return makeLeveragersVoiceChannelClosure()

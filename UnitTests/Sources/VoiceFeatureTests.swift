@@ -11,7 +11,6 @@ import Foundation
 import Testing
 import UIKit
 
-@MainActor
 final class VoiceFeatureTests {
     private let jane = "@jane:example.com"
     private let john = "@john:example.com"
@@ -29,21 +28,21 @@ final class VoiceFeatureTests {
     
     // MARK: - The marker
     
-    @Test
-    func readsTheMarker() {
+    @Test("The marker says who it is for and whether calls are on")
+    func marker() {
         #expect(LeveragersFeatures(stateJSON: Data(#"{"v":1,"users":["@jane:example.com"],"voice":true}"#.utf8))
             == LeveragersFeatures(userIDs: [jane], voice: true))
         #expect(LeveragersFeatures(stateJSON: Data(#"{"v":1,"users":["@jane:example.com"],"voice":false}"#.utf8))?.voice == false)
     }
     
-    @Test(arguments: ["not json", "[]", "{}", #"{"v":2,"users":["@jane:example.com"],"voice":true}"#,
-                      #"{"v":1,"users":"@jane:example.com","voice":true}"#, #"{"v":1,"users":["@jane:example.com"],"voice":"yes"}"#])
-    func refusesAnotherContent(_ json: String) {
+    @Test("Any other content is no marker", arguments: ["not json", "[]", "{}", #"{"v":2,"users":["@jane:example.com"],"voice":true}"#,
+                                                        #"{"v":1,"users":"@jane:example.com","voice":true}"#, #"{"v":1,"users":["@jane:example.com"],"voice":"yes"}"#])
+    func otherContent(_ json: String) {
         #expect(LeveragersFeatures(stateJSON: Data(json.utf8)) == nil)
     }
     
-    @Test
-    func onlyMyOwnMarkerCounts() {
+    @Test("Only the person's own marker counts")
+    func markerOfSomeoneElse() {
         let mine = LeveragersFeatures(userIDs: [jane], voice: true)
         let someoneElses = LeveragersFeatures(userIDs: [john], voice: true)
         
@@ -53,8 +52,8 @@ final class VoiceFeatureTests {
         #expect(LeveragersFeatures.voice(for: jane, in: [.missing]) == false)
     }
     
-    @Test
-    func anUnreadSpaceLeavesTheAnswerUnknown() {
+    @Test("A Space that can't be read leaves the answer unknown")
+    func unreadSpace() {
         #expect(LeveragersFeatures.voice(for: jane, in: []) == nil)
         #expect(LeveragersFeatures.voice(for: jane, in: [.missing, .failed]) == nil)
         #expect(LeveragersFeatures.voice(for: jane, in: [.failed, .marker(.init(userIDs: [jane], voice: true))]) == true)
@@ -62,8 +61,8 @@ final class VoiceFeatureTests {
     
     // MARK: - The switch
     
-    @Test
-    func offUntilASpaceSaysOtherwise() async {
+    @Test("Calls are off until a Space says otherwise")
+    func firstSpace() async {
         let feature = VoiceFeature(defaults: defaults)
         let clientProxy = clientProxy(jane, voice: true)
         
@@ -78,8 +77,8 @@ final class VoiceFeatureTests {
         #expect(clientProxy.leveragersVoiceEnabledInSpacesReceivedSpaceIDs == ["!home:example.com"])
     }
     
-    @Test
-    func followsTheMarkerEachTimeTheAppComesBack() async {
+    @Test("The marker is read again each time the app comes back")
+    func returnToForeground() async {
         let feature = VoiceFeature(defaults: defaults)
         let clientProxy = clientProxy(jane, voice: true)
         var published = [Bool]()
@@ -97,8 +96,8 @@ final class VoiceFeatureTests {
         cancellable.cancel()
     }
     
-    @Test
-    func anUnknownAnswerKeepsTheLastOneAcrossLaunches() async {
+    @Test("Without an answer, the last one is kept across launches")
+    func relaunchWithoutAnswer() async {
         spaces.send([.mock(id: "!home:example.com", isSpace: true)])
         let before = VoiceFeature(defaults: defaults)
         before.follow(clientProxy(jane, voice: true))
@@ -111,8 +110,8 @@ final class VoiceFeatureTests {
         #expect(relaunched.isOn)
     }
     
-    @Test
-    func anotherAccountNeverInheritsTheAnswer() async {
+    @Test("Another account never inherits the answer")
+    func switchAccount() async {
         spaces.send([.mock(id: "!home:example.com", isSpace: true)])
         let feature = VoiceFeature(defaults: defaults)
         feature.follow(clientProxy(jane, voice: true))
@@ -124,19 +123,39 @@ final class VoiceFeatureTests {
         #expect(!feature.isOn)
     }
     
-    @Test
-    func removingAnAccountForgetsEverything() async {
+    @Test("Removing the active account switches calls off and forgets its answer")
+    func removeActiveAccount() async {
         spaces.send([.mock(id: "!home:example.com", isSpace: true)])
         let feature = VoiceFeature(defaults: defaults)
         feature.follow(clientProxy(jane, voice: true))
         await settle()
         
-        feature.reset()
+        feature.remove(userID: jane)
         #expect(!feature.isOn)
         
         let relaunched = VoiceFeature(defaults: defaults)
         relaunched.follow(clientProxy(jane, voice: nil))
         #expect(!relaunched.isOn)
+    }
+    
+    @Test("Removing another account leaves the calls of the active one on")
+    func removeOtherAccount() async {
+        spaces.send([.mock(id: "!home:example.com", isSpace: true)])
+        let feature = VoiceFeature(defaults: defaults)
+        feature.follow(clientProxy(john, voice: true))
+        await settle()
+        feature.follow(clientProxy(jane, voice: true))
+        await settle()
+        #expect(feature.isOn)
+        
+        feature.remove(userID: john)
+        #expect(feature.isOn)
+        
+        let relaunched = VoiceFeature(defaults: defaults)
+        relaunched.follow(clientProxy(john, voice: nil))
+        #expect(!relaunched.isOn, "nothing is kept of the account removed")
+        relaunched.follow(clientProxy(jane, voice: nil))
+        #expect(relaunched.isOn)
     }
     
     // MARK: - Helpers

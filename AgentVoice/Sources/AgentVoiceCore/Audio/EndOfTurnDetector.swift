@@ -54,7 +54,9 @@ final class EndOfTurnDetector: Sendable {
         input.withUnsafeMutableBufferPointer(ofType: Float32.self) { samples, _ in
             let silence = window - heard.count
             samples[..<silence].update(repeating: 0)
-            for (i, sample) in heard.enumerated() { samples[silence + i] = Float32(sample) / 32768 }
+            for (i, sample) in heard.enumerated() {
+                samples[silence + i] = Float32(sample) / 32768
+            }
         }
         return input
     }

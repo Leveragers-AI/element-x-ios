@@ -888,7 +888,7 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel {
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel {
         VoiceMatrixChannel(client: client)
     }
     

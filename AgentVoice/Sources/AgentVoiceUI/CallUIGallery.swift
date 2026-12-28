@@ -13,7 +13,10 @@ import SwiftUI
 public struct CallUIGallery: View {
     public enum Surface: String, CaseIterable, Identifiable, Sendable {
         case call, pill, liveActivity
-        public var id: String { rawValue }
+        public var id: String {
+            rawValue
+        }
+        
         var title: String {
             switch self {
             case .call: return "Appel"
@@ -40,8 +43,13 @@ public struct CallUIGallery: View {
         _surface = State(initialValue: surface)
     }
     
-    private var scenario: GalleryScenario { GalleryScenario.all[index] }
-    private var avatar: UIImage? { showsPortrait ? agentAvatar : nil }
+    private var scenario: GalleryScenario {
+        GalleryScenario.all[index]
+    }
+    
+    private var avatar: UIImage? {
+        showsPortrait ? agentAvatar : nil
+    }
     
     public var body: some View {
         NavigationStack {
@@ -196,11 +204,15 @@ private struct FakeRoom: View {
                     .padding(.top, 84)
                 ForEach(0..<6) { i in
                     HStack {
-                        if i.isMultiple(of: 2) { Spacer(minLength: 60) }
+                        if i.isMultiple(of: 2) {
+                            Spacer(minLength: 60)
+                        }
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(i.isMultiple(of: 2) ? Color(voiceHex: 0xE7EDF6) : Color(voiceHex: 0xF1EDE6))
                             .frame(height: CGFloat(44 + (i * 17) % 50))
-                        if !i.isMultiple(of: 2) { Spacer(minLength: 60) }
+                        if !i.isMultiple(of: 2) {
+                            Spacer(minLength: 60)
+                        }
                     }
                 }
                 Spacer()
@@ -239,40 +251,37 @@ struct LiveActivityBoard: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if let startedAt = state.startedAt {
-                                CallTimer(since: startedAt)
+                                CallTimer(since: startedAt, alignment: .trailing)
                                     .font(.system(size: 15, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.62))
                             }
                         }
-                        CallActivityControls(micMuted: state.micMuted, language: attributes.language)
+                        CallActivityControls(micMuted: state.micMuted, isOver: state.isOver, language: attributes.language)
                     }
                     .padding(18)
                     .background(.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
                 }
                 HStack(spacing: 24) {
                     section("Compacte") {
-                        HStack(spacing: 0) {
-                            CallOrbGlyph(tone: state.tone, muted: state.micMuted, size: 12)
-                            Spacer().frame(width: 78)
-                            if let startedAt = state.startedAt {
-                                CallTimer(since: startedAt)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.72))
-                            } else {
-                                Image(systemName: "phone.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(VoiceBrand.turquoise)
-                                    .frame(width: 52, alignment: .leading)
-                            }
+                        HStack(spacing: 78) {
+                            CallAgentBadge(initial: attributes.initial, portrait: attributes.portrait, tone: state.tone, size: 22)
+                            CompactCallStatus(state: state)
+                                .frame(width: 52, alignment: .trailing)
                         }
-                        .padding(.horizontal, 13)
+                        .padding(.horizontal, 10)
                         .frame(height: 37)
                         .background(.black, in: Capsule())
                     }
                     section("Minimale") {
-                        CallOrbGlyph(tone: state.tone, muted: state.micMuted, size: 12)
-                            .frame(width: 37, height: 37)
-                            .background(.black, in: Circle())
+                        Group {
+                            if state.micMuted {
+                                MutedGlyph()
+                            } else {
+                                CallAgentBadge(initial: attributes.initial, portrait: attributes.portrait, tone: state.tone, size: 22)
+                            }
+                        }
+                        .frame(width: 37, height: 37)
+                        .background(.black, in: Circle())
                     }
                 }
             }
@@ -310,19 +319,50 @@ final class PreviewCallModel: CallScreenModel {
     var previewURL: URL?
     var downloadError: String?
     
-    var visualInput: CallModel.VisualInput { input }
-    var isConnected: Bool { input.connection == .connected }
-    var micMuted: Bool { input.micMuted }
-    var listening: Bool { input.listening }
-    var introWaiting: Bool { input.introWaiting }
-    var pushToTalk: Bool { input.pushToTalk }
-    var assistantSpeaking: Bool { input.assistantSpeaking }
+    var visualInput: CallModel.VisualInput {
+        input
+    }
+    
+    var isConnected: Bool {
+        input.connection == .connected
+    }
+    
+    var micMuted: Bool {
+        input.micMuted
+    }
+    
+    var listening: Bool {
+        input.listening
+    }
+    
+    var introWaiting: Bool {
+        input.introWaiting
+    }
+    
+    var pushToTalk: Bool {
+        input.pushToTalk
+    }
+    
+    var assistantSpeaking: Bool {
+        input.assistantSpeaking
+    }
+    
     var acceptsSpeech: Bool {
         isConnected && input.sessionReady && input.listening && !input.micMuted && !input.tooling && !input.introWaiting
     }
     
-    func toggleMicMuted() { input.micMuted.toggle() }
-    func startListening() { input.listening = true; input.micFailure = nil }
+    func toggleMicMuted() {
+        input.micMuted.toggle()
+    }
+    
+    func redial() {
+        input = .init(connection: .connecting, listening: false, sessionReady: false); messages = []
+    }
+    
+    func startListening() {
+        input.listening = true; input.micFailure = nil
+    }
+    
     func pttBegin() { }
     func pttEnd() { }
     func openAttachment(_ message: CallModel.ChatMessage) { }
@@ -371,9 +411,9 @@ struct GalleryScenario {
         .init(title: "Outil", note: "Non interruptible pendant ce temps.",
               input: .init(tooling: true),
               messages: sampleThread + [.init(role: .tool, text: "", time: Date(), toolSummary: nil, toolRunning: true)]),
-        .init(title: "Micro coupé", note: "L'orbe reste indigo : couper mon micro ne change pas à qui est la parole. La pastille et le bouton le disent.",
+        .init(title: "Micro coupé", note: "L'orbe passe au gris : personne ne m'entend. La phrase et le bouton le disent.",
               input: .init(micMuted: true)),
-        .init(title: "Coupé · il parle", note: "« Ton micro est coupé, je ne t'entends plus ».",
+        .init(title: "Coupé · il parle", note: "L'orbe reste ambre : c'est lui qui parle.",
               input: .init(micMuted: true, assistantSpeaking: true, assistantAudible: true), voice: .output),
         .init(title: "Fil vide", note: "L'appel vient de démarrer, rien n'a encore été dit.", messages: []),
         .init(title: "Connexion", note: "Le WebSocket n'est pas encore ouvert.",
@@ -390,8 +430,8 @@ struct GalleryScenario {
               input: .init(connection: .disconnected, listening: false, sessionReady: false, notice: .noAccess), messages: []),
         .init(title: "Appel impossible", note: "L'agent l'a dit à voix haute avant de fermer.",
               input: .init(connection: .disconnected, listening: false, notice: .callUnavailable)),
-        .init(title: "Micro refusé", note: "Permission refusée : la panne de micro passe devant tout.",
-              input: .init(listening: false, micFailure: .denied)),
+        .init(title: "Micro refusé", note: "Permission refusée : l'appel ne s'ouvre pas, seuls les Réglages peuvent aider.",
+              input: .init(connection: .disconnected, listening: false, micFailure: .denied, sessionReady: false), messages: []),
         .init(title: "Micro occupé", note: "Une autre app tient la route d'entrée.",
               input: .init(listening: false, micFailure: .busy)),
         .init(title: "Sans réponse", note: "`turn_stalled` : rien produit dans le budget du tour.",

@@ -91,15 +91,15 @@ public extension CallModel {
         public var hint: String {
             switch self {
             case .busy:
-                return tr("Une autre app utilise le micro. Une fois l'application fermée, touche l'avatar.", "Another app is using the mic. Once it's closed, tap the avatar.", "Otra app está usando el micrófono. Cuando la cierres, toca el avatar.")
+                return tr("Une autre app utilise le micro. Fermez-la, puis réessayez.", "Another app is using the mic. Close it, then try again.", "Otra app está usando el micrófono. Ciérrala y vuelve a intentarlo.")
             case .interrupted:
-                return tr("Le micro a été réquisitionné. Touche l'avatar pour reprendre.", "The mic was taken over. Tap the avatar to resume.", "Otra app tomó el micrófono. Toca el avatar para continuar.")
+                return tr("Une autre app a pris le micro. Réessayez pour reprendre.", "Another app took the mic. Try again to resume.", "Otra app tomó el micrófono. Vuelve a intentarlo para continuar.")
             case .denied:
-                return tr("Autorise le micro dans Réglages › Agents, puis rappelle.", "Allow the mic in Settings › Agents, then call again.", "Permite el micrófono en Ajustes › Agents y vuelve a llamar.")
+                return tr("Autorisez le micro dans Réglages › Agents, puis rappelez.", "Allow the mic in Settings › Agents, then call again.", "Permite el micrófono en Ajustes › Agents y vuelve a llamar.")
             case .unavailable:
-                return tr("L'audio n'a pas pu démarrer. Raccroche, puis rappelle.", "Audio couldn't start. Hang up, then call again.", "El audio no pudo iniciarse. Cuelga y vuelve a llamar.")
+                return tr("L'audio n'a pas pu démarrer. Rappelez.", "Audio couldn't start. Call again.", "El audio no pudo iniciarse. Vuelve a llamar.")
             case .unknown:
-                return tr("Le micro n'a pas démarré. Touche l'avatar pour réessayer.", "The mic didn't start. Tap the avatar to try again.", "El micrófono no se inició. Toca el avatar para reintentarlo.")
+                return tr("Le micro n'a pas démarré. Réessayez.", "The mic didn't start. Try again.", "El micrófono no se inició. Vuelve a intentarlo.")
             }
         }
     }
@@ -137,18 +137,26 @@ public extension CallModel {
         
         public var hint: String? {
             switch self {
-            case .busy: return tr("Je terminais autre chose. Peux-tu me repartager ton dernier message ?", "I was finishing something else. Could you share your last message again?", "Estaba terminando otra cosa. ¿Puedes repetirme tu último mensaje?")
-            case .agentSilent: return tr("Petit souci. Peux-tu me repartager ton dernier message ?", "Small hiccup. Could you share your last message again?", "Un pequeño problema. ¿Puedes repetirme tu último mensaje?")
+            case .busy: return tr("Je terminais autre chose. Peux-tu répéter ?", "I was finishing something else. Could you say that again?", "Estaba terminando otra cosa. ¿Puedes repetirlo?")
+            case .agentSilent: return tr("Petit souci. Peux-tu répéter ?", "Small hiccup. Could you say that again?", "Un pequeño problema. ¿Puedes repetirlo?")
             case .voiceFailed: return tr("Petit problème de voix. Ma réponse s'est écrite mais n'a pas pu être dite à voix haute.", "Small voice problem. My answer was written but couldn't be spoken aloud.", "Un pequeño problema de voz. Mi respuesta se escribió pero no pudo decirse en voz alta.")
             case .notHeard: return tr("Je n'ai pas réussi à te transcrire. Répète, s'il te plaît.", "I couldn't transcribe you. Please say it again.", "No pude transcribirte. Repítelo, por favor.")
-            case .agentFailed: return tr("Petit incident de mon côté. Peux-tu me repartager ton dernier message ?", "A small glitch on my side. Could you share your last message again?", "Un pequeño fallo por mi parte. ¿Puedes repetirme tu último mensaje?")
-            case .sendFailed: return tr("Ta phrase n'est pas partie. Répète-la.", "Your sentence wasn't sent. Please repeat it.", "Tu frase no se envió. Repítela.")
-            case .noSession: return tr("Le serveur n'a pas ouvert la conversation. Raccroche et rappelle.", "The server didn't open the conversation. Hang up and call again.", "El servidor no abrió la conversación. Cuelga y vuelve a llamar.")
-            case .unreachable: return tr("Vérifie ta connexion, puis rappelle.", "Check your connection, then call again.", "Revisa tu conexión y vuelve a llamar.")
-            case .lost: return tr("Essaye de raccrocher et rappeler", "Try hanging up and calling again", "Prueba a colgar y volver a llamar")
+            case .agentFailed: return tr("Petit incident de mon côté. Peux-tu répéter ?", "A small glitch on my side. Could you say that again?", "Un pequeño fallo por mi parte. ¿Puedes repetirlo?")
+            case .sendFailed: return tr("Votre phrase n'est pas partie. Répétez-la.", "Your sentence wasn't sent. Please repeat it.", "Tu frase no se envió. Repítela.")
+            case .noSession: return tr("L'appel n'a pas pu s'ouvrir. Rappelez.", "The call couldn't open. Call again.", "La llamada no pudo abrirse. Vuelve a llamar.")
+            case .unreachable: return tr("Vérifiez votre connexion, puis rappelez.", "Check your connection, then call again.", "Revisa tu conexión y vuelve a llamar.")
+            case .lost: return tr("La liaison est perdue. Rappelez pour reprendre.", "The connection was lost. Call again to resume.", "Se perdió la conexión. Vuelve a llamar para continuar.")
             case .ending: return nil
             case .noAccess: return tr("Ce compte n'a pas accès aux agents.", "This account has no access to the agents.", "Esta cuenta no tiene acceso a los agentes.")
             case .callUnavailable: return tr("Je ne peux pas prendre l'appel pour le moment. Rappelle dans un instant.", "I can't take the call right now. Call again in a moment.", "No puedo atender la llamada ahora. Vuelve a llamar en un momento.")
+            }
+        }
+        
+        /// Can calling again help? Not without access.
+        public var allowsRedial: Bool {
+            switch self {
+            case .lost, .unreachable, .noSession, .callUnavailable: return true
+            default: return false
             }
         }
         

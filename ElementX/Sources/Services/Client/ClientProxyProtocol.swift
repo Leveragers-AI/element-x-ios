@@ -293,7 +293,7 @@ protocol ClientProxyProtocol: AnyObject {
     func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError>
     
     /// Leveragers: the device messages that carry the calls with the agents, for the chat servers where Voice has an account.
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel
     
     /// Leveragers: the device messages that carry what the agents are doing.
     func makeStepLineLink() -> any StepLineLinkProtocol

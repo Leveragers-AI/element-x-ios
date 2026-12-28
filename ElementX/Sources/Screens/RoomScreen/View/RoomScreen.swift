@@ -278,6 +278,10 @@ struct RoomScreen: View {
         } else if context.viewState.canSendMessage, !ProcessInfo.isRunningAccessibilityTests {
             // We are not sure why but when wrapped in the room screen the composer toolbar breaks the accessibility tests
             composerToolbar
+                // Leveragers Voice
+                .voiceCall(context.viewState.voiceCallButton, agentName: context.viewState.roomTitle) {
+                    context.send(viewAction: .voiceCall)
+                }
         } else {
             ComposerDisabledView()
         }
@@ -317,7 +321,6 @@ struct RoomScreen: View {
     
     private var hasTrailingToolbarItems: Bool {
         isMessageSelectionActive || context.viewState.shouldShowCallButton || context.viewState.roomThreadListEnabled
-            || context.viewState.shouldShowVoiceCallButton // Leveragers Voice
     }
     
     @ToolbarContentBuilder
@@ -347,16 +350,6 @@ struct RoomScreen: View {
     
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
-        // Leveragers Voice: the call with the room's agent, apart from Element's call controls.
-        if context.viewState.shouldShowVoiceCallButton {
-            ToolbarItem(placement: .primaryAction) {
-                VoiceCallToolbarButton(state: context.viewState.voiceCallButton, agentName: context.viewState.roomTitle) {
-                    context.send(viewAction: .voiceCall)
-                }
-            }
-            .backportSharedBackgroundVisibility(.hidden)
-        }
-        
         if !ProcessInfo.processInfo.isiOSAppOnMac || context.viewState.isNativeCallingEnabled {
             if context.viewState.shouldShowCallButton {
                 RoomCallControlsToolbar(viewState: context.viewState) { isVoiceCall in
