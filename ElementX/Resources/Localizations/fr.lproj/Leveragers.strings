@@ -46,14 +46,19 @@
 "voice_call_card_title" = "Appel vocal";
 /* Voice: duration of a call under a minute, in seconds. */
 "voice_call_card_duration_seconds" = "%1$d s";
-/* Voice: duration of a call, in minutes. */
+/* Voice: duration of a call, in whole minutes. */
 "voice_call_card_duration_minutes" = "%1$d min";
-/* Voice: button of the call card, calling the agent again. */
-"voice_call_card_call_again" = "Rappeler";
-/* Voice: the call button in an agent room's header. */
+/* Voice: duration of a call, in minutes and seconds. */
+"voice_call_card_duration_minutes_seconds" = "%1$d min %2$02d s";
+/* Voice settings: title of the section, then the microphone permission and its three states. */
+"voice_settings_title" = "Voice";
+"voice_settings_microphone" = "Micro";
+"voice_settings_microphone_allowed" = "Autorisé";
+"voice_settings_microphone_denied" = "Refusé";
+"voice_settings_microphone_denied_hint" = "Touchez pour ouvrir Réglages";
+"voice_settings_microphone_undetermined" = "À autoriser";
+/* Voice: the call button of an agent room, in the composer. */
 "voice_call_button" = "Appeler %1$@";
-/* Voice: the call button while the call with this room's agent is open. */
-"voice_call_button_show_call" = "Afficher l'appel";
 /* Voice: the call button while a call is open in another room. */
 "voice_call_button_busy" = "Un appel est déjà en cours avec %1$@.";
 /* Identity confirmation of a new device, as on Element Web: title of the choice screen. */

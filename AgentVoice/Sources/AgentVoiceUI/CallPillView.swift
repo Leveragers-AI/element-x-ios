@@ -6,8 +6,9 @@ import SwiftUI
 ///
 /// A small live orb (the agent's picture with its aura, reacting to whoever speaks), the agent's
 /// name, the status, the timer, and the microphone and hang-up buttons. A tap anywhere else
-/// expands the call. Navy like the Live Activity: the same object on the lock screen, in the
-/// Dynamic Island and over the app, in light and dark appearance alike.
+/// expands the call. Glass like the room's bars, in light and dark appearance.
+///
+/// Its grabber, on the side of the screen's middle, is pulled to expand the call.
 public struct CallPillView: View {
     private let model: CallModel
     private let agentName: String
@@ -37,41 +38,61 @@ public struct CallPillView: View {
 }
 
 /// The pill placed over the whole screen: it floats at the top or the bottom edge inside the
-/// safe area (clear of the Dynamic Island and the home indicator), follows the finger, and snaps
-/// to the nearest edge when released. Everything outside the capsule lets touches through, so
+/// safe area (clear of the Dynamic Island and the home indicator) and follows the finger: a short
+/// pull expands the call, a long one carries the capsule to the other edge. Everything outside the capsule lets touches through, so
 /// Element stays usable underneath.
 public struct CallPillOverlay: View {
     private let model: CallModel
     private let agentName: String
     private let agentAvatar: UIImage?
     private let startedAt: Date?
+    private let portraitNamespace: Namespace.ID?
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
     @State private var edge: VerticalEdge
     
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
-                initialEdge: VerticalEdge = .top,
+                initialEdge: VerticalEdge = .top, portraitNamespace: Namespace.ID? = nil,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
         self.agentAvatar = agentAvatar
         self.startedAt = startedAt
+        self.portraitNamespace = portraitNamespace
         self.onExpand = onExpand
         self.onHangUp = onHangUp
         _edge = State(initialValue: initialEdge)
     }
     
     public var body: some View {
-        FloatingPill(edge: $edge) {
+        FloatingPill(edge: $edge, onExpand: onExpand) {
             PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
-                        onExpand: onExpand, onHangUp: onHangUp)
+                        grabberEdge: edge == .top ? .bottom : .top,
+                        portraitNamespace: portraitNamespace, onExpand: onExpand, onHangUp: onHangUp)
         }
     }
 }
 
-/// Places its content at the top or bottom edge, draggable, snapping on release.
+/// What letting go of the pill does, from how far it was pulled.
+enum PillRelease: Equatable {
+    case stay
+    case expand
+    case move(to: VerticalEdge)
+    
+    init(edge: VerticalEdge, travel: CGFloat, height: CGFloat) {
+        let pull = edge == .top ? travel : -travel
+        if pull > height / 3 {
+            self = .move(to: edge == .top ? .bottom : .top)
+        } else {
+            self = pull > 36 ? .expand : .stay
+        }
+    }
+}
+
+/// Places its content at the top or bottom edge, draggable.
 struct FloatingPill<Content: View>: View {
     @Binding var edge: VerticalEdge
+    var onExpand: () -> Void = { }
     @ViewBuilder var content: () -> Content
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,16 +101,22 @@ struct FloatingPill<Content: View>: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                if edge == .bottom { Spacer(minLength: 0) }
+                if edge == .bottom {
+                    Spacer(minLength: 0)
+                }
                 content()
                     .offset(x: drag.width * 0.35, y: drag.height)
                     .scaleEffect(drag == .zero ? 1 : 1.03)
                     .gesture(dragGesture(height: geometry.size.height))
                     .transition(.move(edge: edge == .top ? .top : .bottom).combined(with: .opacity))
-                if edge == .top { Spacer(minLength: 0) }
+                if edge == .top {
+                    Spacer(minLength: 0)
+                }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            // Clear of the room's bars: its title and back button above, its composer below.
+            .padding(.top, 60)
+            .padding(.bottom, 68)
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .sensoryFeedback(.selection, trigger: edge)
@@ -99,22 +126,24 @@ struct FloatingPill<Content: View>: View {
         DragGesture(minimumDistance: 8)
             .onChanged { drag = $0.translation }
             .onEnded { value in
-                let travel = value.predictedEndTranslation.height
-                let threshold = height / 3
-                let newEdge: VerticalEdge
-                switch edge {
-                case .top: newEdge = travel > threshold ? .bottom : .top
-                case .bottom: newEdge = travel < -threshold ? .top : .bottom
-                }
+                let release = PillRelease(edge: edge, travel: value.translation.height, height: height)
                 withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(duration: 0.45, bounce: 0.3)) {
-                    edge = newEdge
+                    if case .move(let newEdge) = release {
+                        edge = newEdge
+                    }
                     drag = .zero
+                }
+                if release == .expand {
+                    onExpand()
                 }
             }
     }
 }
 
-private let pillHeight: CGFloat = 64
+private let pillHeight: CGFloat = 72
+
+/// Quiet round controls, a step above the glass.
+private let pillControl = Color(uiColor: UIColor { UIColor(white: 1, alpha: $0.userInterfaceStyle == .dark ? 0.12 : 0.75) })
 
 /// The capsule itself, over any `CallScreenModel`.
 struct PillContent<Model: CallScreenModel>: View {
@@ -122,67 +151,78 @@ struct PillContent<Model: CallScreenModel>: View {
     let agentName: String
     let agentAvatar: UIImage?
     let startedAt: Date?
+    var grabberEdge = VerticalEdge.bottom
+    var portraitNamespace: Namespace.ID?
     let onExpand: () -> Void
     let onHangUp: () -> Void
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hangUpTaps = 0
     
-    private var visual: CallVisualState { model.visual }
-    private var tone: CallActivityAttributes.ContentState.Tone { .init(visual.orbTone) }
-    private var displayName: String { agentName.isEmpty ? "Agent" : agentName }
+    private var visual: CallVisualState {
+        model.visual
+    }
+    
+    private var displayName: String {
+        agentName.isEmpty ? "Agent" : agentName
+    }
     
     var body: some View {
         HStack(spacing: 10) {
             summary
+            VoiceBars(tone: visual.orbTone, level: model.speakerLevel)
             controls
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
         .frame(height: pillHeight)
+        .overlay(alignment: grabberEdge == .bottom ? .bottom : .top) { grabber }
         .frame(maxWidth: 480)
-        .background {
-            LinearGradient(colors: [VoiceBrand.nightTop, VoiceBrand.nightBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-        .overlay { LiveEdge(tone: tone, level: model.speakerLevel, muted: visual.showsMuted) }
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
-        .environment(\.colorScheme, .dark)
+        // Not clipped: the portrait arrives from the call screen, over the capsule's edge.
+        .background { PillGlass() }
         // A fixed-height capsule: text grows up to a point, VoiceOver and the expanded call
         // carry the rest.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
     }
     
+    /// VoiceOver expands the call from the summary.
+    private var grabber: some View {
+        Capsule()
+            .fill(VoiceBrand.ink.opacity(0.2))
+            .frame(width: 32, height: 4)
+            .padding(.vertical, 5)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    
     /// Orb, name and status: the part that expands the call.
     private var summary: some View {
         HStack(spacing: 10) {
-            AgentOrb(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar, diameter: 40, level: model.speakerLevel)
+            CallPortrait(mode: visual.orbMode, tone: visual.orbTone, avatar: agentAvatar,
+                         level: model.speakerLevel, diameter: 40, namespace: portraitNamespace)
                 .frame(width: 48, height: 48)
             
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(displayName)
                         .font(VoiceFont.display(15, .semibold, relativeTo: .subheadline))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(VoiceBrand.ink)
                         .lineLimit(1)
-                    if let startedAt {
+                    if let startedAt, model.isConnected {
                         Text(startedAt, style: .timer)
                             .font(.caption.monospacedDigit().weight(.medium))
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(VoiceBrand.inkSecondary)
                             .lineLimit(1)
                             .fixedSize()
                     }
                 }
-                HStack(spacing: 6) {
-                    CallOrbGlyph(tone: tone, muted: visual.showsMuted, size: 6)
-                    Text(visual.status)
-                        .font(.caption)
-                        .foregroundStyle(visual.showsMuted ? VoiceBrand.nightAlert : .white.opacity(0.66))
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-                .animation(.easeInOut(duration: 0.2), value: visual.status)
+                Text(visual.status)
+                    .font(.caption)
+                    .foregroundStyle(VoiceBrand.inkSecondary)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.2), value: visual.status)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -195,72 +235,120 @@ struct PillContent<Model: CallScreenModel>: View {
         .accessibilityAction(named: tr("Agrandir l'appel", "Expand the call", "Ampliar la llamada"), onExpand)
     }
     
+    /// As on the call screen: what can help, then hanging up, or closing once the call is over.
     private var controls: some View {
         HStack(spacing: 8) {
-            let muted = model.micMuted
-            Button { model.toggleMicMuted() } label: {
-                Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(muted ? VoiceBrand.nightAlert : .white)
-                    .frame(width: 40, height: 40)
-                    .background(VoiceBrand.nightControl, in: Circle())
-                    .overlay(Circle().strokeBorder(muted ? VoiceBrand.nightAlert.opacity(0.85) : .white.opacity(0.08), lineWidth: 1.2))
+            if visual.isOver {
+                if visual.canRedial {
+                    PillButton(symbol: "phone.fill", label: tr("Rappeler", "Call again", "Volver a llamar"),
+                               glyph: VoiceBrand.canvas, fill: VoiceBrand.ink) { model.redial() }
+                } else if visual.needsMicPermission {
+                    PillButton(symbol: "gearshape.fill", label: tr("Ouvrir Réglages", "Open Settings", "Abrir Ajustes"),
+                               glyph: VoiceBrand.canvas, fill: VoiceBrand.ink, action: openAppSettings)
+                }
+                PillButton(symbol: "xmark", label: tr("Fermer", "Close", "Cerrar"), action: onHangUp)
+            } else {
+                if visual.canRestartMic {
+                    PillButton(symbol: "arrow.clockwise", label: tr("Relancer le micro", "Restart the mic", "Reiniciar el micrófono"),
+                               glyph: VoiceBrand.canvas, fill: VoiceBrand.ink) { model.startListening() }
+                } else {
+                    muteButton
+                }
+                PillButton(symbol: "phone.down.fill", label: tr("Raccrocher", "Hang up", "Colgar"), glyph: .white, fill: VoiceBrand.danger) {
+                    hangUpTaps += 1
+                    onHangUp()
+                }
+                .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
             }
-            .buttonStyle(.plain)
-            .disabled(!model.isConnected)
-            .opacity(model.isConnected ? 1 : 0.45)
+        }
+    }
+    
+    private var muteButton: some View {
+        let muted = visual.showsMuted
+        return PillButton(symbol: muted ? "mic.slash.fill" : "mic.fill",
+                          label: muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"),
+                          glyph: muted ? VoiceBrand.canvas : VoiceBrand.ink,
+                          fill: muted ? VoiceBrand.ink : pillControl) { model.toggleMicMuted() }
+            .disabled(!visual.canToggleMic)
+            .opacity(visual.canToggleMic ? 1 : 0.45)
             .sensoryFeedback(.impact(weight: .medium), trigger: muted)
-            .accessibilityLabel(muted ? tr("Rouvrir le micro", "Unmute", "Activar micrófono") : tr("Couper le micro", "Mute", "Silenciar micrófono"))
-            
-            Button {
-                hangUpTaps += 1
-                onHangUp()
-            } label: {
-                Image(systemName: "phone.down.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(VoiceBrand.nightAlert, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .sensoryFeedback(.impact(weight: .heavy), trigger: hangUpTaps)
-            .accessibilityLabel(tr("Raccrocher", "Hang up", "Colgar"))
+    }
+}
+
+private struct PillButton: View {
+    let symbol: String
+    let label: String
+    var glyph = VoiceBrand.ink
+    var fill = pillControl
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(glyph)
+                .frame(width: 44, height: 44)
+                .background(fill, in: Circle())
+                .overlay { Circle().strokeBorder(VoiceBrand.ink.opacity(0.08), lineWidth: 0.5) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The capsule's material, tinted with the canvas so its text stays readable over any message.
+private struct PillGlass: View {
+    var body: some View {
+        if #available(iOS 26, *) {
+            Color.clear
+                .glassEffect(.regular.tint(VoiceBrand.canvas.opacity(0.55)), in: .capsule)
+                .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
+        } else {
+            Capsule()
+                .fill(.regularMaterial)
+                .overlay { Capsule().strokeBorder(VoiceBrand.border, lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
         }
     }
 }
 
-/// The capsule's rim: a band of light in the colour of whose turn it is, turning slowly and
-/// brightening with the voice. Red while muted. Still with Reduce Motion.
-private struct LiveEdge: View {
-    let tone: CallActivityAttributes.ContentState.Tone
+/// The voice being heard, in the colour of whose turn it is. Dots in silence; still with Reduce Motion.
+private struct VoiceBars: View {
+    let tone: AgentOrb.Tone
     let level: CGFloat
-    let muted: Bool
+    
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    private var color: Color { muted ? VoiceBrand.nightAlert : tone.nightColor }
+    private static let weights: [CGFloat] = [0.45, 0.8, 1, 0.7, 0.4]
+    private static let maxHeight: CGFloat = 22
+    
+    private var color: Color {
+        AgentOrb(mode: .listening, tone: tone).palette.mid
+    }
     
     var body: some View {
-        Group {
-            if reduceMotion || tone == .dormant {
-                rim(angle: 0)
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                    rim(angle: ctx.date.timeIntervalSinceReferenceDate * 40)
-                }
-            }
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || tone == .dormant)) { ctx in
+            bars(at: reduceMotion || tone == .dormant ? nil : ctx.date.timeIntervalSinceReferenceDate)
         }
-        .allowsHitTesting(false)
+        .frame(height: Self.maxHeight)
         .accessibilityHidden(true)
     }
     
-    private func rim(angle: Double) -> some View {
-        let strength = 0.30 + 0.55 * Double(min(1, max(0, level)))
-        return Capsule()
-            .strokeBorder(AngularGradient(colors: [color.opacity(0), color.opacity(strength), VoiceBrand.turquoise.opacity(strength * 0.6), color.opacity(0)],
-                                          center: .center, angle: .degrees(angle)),
-                          lineWidth: 1.5)
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
-            .animation(.easeOut(duration: 0.15), value: strength)
+    private func bars(at time: TimeInterval?) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Self.weights.indices, id: \.self) { index in
+                Capsule()
+                    .fill(color)
+                    .frame(width: 3, height: height(of: index, at: time))
+            }
+        }
+    }
+    
+    private func height(of index: Int, at time: TimeInterval?) -> CGFloat {
+        let voice = tone == .dormant ? 0 : min(1, max(0, level))
+        // Each bar at its own pace, so that they never move as one.
+        let sway = time.map { 0.7 + 0.3 * CGFloat(sin($0 * (5 + Double(index) * 1.3) + Double(index))) } ?? 1
+        return 3 + (Self.maxHeight - 3) * Self.weights[index] * voice * sway
     }
 }

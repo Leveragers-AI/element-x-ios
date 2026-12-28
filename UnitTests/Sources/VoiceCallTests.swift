@@ -17,33 +17,19 @@ struct VoiceCallTests {
     
     // MARK: - Call button
     
-    @Test
-    func buttonShowsOnlyInListedRooms() {
+    @Test("The call button only shows in the rooms that can be called")
+    func callButtonWithoutCall() {
         #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [atlas, nova], openCallRoomID: nil) == .available)
         #expect(VoiceCallButtonState(roomID: "!team:leveragers.com", callableRoomIDs: [atlas, nova], openCallRoomID: nil) == .hidden)
         #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [], openCallRoomID: nil) == .hidden)
     }
     
-    @Test
-    func buttonFollowsTheOpenCall() {
-        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .inCall)
-        #expect(VoiceCallButtonState(roomID: nova, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .busyElsewhere)
-        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [], openCallRoomID: atlas) == .inCall)
+    @Test("An open call takes the button's place in every room that can be called")
+    func callButtonDuringCall() {
+        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .duringCall)
+        #expect(VoiceCallButtonState(roomID: nova, callableRoomIDs: [atlas, nova], openCallRoomID: atlas) == .duringCall)
+        #expect(VoiceCallButtonState(roomID: atlas, callableRoomIDs: [], openCallRoomID: atlas) == .duringCall)
         #expect(VoiceCallButtonState(roomID: "!team:leveragers.com", callableRoomIDs: [atlas], openCallRoomID: atlas) == .hidden)
-    }
-    
-    @Test
-    func aRoomOffersCallsLikeItsButton() {
-        let callState = VoiceCallState()
-        #expect(!callState.offersCalls(inRoomID: atlas), "no Voice server for the account: a call card has no button either")
-        
-        callState.callableRoomIDs = [atlas]
-        #expect(callState.offersCalls(inRoomID: atlas))
-        #expect(!callState.offersCalls(inRoomID: nova))
-        
-        callState.callOpened(roomID: atlas)
-        callState.callableRoomIDs = []
-        #expect(callState.offersCalls(inRoomID: atlas), "the open call can still be shown")
     }
     
     @Test

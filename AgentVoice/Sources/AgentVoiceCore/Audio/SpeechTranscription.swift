@@ -23,7 +23,23 @@ enum TranscriberFactory {
     }
     
     static var isSupported: Bool {
-        if #available(iOS 26, *) { return DeviceChip.aUnASROnDeviceFiable }
+        if #available(iOS 26, *) {
+            return DeviceChip.aUnASROnDeviceFiable
+        }
+        return false
+    }
+    
+    /// Whether the phone can transcribe right now: allowed, and its model already there. Otherwise the model downloads for
+    /// a later call.
+    static func isReady(locale: Locale) async -> Bool {
+        guard #available(iOS 26, *), isSupported, await requestAuthorization() else { return false }
+        let check = Task { await AnalyzerTranscriber.isModelInstalled(for: locale) }
+        // Un système qui ne répond pas ne retient pas l'appel.
+        guard await waitForEnd(of: Task { _ = await check.value }, atMost: .seconds(2)) else { return false }
+        if await check.value {
+            return true
+        }
+        await AnalyzerTranscriber.downloadModel(for: locale)
         return false
     }
     
@@ -43,7 +59,9 @@ func waitForEnd(of task: Task<Void, Never>, atMost limit: Duration) async -> Boo
     Task { await task.value; end.yield(true) }
     let timer = Task { try? await Task.sleep(for: limit); end.yield(false) }
     defer { timer.cancel() }
-    for await ended in ends { return ended }
+    for await ended in ends {
+        return ended
+    }
     return false
 }
 
@@ -75,7 +93,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private var modelReady = false
     private var authorized = false
     
-    var isAvailable: Bool { authorized && modelReady }
+    var isAvailable: Bool {
+        authorized && modelReady
+    }
     
     init(locale: Locale) {
         self.locale = locale
@@ -85,9 +105,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private func prepare() async {
         authorized = await TranscriberFactory.requestAuthorization()
         guard authorized else { log.error("ASR: autorisation refusée"); return }
-        let probe = makeTranscriber()
+        let probe = Self.makeTranscriber(locale: locale)
         do {
-            try await ensureModel(for: probe)
+            try await Self.ensureModel(for: probe, locale: locale)
             try await reserveLocale()
             analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
             modelReady = analyzerFormat != nil
@@ -99,24 +119,40 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         }
     }
     
-    private func makeTranscriber() -> SpeechTranscriber {
+    static func isModelInstalled(for locale: Locale) async -> Bool {
+        let want = locale.identifier(.bcp47)
+        return await SpeechTranscriber.installedLocales.contains { $0.identifier(.bcp47) == want }
+    }
+    
+    @MainActor private static var download: Task<Void, Never>?
+    
+    /// Downloads the model without waiting for it, one download at a time.
+    @MainActor static func downloadModel(for locale: Locale) {
+        guard download == nil else { return }
+        download = Task {
+            do { try await ensureModel(for: makeTranscriber(locale: locale), locale: locale) }
+            catch { log.error("ASR: téléchargement impossible — \(error.localizedDescription, privacy: .public)") }
+            download = nil
+        }
+    }
+    
+    private static func makeTranscriber(locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(locale: locale,
                           transcriptionOptions: [],
                           reportingOptions: [.volatileResults, .fastResults],
                           attributeOptions: [])
     }
     
-    private func ensureModel(for transcriber: SpeechTranscriber) async throws {
+    private static func ensureModel(for transcriber: SpeechTranscriber, locale: Locale) async throws {
         let want = locale.identifier(.bcp47)
         let supported = await SpeechTranscriber.supportedLocales
         guard supported.contains(where: { $0.identifier(.bcp47) == want }) else {
-            log.error("ASR: locale \(self.locale.identifier, privacy: .public) non supportée")
+            log.error("ASR: locale \(locale.identifier, privacy: .public) non supportée")
             return
         }
-        let installed = await SpeechTranscriber.installedLocales
-        if installed.contains(where: { $0.identifier(.bcp47) == want }) { return }
+        guard await !isModelInstalled(for: locale) else { return }
         if let req = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            log.info("ASR: téléchargement du modèle \(self.locale.identifier, privacy: .public)…")
+            log.info("ASR: téléchargement du modèle \(locale.identifier, privacy: .public)…")
             try await req.downloadAndInstall()
         }
     }
@@ -124,14 +160,16 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     private func reserveLocale() async throws {
         let want = locale.identifier(.bcp47)
         let reserved = await AssetInventory.reservedLocales
-        if reserved.contains(where: { $0.identifier(.bcp47) == want }) { return }
+        if reserved.contains(where: { $0.identifier(.bcp47) == want }) {
+            return
+        }
         try await AssetInventory.reserve(locale: locale)
     }
     
     private func prepareNextPipeline() {
         let should: Bool = lock.withLock { modelReady && next == nil && !active }
         guard should else { return }
-        let transcriber = makeTranscriber()
+        let transcriber = Self.makeTranscriber(locale: locale)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         Task {
@@ -143,8 +181,11 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             next = PreparedPipeline(transcriber: transcriber, analyzer: analyzer, input: continuation)
             return true
         }
-        if kept { log.info("ASR: pipeline pré-démarré (prochaine utterance à chaud)") }
-        else { continuation.finish() }
+        if kept {
+            log.info("ASR: pipeline pré-démarré (prochaine utterance à chaud)")
+        } else {
+            continuation.finish()
+        }
     }
     
     deinit {
@@ -170,7 +211,7 @@ final class AnalyzerTranscriber: SpeechTranscribing {
             (transcriber, analyzer, continuation) = (prepared.transcriber, prepared.analyzer, prepared.input)
         } else {
             log.info("ASR: pas de pipeline pré-démarré → création à chaud pour ce segment")
-            transcriber = makeTranscriber()
+            transcriber = Self.makeTranscriber(locale: locale)
             analyzer = SpeechAnalyzer(modules: [transcriber])
             let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
             continuation = cont
@@ -192,7 +233,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
                         return self.text.shown
                     }
                     log.debug("ASR résultat \(result.isFinal ? "FINAL" : "volatil", privacy: .public): \(chunk.count, privacy: .public) car → affichage \(display.count, privacy: .public) car")
-                    if !display.isEmpty { self.onPartial?(display) }
+                    if !display.isEmpty {
+                        self.onPartial?(display)
+                    }
                 }
             } catch {
                 log.error("ASR results: \(error.localizedDescription, privacy: .public)")
@@ -247,14 +290,18 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         // En retard, le texte définitif ne retient pas la phrase : les mots déjà montrés partent.
         let ended = await waitForEnd(of: finishing, atMost: finalTextWait)
         let outcome = lock.withLock {
-            if !ended { text.fail(of: segment) }
+            if !ended {
+                text.fail(of: segment)
+            }
             return text.outcome
         }
         teardown()
         return outcome
     }
     
-    func cancelSegment() { teardown() }
+    func cancelSegment() {
+        teardown()
+    }
     
     private func teardown() {
         lock.withLock {
@@ -269,7 +316,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
     }
     
     private func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        if buffer.format == format { return buffer }
+        if buffer.format == format {
+            return buffer
+        }
         if converter == nil || convInFmt != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: format)
             convInFmt = buffer.format
@@ -281,7 +330,9 @@ final class AnalyzerTranscriber: SpeechTranscribing {
         var fed = false
         var err: NSError?
         converter.convert(to: out, error: &err) { _, status in
-            if fed { status.pointee = .noDataNow; return nil }
+            if fed {
+                status.pointee = .noDataNow; return nil
+            }
             fed = true; status.pointee = .haveData; return buffer
         }
         return err == nil ? out : nil

@@ -26,7 +26,9 @@ struct HeldReply {
         }
         guard voice.speech > 0 else { return true }
         let waited = since.duration(to: now)
-        if voice.speech < Self.voiceWait { return waited >= .seconds(Self.voiceWait) }
+        if voice.speech < Self.voiceWait {
+            return waited >= .seconds(Self.voiceWait)
+        }
         guard let lastWordAt else { return waited >= .seconds(Self.firstWordWait) }
         return lastWordAt.duration(to: now) >= .seconds(Self.nextWordWait)
     }

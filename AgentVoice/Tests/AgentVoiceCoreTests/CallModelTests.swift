@@ -47,7 +47,13 @@ final class CallModelTests: XCTestCase {
     
     func testEachExchangeIsMeasuredOnceForTheServer() async throws {
         await connect(intro: false)
-        let delays = { self.transport.sent.compactMap { if case .delay(let delay) = $0 { delay } else { nil } } }
+        let delays = { self.transport.sent.compactMap {
+            if case .delay(let delay) = $0 {
+                delay
+            } else {
+                nil
+            }
+        } }
         let reply = { (turn: Int) in
             self.transport.yield(.replyStart(text: "Oui.", audio: .pcm, turn: turn))
             await waitUntil { self.model.assistantSpeaking }
@@ -101,7 +107,13 @@ final class CallModelTests: XCTestCase {
         
         XCTAssertEqual(model.messages.map(\.text), ["Salut, je t'écoute."])
         try await Task.sleep(for: .milliseconds(50))
-        XCTAssertFalse(transport.sent.contains { if case .delay = $0 { true } else { false } }, "the greeting doesn't answer the lost call's sentence")
+        XCTAssertFalse(transport.sent.contains {
+            if case .delay = $0 {
+                true
+            } else {
+                false
+            }
+        }, "the greeting doesn't answer the lost call's sentence")
     }
     
     func testTheVoiceIsReadInTheFormatItsReplyAnnounces() async {
@@ -221,8 +233,8 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.reconnecting)
     }
     
-    func testCallStartIsTheFirstReadyAndSurvivesAReconnect() async {
-        model.startCall(roomID: "!room:x", agentName: "Atlas")
+    func testCallStartAndVoiceSurviveAReconnect() async throws {
+        model.startCall(roomID: "!room:x", agentName: "Atlas", voice: .male)
         XCTAssertNil(model.callStartedAt)
         await waitUntil { self.transport.requests.count == 1 }
         transport.yield(.connected)
@@ -237,6 +249,9 @@ final class CallModelTests: XCTestCase {
         transport.yield(.ready(chatID: "2", intro: false))
         await waitUntil { self.model.sessionReady }
         XCTAssertEqual(model.callStartedAt, start)
+        for request in transport.requests {
+            XCTAssertTrue(try XCTUnwrap(request.url).absoluteString.contains("voice=male"))
+        }
     }
     
     func testForbiddenStopsWithoutRetry() async {
@@ -249,6 +264,8 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.reconnecting)
         XCTAssertTrue(model.callPresented, "the overlay stays to say why")
         try? await Task.sleep(for: .milliseconds(2300))
+        model.redial()
+        XCTAssertEqual(model.connection, .disconnected, "calling again can't help")
         XCTAssertEqual(transport.requests.count, 1, "no retry")
         model.endCall()
         XCTAssertEqual(ended.first?.notice, .noAccess)
@@ -305,13 +322,58 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(tokens.calls, 2)
     }
     
-    func testPoolFullEndsWithoutRetry() async {
+    func testRefusedMicrophoneEndsTheCallWithoutRedial() async {
+        let model = makeModel(audio: .init(requestMicPermission: { false }, configureSession: { },
+                                           deactivateSession: { }, makeEngine: { _, _, _, _ in nil }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { model.connection == .disconnected }
+        XCTAssertEqual(model.micFailure, .denied)
+        XCTAssertTrue(model.callPresented, "the call screen stays to say why")
+        
+        model.redial()
+        XCTAssertEqual(model.connection, .disconnected, "only the Settings can help")
+    }
+    
+    func testAudioThatCouldNotStartCanBeCalledAgain() async {
+        let failsOnce = Box(true)
+        let model = makeModel(audio: .init(requestMicPermission: { true },
+                                           configureSession: {
+                                               if failsOnce.value {
+                                                   failsOnce.value = false
+                                                   throw CocoaError(.featureUnsupported)
+                                               }
+                                           },
+                                           deactivateSession: { }, makeEngine: { _, _, _, _ in nil }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { model.connection == .disconnected }
+        XCTAssertEqual(model.micFailure, .unavailable)
+        
+        model.redial()
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.micFailure)
+        await waitUntil { self.transport.requests.count == 1 }
+    }
+    
+    private func makeModel(audio: CallAudioEnvironment) -> CallModel {
+        CallModel(configuration: testConfiguration, tokens: tokens, fetch: FakeFetch().fetch, transport: transport, audio: audio)
+    }
+    
+    func testPoolFullEndsWithoutRetry() async throws {
         await connect(intro: false)
         transport.yield(.error(code: "no_slot", turn: nil))
         transport.finish()
         await waitUntil { self.model.connection == .disconnected }
         XCTAssertEqual(model.notice, .callUnavailable)
         XCTAssertFalse(model.reconnecting)
+        
+        model.redial()
+        XCTAssertTrue(model.callPresented)
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.callStartedAt)
+        await waitUntil { self.transport.requests.count == 2 }
+        XCTAssertFalse(try XCTUnwrap(transport.requests[1].url?.absoluteString.contains("resume")), "a new call, not a resumed one")
+        XCTAssertTrue(ended.isEmpty, "the call screen stays")
     }
     
     func testHangingUpDuringServerFarewell() async {
@@ -341,6 +403,244 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.assistantSpeaking)
         XCTAssertEqual(model.notice, .noAccess)
         XCTAssertTrue(model.callPresented, "the overlay stays to say why")
+    }
+    
+    func testReadingTheMicrophonePromptIsNotALostConnection() async {
+        let answered = Box(false)
+        let model = makeModel(audio: .init(requestMicPermission: {
+            while !answered.value {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return true
+        }, configureSession: { }, deactivateSession: { }, makeEngine: { _, _, _, _ in nil }))
+        model.reconnectWindow = .milliseconds(200)
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.notice)
+        
+        answered.value = true
+        await waitUntil { self.transport.requests.count == 1 }
+        await waitUntil { model.notice == .unreachable }
+        XCTAssertEqual(model.connection, .disconnected, "the deadline runs again once answered")
+    }
+    
+    func testTheServerTranscribesUntilThePhoneCan() async {
+        let ready = Box(false)
+        let streamed = Box([Bool]())
+        let model = makeModel(audio: .init(requestMicPermission: { true }, configureSession: { }, deactivateSession: { },
+                                           makeEngine: { _, _, _, streamASR in
+                                               streamed.change { $0.append(streamASR) }
+                                               return nil
+                                           },
+                                           transcribesOnDevice: { _ in ready.value }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { self.transport.requests.count == 1 }
+        XCTAssertEqual(streamed.value, [true])
+        XCTAssertEqual(transport.requests[0].url?.query()?.contains("asr=stream"), true)
+        
+        ready.value = true
+        transport.finish()
+        await waitUntil(.seconds(5)) { self.transport.requests.count == 2 }
+        XCTAssertEqual(streamed.value, [true, false])
+        XCTAssertEqual(transport.requests[1].url?.query()?.contains("asr=stream"), false)
+    }
+    
+    func testReadingTheTranscriptionPromptIsNotALostConnection() async {
+        let answered = Box(false)
+        let model = makeModel(audio: .init(requestMicPermission: { true }, configureSession: { }, deactivateSession: { },
+                                           makeEngine: { _, _, _, _ in nil },
+                                           transcribesOnDevice: { _ in
+                                               while !answered.value {
+                                                   try? await Task.sleep(for: .milliseconds(10))
+                                               }
+                                               return false
+                                           }))
+        model.reconnectWindow = .milliseconds(200)
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.notice)
+        
+        answered.value = true
+        await waitUntil { self.transport.requests.count == 1 }
+        model.endCall()
+    }
+    
+    func testAMicrophoneAllowedAfterTheHangUpStaysClosed() async {
+        let answered = Box(false)
+        let configured = Box(false)
+        let model = makeModel(audio: .init(requestMicPermission: {
+                while !answered.value {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return true
+            }, configureSession: { configured.value = true }, deactivateSession: { },
+            makeEngine: { _, _, _, _ in nil }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { self.tokens.calls == 1 }
+        model.endCall()
+        answered.value = true
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(configured.value, "the audio of a finished call stays closed")
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+    
+    func testAToolCutByAReconnectDoesNotLeaveTheAgentDeaf() async {
+        await connect(intro: false)
+        transport.yield(.state(state: "tooling"))
+        await waitUntil { self.model.activity == .tooling }
+        XCTAssertFalse(model.acceptsSpeech)
+        transport.finish()
+        await waitUntil(.seconds(5)) { self.transport.requests.count == 2 }
+        transport.yield(.connected)
+        transport.yield(.ready(chatID: "2", intro: false))
+        await waitUntil { self.model.sessionReady }
+        XCTAssertTrue(model.acceptsSpeech)
+    }
+    
+    func testAudioRefusedDuringAReconnectIsTriedAgain() async {
+        let sessions = Box((configured: 0, refused: false, deactivated: 0))
+        let model = makeModel(audio: .init(requestMicPermission: { true },
+                                           configureSession: {
+                                               if sessions.value.refused {
+                                                   sessions.change { $0.refused = false }
+                                                   throw CocoaError(.featureUnsupported)
+                                               }
+                                               sessions.change { $0.configured += 1 }
+                                           },
+                                           deactivateSession: { sessions.change { $0.deactivated += 1 } },
+                                           makeEngine: { _, _, _, _ in nil }))
+        model.startCall(roomID: "!room:example.com", agentName: "Atlas")
+        await waitUntil { self.transport.requests.count == 1 }
+        transport.yield(.connected)
+        transport.yield(.ready(chatID: "1", intro: false))
+        await waitUntil { model.sessionReady }
+        
+        sessions.change { $0.refused = true }
+        transport.finish()
+        await waitUntil(.seconds(6)) { self.transport.requests.count == 2 }
+        XCTAssertEqual(model.connection, .connecting)
+        XCTAssertNil(model.micFailure)
+        XCTAssertEqual(sessions.value.deactivated, 0, "the audio session outlives the cut")
+        model.endCall()
+        XCTAssertEqual(sessions.value.deactivated, 1)
+    }
+    
+    func testHangingUpDuringTheGreetingLeavesNothingToTheNextCall() async {
+        await connect(intro: true)
+        transport.yield(.textDelta(text: "Salut Jane"))
+        transport.yield(.replyStart(text: "Salut Jane", audio: .init(format: "pcm_s16le", rate: 24000, channels: 1), turn: 1))
+        await waitUntil { self.model.assistantSpeaking }
+        XCTAssertTrue(model.introInProgress)
+        model.endCall()
+        await waitUntil { !self.model.callPresented }
+        
+        model.startCall(roomID: "!other:example.com", agentName: "Nova")
+        await waitUntil { self.transport.requests.count == 2 }
+        transport.yield(.connected)
+        transport.yield(.ready(chatID: "2", intro: false))
+        await waitUntil { self.model.sessionReady }
+        XCTAssertTrue(model.acceptsSpeech)
+        transport.yield(.textDelta(text: "Bonjour"))
+        await waitUntil { !self.model.messages.isEmpty }
+        XCTAssertEqual(model.messages.map(\.text), ["Bonjour"])
+    }
+    
+    func testALongToolIsNotASilence() async {
+        model.replyMaxWait = .milliseconds(200)
+        await connect(intro: false)
+        await model.sendUtterance(text: "Cherche", audioFallback: Data())
+        transport.yield(.state(state: "tooling"))
+        await waitUntil { self.model.activity == .tooling }
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(model.notice)
+        XCTAssertTrue(model.awaitingReply)
+        
+        transport.yield(.state(state: "responding"))
+        await waitUntil { self.model.notice == .agentSilent }
+        XCTAssertFalse(model.awaitingReply)
+    }
+    
+    func testEachSentenceHasItsOwnWait() async {
+        model.replyMaxWait = .milliseconds(600)
+        await connect(intro: false)
+        await model.sendUtterance(text: "Un", audioFallback: Data())
+        try? await Task.sleep(for: .milliseconds(400))
+        await model.sendUtterance(text: "Deux", audioFallback: Data())
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(model.notice)
+        await waitUntil { self.model.notice == .agentSilent }
+    }
+    
+    func testASilentLineIsTakenUpAgain() async {
+        model.keepaliveInterval = .milliseconds(100)
+        await connect(intro: false)
+        await waitUntil { self.model.reconnecting }
+        XCTAssertTrue(transport.sent.contains(.ping))
+        XCTAssertEqual(transport.closeCount, 1)
+    }
+    
+    /// Through Matrix, a call waits for the network much longer: the link says when it is lost.
+    func testASilentLineThatWatchesItselfIsLeftToIt() async {
+        transport.watchesSilence = true
+        model.keepaliveInterval = .milliseconds(50)
+        await connect(intro: false)
+        await waitUntil { self.transport.sent.count { $0 == .ping } >= 5 }
+        XCTAssertEqual(model.connection, .connected)
+        XCTAssertEqual(transport.closeCount, 0)
+    }
+    
+    func testALineThatAnswersIsKept() async {
+        model.keepaliveInterval = .milliseconds(50)
+        await connect(intro: false)
+        var answered = 0
+        for _ in 0..<50 {
+            try? await Task.sleep(for: .milliseconds(10))
+            let sent = transport.sent.count { $0 == .ping }
+            while answered < sent {
+                transport.yield(.pong)
+                answered += 1
+            }
+        }
+        XCTAssertGreaterThan(answered, 3)
+        XCTAssertEqual(model.connection, .connected)
+        XCTAssertEqual(transport.closeCount, 0)
+    }
+    
+    func testACallEndedByTheServerClosesEvenIfItDoesNot() async {
+        model.serverCloseMaxWait = .milliseconds(100)
+        await connect(intro: false)
+        transport.yield(.error(code: "no_slot", turn: nil))
+        await waitUntil { self.model.connection == .disconnected }
+        XCTAssertEqual(model.notice, .callUnavailable)
+    }
+    
+    func testLiveSoundLeavesInTheOrderItWasSaid() async throws {
+        let engine = Box<VoiceAudio?>(nil)
+        model = makeModel(audio: .stopped {
+            let audio = VoiceAudio(config: .call, asrLocale: Locale(identifier: "fr_FR"), localASR: false, streamASR: true, endOfTurn: nil)
+            engine.value = audio
+            return audio
+        })
+        await connect(intro: false)
+        let audio = try XCTUnwrap(engine.value)
+        let chunks = (0..<200).map { Data([UInt8($0)]) }
+        chunks.forEach { audio.onAudioChunk?($0) }
+        audio.onStreamFlush?()
+        await waitUntil { self.transport.sent.contains(.flush) }
+        XCTAssertEqual(transport.sent, chunks.map { .audioChunk($0) } + [.flush])
+    }
+    
+    func testFilesOpenedDuringACallGoWithIt() async throws {
+        await connect(intro: false)
+        let file = CallModel.attachmentFile(roomID: "!room:example.com", path: "/out/a.pdf", name: "a.pdf")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        model.endCall()
+        await waitUntil { !self.model.callPresented }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
     
     func testTopicActivityFileBubble() async {

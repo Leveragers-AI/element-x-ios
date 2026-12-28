@@ -58,12 +58,16 @@ final class ReplyDecoder {
         var given = false
         var error: NSError?
         converter.convert(to: output, error: &error) { _, status in
-            if given { status.pointee = .noDataNow; return nil }
+            if given {
+                status.pointee = .noDataNow; return nil
+            }
             given = true
             status.pointee = .haveData
             return input
         }
-        if let error { log.error("voix de l'agent illisible : \(error.localizedDescription, privacy: .public)") }
+        if let error {
+            log.error("voix de l'agent illisible : \(error.localizedDescription, privacy: .public)")
+        }
         return Data(bytes: output.int16ChannelData![0], count: Int(output.frameLength) * 2)
     }
 }

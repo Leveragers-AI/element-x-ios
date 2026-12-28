@@ -132,6 +132,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         setupSubscriptions()
         setupRoomAgent()
+        setupStepLines()
         setupDirectRoomSubscriptionsIfNeeded()
         
         state.audioPlayerStateProvider = { [weak self] itemID -> AudioPlayerState? in
@@ -264,8 +265,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayRoom(roomID: predecessorID, via: Array(serverNames)))
         case .joinActiveCall(let isVoiceCall):
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
-        case .voiceCallAgain:
-            VoiceCallState.shared.requestCall(roomID: roomProxy.id)
         case .roomAgent(let action):
             process(roomAgentAction: action)
         }
@@ -961,6 +960,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         updateHasNewMessagesAtBottom(with: timelineItemsDictionary)
+        updateLastMessage(LastMessage(timelineItems.last))
         
         state.timelineState.itemsDictionary = timelineItemsDictionary
         state.timelineState.recomputeReadMarkerUniqueID()
@@ -1430,6 +1430,31 @@ extension TimelineViewModel {
 // MARK: - Leveragers
 
 private extension TimelineViewModel {
+    /// The agent of the room says what it is doing.
+    func setupStepLines() {
+        state.stepLines = StepLineRoom.shared(for: roomProxy, timelineKind: timelineController.timelineKind, userSession: userSession)
+        
+        // Only read in a room where the agent is alone with the person. The first value is empty, whoever types.
+        roomProxy.typingMembersPublisher
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.state.stepLines?.setAgentWorking(!$0.isEmpty) }
+            .store(in: &cancellables)
+    }
+    
+    /// The message of the agent takes the place of what it said it was doing.
+    func updateLastMessage(_ lastMessage: LastMessage?) {
+        let isNew = if let previous = state.lastMessage {
+            lastMessage.map { $0.date > previous.date } ?? false
+        } else {
+            !state.timelineState.itemsDictionary.isEmpty
+        }
+        if isNew, let lastMessage, lastMessage.senderID == state.stepLines?.agentID {
+            state.stepLines?.agentHasWritten()
+        }
+        state.lastMessage = lastMessage
+    }
+    
     /// The start of the room follows the agent chosen for it.
     func setupRoomAgent() {
         guard let roomAgentTracker else { return }

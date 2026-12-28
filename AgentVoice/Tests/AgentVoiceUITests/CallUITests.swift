@@ -3,6 +3,7 @@ import AgentVoiceCore
 @testable import AgentVoiceUI
 import Metal
 import SwiftUI
+import Testing
 import XCTest
 
 final class ShaderLibraryTests: XCTestCase {
@@ -46,76 +47,162 @@ final class ShaderLibraryTests: XCTestCase {
     }
 }
 
-final class CallVisualStateTests: XCTestCase {
-    override func setUp() {
+struct CallVisualStateTests {
+    init() {
         AppLocale.shared.language = .fr
     }
     
-    private func visual(_ input: CallModel.VisualInput) -> CallVisualState { CallVisualState(input) }
-    
-    func testListening() {
-        let v = visual(.init())
-        XCTAssertEqual(v.orbMode, .listening)
-        XCTAssertEqual(v.orbTone, .open)
-        XCTAssertEqual(v.status, "À l'écoute")
-        XCTAssertNil(v.hint)
-        XCTAssertTrue(v.canSpeakNow)
+    @Test("An open microphone gives me the floor and says so")
+    func listening() {
+        let v = makeVisual(.init())
+        #expect(v.orbMode == .listening)
+        #expect(v.orbTone == .open)
+        #expect(v.status == "À l'écoute")
+        #expect(v.phrase == "Je t'écoute")
+        #expect(v.canSpeakNow)
+        #expect(!v.canRedial)
     }
     
-    func testMutedKeepsTheTurnButSaysItInTheStatus() {
-        let v = visual(.init(micMuted: true))
-        XCTAssertEqual(v.orbTone, .open, "muting does not change whose turn it is")
-        XCTAssertEqual(v.status, "Micro coupé")
-        XCTAssertTrue(v.showsMuted)
-        XCTAssertFalse(v.canSpeakNow)
-        XCTAssertEqual(v.hint, "Rouvre le micro pour me parler")
+    @Test("Muting on my turn turns the orb grey, and the phrase says the microphone is off")
+    func muted() {
+        let v = makeVisual(.init(micMuted: true))
+        #expect(v.orbTone == .dormant)
+        #expect(v.status == "Micro coupé")
+        #expect(v.showsMuted)
+        #expect(!v.canSpeakNow)
+        #expect(v.phrase == "Micro coupé, je ne t'entends plus")
     }
     
-    func testSpeakingNeedsToBeHeard() {
-        let silent = visual(.init(assistantSpeaking: true))
-        XCTAssertEqual(silent.orbMode, .thinking)
-        XCTAssertEqual(silent.status, "Je réfléchis…")
-        let audible = visual(.init(assistantSpeaking: true, bargeInArmed: true, assistantAudible: true))
-        XCTAssertEqual(audible.orbMode, .speaking)
-        XCTAssertEqual(audible.orbTone, .blocked, "while it speaks the colour is the agent's, even when barge-in is armed")
-        XCTAssertEqual(audible.status, "Réponse…")
-        XCTAssertEqual(audible.hint, "Tu peux parler pour m'interrompre")
+    @Test("A reply that failed is told even with the microphone muted")
+    func failureWhileMuted() {
+        let v = makeVisual(.init(micMuted: true, notice: .agentFailed))
+        #expect(v.showsMuted)
+        #expect(v.phrase == CallModel.CallNotice.agentFailed.hint ?? CallModel.CallNotice.agentFailed.status)
     }
     
-    func testConnectingAndReconnecting() {
-        XCTAssertEqual(visual(.init(connection: .connecting)).status, "Connexion…")
-        XCTAssertEqual(visual(.init(connection: .connecting, reconnecting: true)).status, "Reconnexion…")
-        XCTAssertEqual(visual(.init(connection: .connecting)).orbMode, .connecting)
-        XCTAssertEqual(visual(.init(sessionReady: false)).orbTone, .dormant)
+    @Test("A short pull expands the call, a long one moves the pill to the other edge")
+    func pillRelease() {
+        #expect(PillRelease(edge: .top, travel: 10, height: 800) == .stay)
+        #expect(PillRelease(edge: .top, travel: -80, height: 800) == .stay)
+        #expect(PillRelease(edge: .top, travel: 80, height: 800) == .expand)
+        #expect(PillRelease(edge: .top, travel: 400, height: 800) == .move(to: .bottom))
+        #expect(PillRelease(edge: .bottom, travel: -80, height: 800) == .expand)
+        #expect(PillRelease(edge: .bottom, travel: -400, height: 800) == .move(to: .top))
     }
     
-    func testMicFailureComesFirst() {
-        let v = visual(.init(micMuted: true, listening: false, micFailure: .denied, notice: .agentSilent))
-        XCTAssertEqual(v.status, CallModel.MicFailure.denied.status)
-        XCTAssertEqual(v.hint, CallModel.MicFailure.denied.hint)
+    @Test("The microphone button waits until the agent can listen")
+    func microphoneButton() {
+        #expect(makeVisual(.init()).canToggleMic)
+        #expect(makeVisual(.init(micMuted: true, assistantSpeaking: true)).canToggleMic)
+        #expect(!makeVisual(.init(introWaiting: true)).canToggleMic)
+        #expect(!makeVisual(.init(sessionReady: false)).canToggleMic)
+        #expect(!makeVisual(.init(connection: .connecting)).canToggleMic)
     }
     
-    func testAccessNotices() {
-        let v = visual(.init(connection: .disconnected, notice: .noAccess))
-        XCTAssertEqual(v.status, "Accès refusé")
-        XCTAssertEqual(v.hint, "Ce compte n'a pas accès aux agents.")
-        XCTAssertEqual(v.orbTone, .dormant)
-        XCTAssertFalse(v.showsMuted)
+    @Test("A reply not heard yet is still thinking")
+    func inaudibleReply() {
+        let v = makeVisual(.init(assistantSpeaking: true))
+        #expect(v.orbMode == .thinking)
+        #expect(v.status == "Je réfléchis…")
+        #expect(v.phrase == "Je réfléchis…")
     }
     
-    func testLiveActivityStateCopiesTheDerivedState() {
-        let muted = CallActivityAttributes.ContentState(visual(.init(micMuted: true, assistantSpeaking: true, assistantAudible: true)))
-        XCTAssertEqual(muted.status, "Micro coupé")
-        XCTAssertEqual(muted.tone, .blocked)
-        XCTAssertTrue(muted.micMuted)
-        let lost = CallActivityAttributes.ContentState(visual(.init(connection: .disconnected, micMuted: true, notice: .lost)))
-        XCTAssertEqual(lost.tone, .dormant)
-        XCTAssertFalse(lost.micMuted, "a lost link is not a muted microphone")
+    @Test("An audible reply has the agent's colour, and only promises the interruption once it works", arguments: [true, false])
+    func audibleReply(bargeInArmed: Bool) {
+        let v = makeVisual(.init(assistantSpeaking: true, bargeInArmed: bargeInArmed, assistantAudible: true))
+        #expect(v.orbMode == .speaking)
+        #expect(v.orbTone == .blocked)
+        #expect(v.status == "Réponse…")
+        #expect(v.phrase == (bargeInArmed ? "Tu peux m'interrompre" : "Je te réponds…"))
     }
     
-    func testCardLanguageFollowsTheApp() {
-        XCTAssertEqual(CallActivityLanguage(AppLanguage.es), .es)
-        XCTAssertEqual(CallActivityLanguage(AppLanguage.en), .en)
+    @Test("A first connection and a reconnection read differently")
+    func connecting() {
+        #expect(makeVisual(.init(connection: .connecting)).phrase == "Connexion…")
+        #expect(makeVisual(.init(connection: .connecting, reconnecting: true)).phrase == "Reconnexion…")
+        #expect(makeVisual(.init(connection: .connecting)).orbMode == .connecting)
+        #expect(makeVisual(.init(sessionReady: false)).orbTone == .dormant)
+    }
+    
+    @Test("A microphone failure comes before everything else")
+    func microphoneFailure() {
+        let v = makeVisual(.init(micMuted: true, listening: false, micFailure: .denied, notice: .agentSilent))
+        #expect(v.status == CallModel.MicFailure.denied.status)
+        #expect(v.phrase == CallModel.MicFailure.denied.hint)
+    }
+    
+    @Test("A refused microphone ends the call, and only the Settings can help")
+    func microphoneDenied() {
+        let v = makeVisual(.init(connection: .disconnected, listening: false, micFailure: .denied, sessionReady: false))
+        #expect(v.isOver)
+        #expect(v.needsMicPermission)
+        #expect(!v.canRedial)
+        #expect(!v.canRestartMic)
+    }
+    
+    @Test("Audio that could not start can be called again")
+    func audioUnavailable() {
+        let v = makeVisual(.init(connection: .disconnected, listening: false, micFailure: .unavailable, sessionReady: false))
+        #expect(v.isOver)
+        #expect(v.canRedial)
+        #expect(!v.needsMicPermission)
+    }
+    
+    @Test("A microphone taken during the call can be restarted, and the orb does not claim the agent is busy")
+    func microphoneTaken() {
+        let v = makeVisual(.init(listening: false, micFailure: .busy))
+        #expect(v.canRestartMic)
+        #expect(!v.isOver)
+        #expect(v.orbTone == .dormant)
+    }
+    
+    @Test("Hanging up does not swap the buttons while the call leaves the screen")
+    func hangingUp() {
+        #expect(!makeVisual(.init(connection: .disconnected, notice: .ending)).isOver)
+        #expect(!makeVisual(.init(connection: .disconnected)).isOver)
+    }
+    
+    @Test("Calling again is offered only when it can help", arguments: [(CallModel.CallNotice.lost, true), (.unreachable, true), (.noSession, true),
+                                                                        (.callUnavailable, true), (.noAccess, false)])
+    func failedCall(notice: CallModel.CallNotice, canRedial: Bool) {
+        let v = makeVisual(.init(connection: .disconnected, micMuted: true, notice: notice))
+        #expect(v.status == notice.status)
+        #expect(v.phrase == notice.hint)
+        #expect(v.orbTone == .dormant)
+        #expect(!v.showsMuted)
+        #expect(v.isOver)
+        #expect(v.canRedial == canRedial)
+        #expect(!makeVisual(.init(connection: .connecting, notice: notice)).canRedial)
+    }
+    
+    @Test("The lock screen card copies the derived state")
+    func liveActivityState() {
+        let muted = CallActivityAttributes.ContentState(makeVisual(.init(micMuted: true, assistantSpeaking: true, assistantAudible: true)))
+        #expect(muted.status == "Micro coupé")
+        #expect(muted.tone == .blocked)
+        #expect(muted.micMuted)
+        let lost = CallActivityAttributes.ContentState(makeVisual(.init(connection: .disconnected, micMuted: true, notice: .lost)))
+        #expect(lost.tone == .dormant)
+        #expect(!lost.micMuted)
+        #expect(lost.isOver)
+    }
+    
+    @Test("The timer stops with the call, on the card too")
+    func liveActivityTimer() {
+        let start = Date()
+        #expect(CallActivityAttributes.ContentState(makeVisual(.init()), startedAt: start).startedAt == start)
+        let lost = makeVisual(.init(connection: .disconnected, notice: .lost))
+        #expect(CallActivityAttributes.ContentState(lost, startedAt: start).startedAt == nil)
+    }
+    
+    @Test("The lock screen card speaks the app's language")
+    func cardLanguage() {
+        #expect(CallActivityLanguage(AppLanguage.es) == .es)
+        #expect(CallActivityLanguage(AppLanguage.en) == .en)
+    }
+    
+    private func makeVisual(_ input: CallModel.VisualInput) -> CallVisualState {
+        CallVisualState(input)
     }
 }
 
@@ -173,5 +260,36 @@ final class GallerySnapshotTests: XCTestCase {
             ctx.cgContext.fillEllipse(in: CGRect(x: side * 0.32, y: side * 0.18, width: side * 0.36, height: side * 0.40))
             ctx.cgContext.fillEllipse(in: CGRect(x: side * 0.16, y: side * 0.62, width: side * 0.68, height: side * 0.60))
         }
+    }
+}
+
+@MainActor
+struct CallPresenceTests {
+    @Test("The portrait shrinks, then moves up into the header, as the conversation needs room")
+    func growingThread() {
+        let empty = presence(threadHeight: nil)
+        #expect(!empty.isHeader)
+        #expect(empty.diameter == AgentOrb.coreDiameter)
+        #expect(presence(threadHeight: 100) == empty, "there is room for both")
+        
+        let shrunk = presence(threadHeight: 420)
+        #expect(!shrunk.isHeader)
+        #expect(shrunk.diameter < empty.diameter)
+        
+        let header = presence(threadHeight: 470)
+        #expect(header.isHeader)
+        #expect(header.diameter == 44)
+        #expect(presence(threadHeight: 5000) == header)
+    }
+    
+    @Test("On a small screen, the portrait stays in the middle until the first words")
+    func smallScreen() {
+        #expect(!CallPresence(height: 480, threadHeight: nil, reservedHeight: 200).isHeader)
+        #expect(!CallPresence(height: 480, threadHeight: 60, reservedHeight: 200).isHeader)
+        #expect(CallPresence(height: 480, threadHeight: 200, reservedHeight: 200).isHeader)
+    }
+    
+    private func presence(threadHeight: CGFloat?) -> CallPresence {
+        CallPresence(height: 800, threadHeight: threadHeight, reservedHeight: 200)
     }
 }

@@ -11,15 +11,14 @@ import MatrixRustSDK
 import MatrixRustSDKMocks
 import Testing
 
-@MainActor
 struct VoiceCallTimelineItemFactoryTests {
     private let ownUserID = "@jane:leveragers.com"
     private let agentUserID = "@atlas:leveragers.com"
     private let recapJSON = #"{"type":"m.room.message","sender":"@atlas:leveragers.com","content":{"msgtype":"m.notice","body":"We moved the demo to Thursday.","com.leveragers.voice_call":{"duration_s":184,"call_id":"5a3c1f0e-7b2d-4c55-9a51-2f1e0c9d8b77"}}}"#
     private let plainNoticeJSON = #"{"type":"m.room.message","sender":"@atlas:leveragers.com","content":{"msgtype":"m.notice","body":"We moved the demo to Thursday."}}"#
     
-    @Test
-    func aMarkedNoticeIsACallCard() throws {
+    @Test("A notice marked as a call is a call card")
+    func markedNotice() throws {
         let item = try #require(factory().buildTimelineItem(for: notice(json: recapJSON), isDM: true) as? VoiceCallRoomTimelineItem,
                                 "Incorrect item type")
         
@@ -31,15 +30,15 @@ struct VoiceCallTimelineItemFactoryTests {
         #expect(RoomTimelineItemType(item: item) == .voiceCall(item))
     }
     
-    @Test
-    func theCardKeepsItsNoticeForWhenCallsAreOff() throws {
+    @Test("The card keeps its notice for when calls are off")
+    func noticeOfTheCard() throws {
         let card = try #require(factory().buildTimelineItem(for: notice(json: recapJSON), isDM: true) as? VoiceCallRoomTimelineItem)
         let plain = try #require(factory().buildTimelineItem(for: notice(json: plainNoticeJSON), isDM: true) as? NoticeRoomTimelineItem)
         #expect(card.notice == plain)
     }
     
-    @Test
-    func aNoticeWithoutMarkerStaysANotice() {
+    @Test("A notice without the marker stays a notice")
+    func unmarkedNotice() {
         #expect(factory().buildTimelineItem(for: notice(json: plainNoticeJSON), isDM: true) is NoticeRoomTimelineItem)
         #expect(factory().buildTimelineItem(for: notice(json: nil), isDM: true) is NoticeRoomTimelineItem)
     }
@@ -65,7 +64,7 @@ struct VoiceCallTimelineItemFactoryTests {
         let lazyProvider = LazyTimelineItemProviderSDKMock()
         lazyProvider.containsOnlyEmojisReturnValue = false
         lazyProvider.getShieldsStrictReturnValue = ShieldState.none
-        lazyProvider.debugInfoReturnValue = .init(model: "", originalJson: json, latestEditJson: nil)
+        lazyProvider.latestJsonReturnValue = json
         
         let item = EventTimelineItem(isRemote: true,
                                      eventOrTransactionId: .eventId(eventId: "$recap"),

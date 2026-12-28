@@ -17,9 +17,6 @@ public final class CallActivityController {
     
     public init() { }
     
-    /// Whether a card is showing for the current call.
-    public var isActive: Bool { activity != nil }
-    
     // MARK: - Lifecycle
     
     /// Starts the card. Call it when the call starts: `Activity.request()` needs the app in the
@@ -72,13 +69,18 @@ public final class CallActivityController {
     }
     
     /// Ends the card at once: a finished call leaves nothing on the lock screen.
-    public func end(final state: CallActivityAttributes.ContentState? = nil) {
+    public func end() {
+        Task { await endNow() }
+    }
+    
+    /// The same, and waits until the card is gone: once a card's own button returns, iOS may suspend the app.
+    public func endNow() async {
         guard let activity else { return }
         let language = activity.attributes.language
         self.activity = nil
         lastSent = nil
-        let content = ActivityContent(state: state ?? Self.endedState(language), staleDate: nil)
-        Task { await activity.end(content, dismissalPolicy: .immediate) }
+        let content = ActivityContent(state: Self.endedState(language), staleDate: nil)
+        await activity.end(content, dismissalPolicy: .immediate)
         log.info("card ended")
     }
     
@@ -92,7 +94,7 @@ public final class CallActivityController {
     /// Ends every card of this app. An app killed mid-call runs none of its exit paths and the
     /// card would stay up to twelve hours with a hang-up button that hangs up nothing. Call it at
     /// launch; `EndCallIntent` calls it when it wakes up without a call.
-    public static func endStrays() async {
+    public nonisolated static func endStrays() async {
         for activity in Activity<CallActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
             log.info("stray card removed")

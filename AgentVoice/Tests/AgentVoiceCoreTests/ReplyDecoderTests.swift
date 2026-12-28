@@ -47,7 +47,9 @@ final class ReplyDecoderTests: XCTestCase {
         let decoder = ReplyDecoder(Self.opus)
         let parts = Self.frames.map { samples(decoder.decode($0)) }
         // Chaque trame rend tout de suite ce qu'elle porte : rien n'attend la suivante. Le système retire 2,5 ms de silence au début.
-        for (part, frame) in zip(parts, Self.frames) { XCTAssertEqual(Double(part.count), Double(packets(frame) * 480), accuracy: 60) }
+        for (part, frame) in zip(parts, Self.frames) {
+            XCTAssertEqual(Double(part.count), Double(packets(frame) * 480), accuracy: 60)
+        }
         let sound = parts.flatMap(\.self)
         XCTAssertGreaterThanOrEqual(sound.count, 9600 + 156 - 60)
         XCTAssertGreaterThan(strength(of: 440, in: sound[600..<9600]), 0.95)

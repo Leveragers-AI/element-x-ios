@@ -888,8 +888,12 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel {
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel {
         VoiceMatrixChannel(client: client)
+    }
+    
+    func makeStepLineLink() -> any StepLineLinkProtocol {
+        StepLineLink(client: client)
     }
     
     func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError> {

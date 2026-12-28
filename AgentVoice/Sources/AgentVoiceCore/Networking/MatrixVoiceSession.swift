@@ -78,11 +78,15 @@ final class MatrixVoiceSession {
     func giveUp(_ id: Int, _ error: URLError) {
         guard let exchange = exchanges.removeValue(forKey: id) else { return }
         waiting.removeAll { $0.frame.id == id }
-        if exchange is MatrixVoiceRequest { givenUp.insert(id) }
+        if exchange is MatrixVoiceRequest {
+            givenUp.insert(id)
+        }
         send([.init(t: .close, id: id)])
         exchange.fail(error)
         // The last one: nothing is lost in a new session, which asks for the devices of Voice again.
-        if exchanges.isEmpty, !isOver, let silentSince, silentSince.duration(to: .now) >= timing.doubt { leave("no answer") }
+        if exchanges.isEmpty, !isOver, let silentSince, silentSince.duration(to: .now) >= timing.doubt {
+            leave("no answer")
+        }
     }
     
     /// Ends it from here: Voice is told to close what was open.
@@ -128,7 +132,9 @@ final class MatrixVoiceSession {
         while !waiting.isEmpty, sending < (isOpened ? Self.maximumSending : 1) {
             let isFirst = nextSent == 0
             let message = nextMessage()
-            if message.f.contains(where: { $0.t != .close }) { watchSilence() }
+            if message.f.contains(where: { $0.t != .close }) {
+                watchSilence()
+            }
             sending += 1
             Task {
                 let sent = await deliver(message, isFirst: isFirst)
@@ -202,8 +208,12 @@ final class MatrixVoiceSession {
     func networkChanged(isOnline: Bool) {
         self.isOnline = isOnline
         networkChanges += 1
-        if isOnline { pauses.values.forEach { $0.cancel() } }
-        if silentSince != nil, !isOver { waitForAnswer() }
+        if isOnline {
+            pauses.values.forEach { $0.cancel() }
+        }
+        if silentSince != nil, !isOver {
+            waitForAnswer()
+        }
     }
     
     // MARK: - From Voice

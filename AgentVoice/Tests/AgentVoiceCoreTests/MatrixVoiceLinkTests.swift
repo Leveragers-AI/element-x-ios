@@ -76,10 +76,12 @@ final class MatrixVoiceLinkTests: XCTestCase {
     private func connect() -> (VoiceCallTransport, Box<[VoiceTransportEvent]>) {
         let transport = link.makeTransport()
         let events = Box<[VoiceTransportEvent]>([])
-        let url = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, streamASR: false, resume: false)
+        let url = testConfiguration.webSocketURL(roomID: "!r:x", language: .fr, voice: .female, streamASR: false, resume: false)
         let stream = transport.connect(webSocketRequest(url: url, token: "T"))
         Task {
-            for await event in stream { events.change { $0.append(event) } }
+            for await event in stream {
+                events.change { $0.append(event) }
+            }
         }
         return (transport, events)
     }
@@ -136,7 +138,7 @@ final class MatrixVoiceLinkTests: XCTestCase {
         
         voice.holds = true
         let body = Data((0..<256_000).map { UInt8(truncatingIfNeeded: $0 * 7) })
-        var request = VoiceHTTP.request(testConfiguration.uploadURL(roomID: "!r:x"), method: "POST")
+        var request = try VoiceHTTP.request(XCTUnwrap(URL(string: "https://voice.leveragers.com/voice/upload?topic=!r:x")), method: "POST")
         request.httpBody = body
         let fetch = link.fetch
         let answer = Task { [request] in try await fetch(request) }
@@ -371,7 +373,7 @@ final class MatrixVoiceLinkTests: XCTestCase {
     func testTheSoundOfARequestGivenUpDoesNotHoldBackTheSentence() async throws {
         let (transport, events, _, _) = try await openCall()
         await cutNetwork()
-        var request = VoiceHTTP.request(testConfiguration.uploadURL(roomID: "!r:x"), method: "POST", timeout: 0.1)
+        var request = try VoiceHTTP.request(XCTUnwrap(URL(string: "https://voice.leveragers.com/voice/upload?topic=!r:x")), method: "POST", timeout: 0.1)
         request.httpBody = Data(count: 256_000)
         let fetch = link.fetch
         await assertFails(Task { [request] in try await fetch(request) }, .timedOut)
@@ -432,7 +434,7 @@ final class MatrixVoiceLinkTests: XCTestCase {
     
     func testACall() async throws {
         let (transport, events, session, id) = try await openCall()
-        XCTAssertEqual(voice.frames("open").first?.object as NSDictionary?, ["t": "open", "id": id, "a": "Bearer T", "p": "?topic=!r:x&device_id=ios&lang=fr&audio=opus"])
+        XCTAssertEqual(voice.frames("open").first?.object as NSDictionary?, ["t": "open", "id": id, "a": "Bearer T", "p": "?topic=!r:x&device_id=ios&lang=fr&voice=female&audio=opus"])
         try await transport.send(.ping)
         let sound = Data((0..<60000).map { UInt8(truncatingIfNeeded: $0) })
         try await transport.send(.audioChunk(sound))
@@ -502,13 +504,20 @@ private final class FakeVoice: MatrixVoiceChannel, @unchecked Sendable {
         let size: Int
         let object: [String: Any]
         
-        var session: String { object["s"] as? String ?? "" }
-        var frames: [[String: Any]] { object["f"] as? [[String: Any]] ?? [] }
+        var session: String {
+            object["s"] as? String ?? ""
+        }
+        
+        var frames: [[String: Any]] {
+            object["f"] as? [[String: Any]] ?? []
+        }
     }
     
     struct Frame {
         let object: [String: Any]
-        var id: Int { object["id"] as? Int ?? 0 }
+        var id: Int {
+            object["id"] as? Int ?? 0
+        }
     }
     
     /// Voice's side of a session.
@@ -546,12 +555,29 @@ private final class FakeVoice: MatrixVoiceChannel, @unchecked Sendable {
     private let state = Box(State())
     
     /// The messages that have left, in the order they did.
-    var sent: [Message] { state.value.messages }
-    var attempts: Int { state.value.attempts }
-    var held: Int { state.value.held }
-    var mostHeld: Int { state.value.mostHeld }
-    var isListenedTo: Bool { !state.value.streams.isEmpty }
-    var endedStreams: Int { state.value.endedStreams }
+    var sent: [Message] {
+        state.value.messages
+    }
+    
+    var attempts: Int {
+        state.value.attempts
+    }
+    
+    var held: Int {
+        state.value.held
+    }
+    
+    var mostHeld: Int {
+        state.value.mostHeld
+    }
+    
+    var isListenedTo: Bool {
+        !state.value.streams.isEmpty
+    }
+    
+    var endedStreams: Int {
+        state.value.endedStreams
+    }
     
     /// How many of the next messages fail to leave.
     var failures: Int {
@@ -580,7 +606,9 @@ private final class FakeVoice: MatrixVoiceChannel, @unchecked Sendable {
         }
     }
     
-    var lastSession: Session? { sessions.last }
+    var lastSession: Session? {
+        sessions.last
+    }
     
     func deliver(_ content: String, from sender: String) {
         state.value.streams.forEach { $0.yield(MatrixVoiceMessage(sender: sender, content: content)) }
@@ -593,7 +621,9 @@ private final class FakeVoice: MatrixVoiceChannel, @unchecked Sendable {
             $0.mostHeld = max($0.mostHeld, $0.held)
         }
         defer { state.change { $0.held -= 1 } }
-        while holds { try await Task.sleep(for: .milliseconds(5)) }
+        while holds {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         
         let data = Data(content.utf8)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -606,7 +636,9 @@ private final class FakeVoice: MatrixVoiceChannel, @unchecked Sendable {
                 $0.messages.append(Message(account: account, refreshingKeys: refreshingKeys, size: data.count, object: object))
             }
         }
-        if fails { throw URLError(.cannotConnectToHost) }
+        if fails {
+            throw URLError(.cannotConnectToHost)
+        }
     }
     
     func messages() -> AsyncStream<MatrixVoiceMessage> {

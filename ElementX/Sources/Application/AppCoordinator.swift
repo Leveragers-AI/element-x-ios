@@ -679,8 +679,8 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                     }
                 case .didSelectAccount:
                     break
-                case .didRemoveAccount:
-                    handleAccountRemoval()
+                case .didRemoveAccount(let userID, _):
+                    handleAccountRemoval(userID: userID)
                 }
                 
                 // Leveragers Voice: the switch, the agents' names and their pictures are the active account's.
@@ -716,8 +716,8 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
             .store(in: &cancellables)
     }
     
-    private func handleAccountRemoval() {
-        VoiceFeature.shared.reset() // Leveragers Voice: any call ends, and nothing of the person is kept.
+    private func handleAccountRemoval(userID: String) {
+        VoiceFeature.shared.remove(userID: userID) // Leveragers Voice: their call ends, and nothing of them is kept.
         
         // Signed in accounts that aren't live yet still count.
         guard userSessionManager.userIDs.isEmpty else { return }

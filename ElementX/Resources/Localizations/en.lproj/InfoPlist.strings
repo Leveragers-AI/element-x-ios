@@ -2,6 +2,6 @@
 "NSFaceIDUsageDescription" = "Face ID is used to protect access to your account.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
 "NSLocationWhenInUseUsageDescription" = "This lets you send your current location or nearby places in chats.";
-"NSMicrophoneUsageDescription" = "To record and send messages with audio, Agents needs to access the microphone.";
+"NSMicrophoneUsageDescription" = "To talk with your agents in calls and to send voice messages, Agents needs to access the microphone.";
 "NSPhotoLibraryUsageDescription" = "This lets you save images and videos to your photo library.";
 "NSSpeechRecognitionUsageDescription" = "Agents transcribes what you say in calls on this device, so that your agents understand you.";
