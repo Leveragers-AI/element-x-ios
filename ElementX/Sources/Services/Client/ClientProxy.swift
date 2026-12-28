@@ -892,6 +892,10 @@ class ClientProxy: ClientProxyProtocol {
         VoiceMatrixChannel(client: client)
     }
     
+    func makeStepLineLink() -> any StepLineLinkProtocol {
+        StepLineLink(client: client)
+    }
+    
     func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError> {
         let path = ["rooms", roomID, "state", eventType] + (stateKey.isEmpty ? [] : [stateKey])
         let response = await leveragersGet(path, queryItems: [URLQueryItem(name: "format", value: "event")])

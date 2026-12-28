@@ -4417,6 +4417,34 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return makeLeveragersVoiceChannelReturnValue
         }
     }
+    //MARK: - makeStepLineLink
+
+    private let makeStepLineLinkCallsCountLock = NSLock()
+    private nonisolated(unsafe) var makeStepLineLinkUnderlyingCallsCount = 0
+    var makeStepLineLinkCallsCount: Int {
+        get { makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount } }
+        set { makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount = newValue } }
+    }
+    var makeStepLineLinkCalled: Bool {
+        return makeStepLineLinkCallsCount > 0
+    }
+
+    private let makeStepLineLinkReturnValueLock = NSLock()
+    private nonisolated(unsafe) var makeStepLineLinkUnderlyingReturnValue: (any StepLineLinkProtocol)!
+    var makeStepLineLinkReturnValue: (any StepLineLinkProtocol)! {
+        get { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue } }
+        set { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var makeStepLineLinkClosure: (() -> any StepLineLinkProtocol)?
+
+    func makeStepLineLink() -> any StepLineLinkProtocol {
+        makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount += 1 }
+        if let makeStepLineLinkClosure = makeStepLineLinkClosure {
+            return makeStepLineLinkClosure()
+        } else {
+            return makeStepLineLinkReturnValue
+        }
+    }
     //MARK: - leveragersStateEvent
 
     private let leveragersStateEventRoomIDEventTypeStateKeyCallsCountLock = NSLock()
