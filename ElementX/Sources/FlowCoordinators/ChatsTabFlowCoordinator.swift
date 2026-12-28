@@ -116,8 +116,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
             case .failure: showFailureIndicator()
             }
         case .childRoom(let roomID, let via):
-            if let roomFlowCoordinator {
-                roomFlowCoordinator.handleAppRoute(appRoute, animated: animated)
+            if roomFlowCoordinator != nil {
+                showInRoomFlow(appRoute, animated: animated)
             } else {
                 stateMachine.processEvent(.selectRoom(roomID: roomID, via: via, entryPoint: .room), userInfo: .init(animated: animated))
             }
@@ -129,14 +129,14 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
             
         case .roomDetails(let roomID):
             if case .room(roomID) = stateMachine.state.detailState {
-                roomFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+                showInRoomFlow(appRoute, animated: animated)
             } else {
                 stateMachine.processEvent(.selectRoom(roomID: roomID, via: [], entryPoint: .roomDetails), userInfo: .init(animated: animated))
             }
         case .roomList:
             roomFlowCoordinator?.clearRoute(animated: animated)
         case .roomMemberDetails:
-            roomFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+            showInRoomFlow(appRoute, animated: animated)
         case .thread(let roomID, let threadRootEventID, let focusEventID):
             stateMachine.processEvent(.selectRoom(roomID: roomID,
                                                   via: [],
@@ -152,7 +152,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
             }
             
         case .childEvent:
-            roomFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+            showInRoomFlow(appRoute, animated: animated)
         case .childEventOnRoomAlias(let eventID, let alias):
             switch await userSession.clientProxy.resolveRoomAlias(alias) {
             case .success(let resolved): await asyncHandleAppRoute(.childEvent(eventID: eventID, roomID: resolved.roomId, via: resolved.servers), animated: animated)
@@ -179,6 +179,13 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         case .authentication, .accountProvisioningLink, .oAuthCallback, .settings, .chatBackupSettings, .call, .search:
             break // These routes cannot be handled.
         }
+    }
+    
+    /// Leveragers: pushes the route onto the room already shown, which the side panel may be covering.
+    private func showInRoomFlow(_ appRoute: AppRoute, animated: Bool) {
+        guard let roomFlowCoordinator else { return }
+        roomFlowCoordinator.handleAppRoute(appRoute, animated: animated)
+        sidePanel.close()
     }
     
     private func clearPresentedSheets(animated: Bool) async {
@@ -792,6 +799,9 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     
     private func presentUserProfileScreen(userID: String, animated: Bool) {
         clearRoute(animated: animated)
+        // Leveragers: the state machine has already left the room list, so it ignores the room flow's dismissal.
+        dismissRoomFlow(animated: animated)
+        sidePanel.openFullWidth()
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         let parameters = UserProfileScreenCoordinatorParameters(userID: userID,

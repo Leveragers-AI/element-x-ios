@@ -55,10 +55,10 @@ struct RoomScreen: View {
     var body: some View {
         TimelineView(timelineContext: timelineContext)
             .opensSidePanelOnSwipe(isMessageSelectionActive ? nil : sidePanel)
-            .onChange(of: sidePanel?.isOpen, initial: true) { _, isOpen in
-                // Without a panel the screen is leaving, it isn't seen again.
-                guard let isOpen else { return }
-                timelineContext.send(viewAction: .sidePanelChanged(isOpen: isOpen))
+            .onChange(of: sidePanel?.isCoveringConversation, initial: true) { oldValue, isCovered in
+                // Losing its panel, the screen is leaving. Starting without one, as after a rotation, nothing covers it.
+                guard isCovered != nil || oldValue == nil else { return }
+                timelineContext.send(viewAction: .sidePanelChanged(isOpen: isCovered ?? false))
             }
             .overlay {
                 // Sits below the bottom-trailing overlay in z-order, so taps on the pill or

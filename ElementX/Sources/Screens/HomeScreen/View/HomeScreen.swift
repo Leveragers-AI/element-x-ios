@@ -14,6 +14,7 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(\.isInSidebar) private var isInSidebar
     @Environment(\.isInSidePanel) private var isInSidePanel
+    @Environment(\.sidePanel) private var sidePanel
     
     @ObservedObject var context: HomeScreenViewModel.Context
     
@@ -50,6 +51,12 @@ struct HomeScreen: View {
                     .onAppear { context.send(viewAction: .multiAccountAnnouncementAppeared) }
             }
             .onAppear { context.send(viewAction: .screenAppeared) }
+            .onChange(of: sidePanel?.isOpen) { _, isOpen in
+                // The panel stays behind the conversation, so the screen only appears once.
+                if isOpen == true {
+                    context.send(viewAction: .screenAppeared)
+                }
+            }
     }
     
     // MARK: - Private
@@ -324,6 +331,7 @@ private struct HomeScreenBloomModifier: ViewModifier {
 /// Leveragers: the logo next to the app name and its signature.
 struct HomeScreenBrand: View {
     @Environment(\.isInSidebar) private var isInSidebar
+    @Environment(\.isInSidePanel) private var isInSidePanel
     
     var body: some View {
         HStack(spacing: isInSidebar ? 8 : 10) {
@@ -333,24 +341,41 @@ struct HomeScreenBrand: View {
                 .clipShape(RoundedRectangle(cornerRadius: isInSidebar ? 6 : 7, style: .continuous))
                 .accessibilityHidden(true)
             
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                // The same sizes as Voice's header.
-                Text(InfoPlistReader.main.bundleDisplayName)
-                    .font(.custom("Sora", size: isInSidebar ? 20 : 28, relativeTo: .title).weight(.bold))
-                    .tracking(-0.2)
-                    .foregroundStyle(.compound.textPrimary)
-                
-                // The iPad sidebar is too narrow for the signature next to the buttons.
-                if !isInSidebar {
-                    Text(UntranslatedL10n.screenRoomlistBrandTagline)
-                        .font(.custom("Sora", size: 13, relativeTo: .subheadline))
-                        .foregroundStyle(.compound.textSecondary)
+            Group {
+                if isInSidePanel {
+                    // The largest text sizes don't leave enough room for the signature.
+                    ViewThatFits(in: .horizontal) {
+                        nameAndTagline
+                        name.minimumScaleFactor(0.5)
+                    }
+                    .lineLimit(1)
+                } else if isInSidebar {
+                    name.fixedSize() // The iPad sidebar is too narrow for the signature next to the buttons.
+                } else {
+                    nameAndTagline.fixedSize()
                 }
             }
-            .fixedSize()
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
         }
+    }
+    
+    private var nameAndTagline: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            name
+            
+            Text(UntranslatedL10n.screenRoomlistBrandTagline)
+                .font(.custom("Sora", size: 13, relativeTo: .subheadline))
+                .foregroundStyle(.compound.textSecondary)
+        }
+    }
+    
+    /// The same sizes as Voice's header.
+    private var name: some View {
+        Text(InfoPlistReader.main.bundleDisplayName)
+            .font(.custom("Sora", size: isInSidebar ? 20 : 28, relativeTo: .title).weight(.bold))
+            .tracking(-0.2)
+            .foregroundStyle(.compound.textPrimary)
     }
 }
 

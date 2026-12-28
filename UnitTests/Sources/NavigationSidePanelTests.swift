@@ -28,6 +28,19 @@ struct NavigationSidePanelTests {
         #expect(sidePanel.isFullWidth)
     }
     
+    @Test("An open panel only covers the conversation in the layouts that have it")
+    func rotateWhileOpen() {
+        sidePanel.open()
+        #expect(sidePanel.isCoveringConversation)
+        
+        sidePanel.isAvailable = false
+        #expect(!sidePanel.isCoveringConversation)
+        #expect(sidePanel.isOpen)
+        
+        sidePanel.isAvailable = true
+        #expect(sidePanel.isCoveringConversation)
+    }
+    
     @Test("Opening the panel while it is still closing keeps the conversation beside it")
     func reopenWhileClosing() {
         sidePanel.close()

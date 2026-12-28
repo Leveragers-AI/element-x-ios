@@ -14,8 +14,14 @@ import SwiftUI
     fileprivate(set) var isOpen = true
     /// Whether the panel takes the whole screen, as there is no conversation to go back to.
     fileprivate(set) var isFullWidth = true
+    /// Whether the current layout has the panel, as the wider ones show the rooms beside the conversation.
+    var isAvailable = true
     /// Whether another room than the displayed one has something new.
     var showsUnreadDot = false
+    
+    var isCoveringConversation: Bool {
+        isOpen && isAvailable
+    }
     
     fileprivate var dragTranslation: CGFloat?
     
@@ -230,7 +236,7 @@ struct NavigationSidePanelButton: View {
 }
 
 extension View {
-    /// Opens the panel by swiping right anywhere on the view.
+    /// Opens the panel by swiping towards the trailing edge anywhere on the view.
     func opensSidePanelOnSwipe(_ sidePanel: NavigationSidePanel?) -> some View {
         gesture(NavigationSidePanelGesture(sidePanel: sidePanel, opens: true))
     }
@@ -263,13 +269,13 @@ private struct NavigationSidePanelGesture: UIGestureRecognizerRepresentable {
         guard let sidePanel, !sidePanel.isOpen || !sidePanel.isFullWidth else { return } // Nothing to go back to.
         
         // In the window, as the dragged content moves along with the finger.
-        let translation = recognizer.translation(in: nil).x
+        let translation = recognizer.translation(in: nil).x * recognizer.trailingDirection
         
         switch recognizer.state {
         case .began, .changed:
             sidePanel.dragTranslation = translation
         case .ended:
-            sidePanel.endDrag(translation: translation, velocity: recognizer.velocity(in: nil).x)
+            sidePanel.endDrag(translation: translation, velocity: recognizer.velocity(in: nil).x * recognizer.trailingDirection)
         case .cancelled, .failed:
             sidePanel.endDrag(translation: 0, velocity: 0)
         default:
@@ -290,7 +296,7 @@ private struct NavigationSidePanelGesture: UIGestureRecognizerRepresentable {
             let velocity = recognizer.velocity(in: nil)
             guard abs(velocity.x) > abs(velocity.y) * 1.2 else { return false }
             // On the panel both directions count, even without effect: otherwise a swipe along a room would open it like a tap.
-            return !opens || (velocity.x > 0 && !isOverScrolledContent(recognizer))
+            return !opens || (velocity.x * recognizer.trailingDirection > 0 && !isOverScrolledContent(recognizer))
         }
         
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -302,12 +308,29 @@ private struct NavigationSidePanelGesture: UIGestureRecognizerRepresentable {
             guard let rootView = recognizer.view else { return false }
             var view = rootView.hitTest(recognizer.location(in: rootView), with: nil)
             while let current = view {
-                if let scrollView = current as? UIScrollView, scrollView.contentOffset.x > -scrollView.adjustedContentInset.left + 1 {
+                if let scrollView = current as? UIScrollView, scrollView.hasContentTowardsLeadingEdge(trailingDirection: recognizer.trailingDirection) {
                     return true
                 }
                 view = current.superview
             }
             return false
+        }
+    }
+}
+
+private extension UIGestureRecognizer {
+    /// The sign of a movement towards the trailing edge, where the panel pushes the conversation: negative in right-to-left languages.
+    var trailingDirection: CGFloat {
+        view?.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+    }
+}
+
+private extension UIScrollView {
+    func hasContentTowardsLeadingEdge(trailingDirection: CGFloat) -> Bool {
+        if trailingDirection > 0 {
+            contentOffset.x > -adjustedContentInset.left + 1
+        } else {
+            contentOffset.x < contentSize.width - bounds.width + adjustedContentInset.right - 1
         }
     }
 }

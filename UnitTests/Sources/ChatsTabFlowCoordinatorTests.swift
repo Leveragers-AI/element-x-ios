@@ -176,15 +176,19 @@ struct ChatsTabFlowCoordinatorTests {
         #expect(detailCoordinator != nil)
     }
     
-    @Test("The room details route for the room shown pushes its details above it")
+    @Test("The room details route for the room shown pushes its details above it and closes the side panel covering it")
     mutating func pushDetails() async throws {
         try await process(route: .room(roomID: "1", via: []), expectedState: .roomList(detailState: .room(roomID: "1")))
         #expect(detailNavigationStack?.rootCoordinator is RoomScreenCoordinator)
         #expect(detailCoordinator != nil)
+        let sidePanel = try #require(splitCoordinator.sidePanel)
+        sidePanel.open()
+        #expect(sidePanel.isOpen)
         
         let unexpectedFulfillment = deferFailure(stateMachineFactory.chatsTabFlowStatePublisher, timeout: .milliseconds(300)) { _ in true }
         chatsTabFlowCoordinator.handleAppRoute(.roomDetails(roomID: "1"), animated: true)
         try await unexpectedFulfillment.fulfill()
+        #expect(!sidePanel.isOpen)
         
         let detailStack = try #require(detailNavigationStack)
         let deferredPush = deferFulfillment(detailStack.observe(\.stackCoordinators.count)) { $0 == 1 }
@@ -205,15 +209,19 @@ struct ChatsTabFlowCoordinatorTests {
         #expect(detailCoordinator != nil)
     }
     
-    @Test("The user profile route closes the room and presents the profile as a sheet")
+    @Test("The user profile route closes the room and presents the profile as a sheet, over the full width side panel")
     mutating func userProfileClearsStack() async throws {
         try await process(route: .roomDetails(roomID: "1"), expectedState: .roomList(detailState: .room(roomID: "1")))
         #expect(detailNavigationStack?.rootCoordinator is RoomDetailsScreenCoordinator)
         #expect(detailCoordinator != nil)
         #expect(splitCoordinator.sheetCoordinator == nil)
+        let sidePanel = try #require(splitCoordinator.sidePanel)
+        #expect(!sidePanel.isOpen)
         
         try await process(route: .userProfile(userID: "alice"), expectedState: .userProfileScreen)
-        #expect(detailNavigationStack?.rootCoordinator == nil)
+        #expect(detailCoordinator == nil)
+        #expect(sidePanel.isOpen)
+        #expect(sidePanel.isFullWidth)
         let sheetStackCoordinator = try #require(splitCoordinator.sheetCoordinator as? NavigationStackCoordinator, "There should be a navigation stack presented as a sheet.")
         #expect(sheetStackCoordinator.rootCoordinator is UserProfileScreenCoordinator)
     }

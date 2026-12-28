@@ -380,6 +380,7 @@ private struct NavigationSplitCoordinatorView: View {
         }
         .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
             navigationSplitCoordinator.isShowingDetailBesideSidebar = sizeClass != .compact
+            navigationSplitCoordinator.sidePanel?.isAvailable = sizeClass == .compact
         }
         .onChange(of: navigationSplitCoordinator.columnVisibility) { oldValue, _ in
             // Preserve the current column visibility when backgrounding the app
