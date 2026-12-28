@@ -991,6 +991,22 @@ final class ComposerToolbarViewModelTests {
         #expect(viewModel.state.voiceMessageReply == nil)
     }
     
+    @Test("Sending a voice message keeps the text being written, and sending the text then clears it")
+    func sendVoiceMessageWhileWriting() {
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.context.plainComposerText = .init(string: "Hello")
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        #expect(viewModel.state.isVoiceMessageModeActivated)
+        
+        viewModel.process(timelineAction: .clear)
+        #expect(viewModel.state.composerMode == .default)
+        #expect(viewModel.context.plainComposerText.string == "Hello")
+        
+        viewModel.process(timelineAction: .clear)
+        #expect(viewModel.context.plainComposerText.string.isEmpty)
+    }
+    
     @Test
     func cancellingReplyKeepsVoiceMessage() {
         viewModel.process(timelineAction: .setMode(mode: replyMode))

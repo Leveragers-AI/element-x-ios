@@ -309,8 +309,12 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 handleLoadDraft(draft)
                 draftService.clearVolatileDraft()
             } else {
+                // Leveragers: only the voice message was sent, not the text waiting behind it.
+                let keepsText = state.isVoiceMessageModeActivated
                 set(mode: .default)
-                set(text: "")
+                if !keepsText {
+                    set(text: "")
+                }
             }
         }
     }
