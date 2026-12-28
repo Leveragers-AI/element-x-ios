@@ -102,6 +102,7 @@ extension ClientProxyMock {
         leveragersMemberAvatarsRoomIDReturnValue = [:]
         leveragersVoiceTokenReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         makeLeveragersVoiceChannelReturnValue = VoiceMatrixChannelMock()
+        makeStepLineLinkReturnValue = StepLineLinkMock()
         unreadFromEventIDRoomIDReturnValue = configuration.unreadFromEventID
         markRoomAsUnreadRoomIDFromEventIDReturnValue = .success(())
         hasDevicesToVerifyAgainstReturnValue = .success(true)
