@@ -302,7 +302,7 @@ protocol ClientProxyProtocol: AnyObject {
     func makeLeveragersVoiceChannel() -> MatrixVoiceChannel
     
     /// Leveragers: the device messages that carry what the agents are doing.
-    func makeStepLineLink() -> any StepLineLinkProtocol
+    func makeStepLineLink() -> StepLineLinkProtocol
     
     /// Leveragers: the agents chosen for the rooms of this account.
     var roomAgentStore: RoomAgentStore { get }

@@ -4463,14 +4463,14 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
 
     private let makeStepLineLinkReturnValueLock = NSLock()
-    private nonisolated(unsafe) var makeStepLineLinkUnderlyingReturnValue: (any StepLineLinkProtocol)!
-    var makeStepLineLinkReturnValue: (any StepLineLinkProtocol)! {
+    private nonisolated(unsafe) var makeStepLineLinkUnderlyingReturnValue: StepLineLinkProtocol!
+    var makeStepLineLinkReturnValue: StepLineLinkProtocol! {
         get { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue } }
         set { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var makeStepLineLinkClosure: (() -> any StepLineLinkProtocol)?
+    nonisolated(unsafe) var makeStepLineLinkClosure: (() -> StepLineLinkProtocol)?
 
-    func makeStepLineLink() -> any StepLineLinkProtocol {
+    func makeStepLineLink() -> StepLineLinkProtocol {
         makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount += 1 }
         if let makeStepLineLinkClosure = makeStepLineLinkClosure {
             return makeStepLineLinkClosure()
