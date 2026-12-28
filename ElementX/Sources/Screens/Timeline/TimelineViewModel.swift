@@ -1133,9 +1133,11 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             pillContext.viewState = .reference(displayText: PillUtilities.roomPillDisplayText(roomName: roomSummary?.name, rawRoomText: id))
         }
     }
-    
-    // MARK: - User Indicators
-    
+}
+
+// MARK: - User Indicators
+
+extension TimelineViewModel {
     private func showFocusLoadingIndicator() {
         userIndicatorController.submitIndicator(UserIndicator(id: Constants.focusTimelineToastIndicatorID,
                                                               type: .toast(progress: .indeterminate),
