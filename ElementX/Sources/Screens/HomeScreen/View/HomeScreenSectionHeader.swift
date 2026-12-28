@@ -47,8 +47,8 @@ struct HomeScreenSectionHeader: View {
                     .foregroundStyle(.compound.iconTertiary)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
             }
-            .padding(.horizontal, isInSidePanel ? 20 : 16)
-            .padding(.top, isInSidePanel ? 20 : 28)
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
             .padding(.bottom, isInSidePanel ? 6 : 2)
             .contentShape(Rectangle())
         }

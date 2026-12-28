@@ -21,12 +21,9 @@ struct HomeScreenRoomCell: View {
     let mediaProvider: MediaProviderProtocol!
     let action: (HomeScreenViewAction) -> Void
     
-    private var verticalInsets: CGFloat {
-        isInSidePanel ? 9 : 14
-    }
-    
+    // In the side panel, the row is inset as a whole: see `HomeScreenRoomCellButtonStyle`.
     private var horizontalInsets: CGFloat {
-        isInSidePanel ? 10 : 16
+        isInSidePanel ? 8 : 16
     }
     
     var body: some View {
@@ -35,11 +32,11 @@ struct HomeScreenRoomCell: View {
                 action(.selectRoom(roomIdentifier: roomID))
             }
         } label: {
-            HStack(spacing: isInSidePanel ? 12 : 14) {
+            HStack(spacing: 14) {
                 avatar
                 
                 content
-                    .padding(.vertical, verticalInsets)
+                    .padding(.vertical, 14)
             }
             .padding(.horizontal, horizontalInsets)
             .accessibilityElement(children: .combine)
@@ -53,7 +50,7 @@ struct HomeScreenRoomCell: View {
     private var avatar: some View {
         if dynamicTypeSize < .accessibility3 {
             RoomAvatarImage(avatar: room.avatar,
-                            avatarSize: .room(on: isInSidePanel ? .messageForwarding : .chats),
+                            avatarSize: .room(on: .chats),
                             mediaProvider: mediaProvider)
                 .dynamicTypeSize(dynamicTypeSize < .accessibility1 ? dynamicTypeSize : .accessibility1)
                 .accessibilityHidden(true)
@@ -201,9 +198,9 @@ struct HomeScreenRoomCellButtonStyle: ButtonStyle {
         if isInSidePanel {
             configuration.label
                 .background(isSelected || configuration.isPressed ? Color.compound.bgSubtleSecondary : .clear,
-                            in: .rect(cornerRadius: 14, style: .continuous))
+                            in: .rect(cornerRadius: 16, style: .continuous))
                 .contentShape(.rect)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 8)
         } else {
             fullWidthRow(configuration)
         }
