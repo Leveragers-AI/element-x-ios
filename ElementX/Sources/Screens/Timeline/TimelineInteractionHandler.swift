@@ -230,10 +230,6 @@ class TimelineInteractionHandler {
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))
         }
-        
-        if action.switchToDefaultComposer {
-            actionsSubject.send(.composer(action: .setMode(mode: .default)))
-        }
     }
     
     private func processEditMessageEvent(_ messageTimelineItem: EventBasedMessageTimelineItemProtocol) {

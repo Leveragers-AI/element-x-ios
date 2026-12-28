@@ -159,6 +159,27 @@ struct TimelineInteractionHandlerTests {
         #expect(loadedSourceURLs == [Self.firstSourceURL, Self.secondSourceURL, Self.firstSourceURL])
     }
     
+    // MARK: - Item menu
+    
+    @Test("Copying or forwarding a message leaves the reply, the edit or the voice message of the composer")
+    func menuActionWhileComposing() {
+        let handler = makeHandler(timelineItems: [Self.textMessage])
+        var composerActionsCount = 0
+        let cancellable = handler.actions.sink { action in
+            if case .composer = action {
+                composerActionsCount += 1
+            }
+        }
+        
+        handler.handleTimelineItemMenuAction(.copy, itemID: Self.textMessage.id)
+        handler.handleTimelineItemMenuAction(.forward(itemID: Self.textMessage.id), itemID: Self.textMessage.id)
+        #expect(composerActionsCount == 0)
+        
+        handler.handleTimelineItemMenuAction(.reply(isThread: false), itemID: Self.textMessage.id)
+        #expect(composerActionsCount == 1)
+        withExtendedLifetime(cancellable) { }
+    }
+    
     // MARK: - Voice message recording
     
     @Test

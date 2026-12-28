@@ -90,6 +90,15 @@ struct CallVisualStateTests {
         #expect(PillRelease(edge: .bottom, travel: -400, height: 800) == .move(to: .top))
     }
     
+    @Test("At the bottom, the pill stays above the composer, however tall, and below the room's title")
+    func pillAboveComposer() {
+        let container = CGRect(x: 0, y: 60, width: 400, height: 760)
+        #expect(PillClearance.bottom(composerTop: nil, container: container) == 68)
+        #expect(PillClearance.bottom(composerTop: 790, container: container) == 68)
+        #expect(PillClearance.bottom(composerTop: 700, container: container) == 128)
+        #expect(PillClearance.bottom(composerTop: 100, container: container) == 628)
+    }
+    
     @Test("The microphone button waits until the agent can listen")
     func microphoneButton() {
         #expect(makeVisual(.init()).canToggleMic)

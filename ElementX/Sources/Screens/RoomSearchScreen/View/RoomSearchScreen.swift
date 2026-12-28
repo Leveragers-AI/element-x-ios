@@ -38,6 +38,7 @@ struct RoomSearchScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         // Not `.searchable`: once active it hides the back button and the title.
         .backportSafeAreaBar(edge: .top) { searchField }
+        .makesRoomForCallPill()
         .onAppear {
             // A search picked up again shows its results rather than the keyboard.
             if !hasAppeared, !context.viewState.isSearching {

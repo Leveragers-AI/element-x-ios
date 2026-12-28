@@ -57,6 +57,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private var paginateForwardsTask: Task<Void, Never>?
     @CancellableTask private var particleEffectTask: Task<Void, Never>?
     
+    /// Leveragers: an older message, loaded again, isn't a new one.
+    private var newestMessageDate: Date?
+    
     private let reactionEffectsStartDate = Date()
     private var playedReactionEffects: Set<ReactionSender> = []
     @CancellableTask private var pendingReactionEffectTask: Task<Void, Never>?
@@ -992,7 +995,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         updateHasNewMessagesAtBottom(with: timelineItemsDictionary)
-        updateLastMessage(LastMessage(timelineItems.last))
+        updateLastMessage(LastMessage(timelineItems.last), isSwitchingTimelines: isSwitchingTimelines)
         
         state.timelineState.itemsDictionary = timelineItemsDictionary
         state.timelineState.recomputeReadMarkerUniqueID()
@@ -1475,16 +1478,21 @@ private extension TimelineViewModel {
     }
     
     /// The message of the agent takes the place of what it said it was doing.
-    func updateLastMessage(_ lastMessage: LastMessage?) {
-        let isNew = if let previous = state.lastMessage {
-            lastMessage.map { $0.date > previous.date } ?? false
+    func updateLastMessage(_ lastMessage: LastMessage?, isSwitchingTimelines: Bool) {
+        state.lastMessage = lastMessage
+        guard let lastMessage else { return }
+        
+        let isNew = if let newestMessageDate {
+            lastMessage.date > newestMessageDate
         } else {
-            !state.timelineState.itemsDictionary.isEmpty
+            // The first one: written just now in a new room, or an old one that took time to load.
+            !state.timelineState.itemsDictionary.isEmpty && lastMessage.date.timeIntervalSinceNow > -60
         }
-        if isNew, let lastMessage, lastMessage.senderID == state.stepLines?.agentID {
+        newestMessageDate = max(lastMessage.date, newestMessageDate ?? .distantPast)
+        
+        if isNew, !isSwitchingTimelines, state.timelineState.isLive, lastMessage.senderID == state.stepLines?.agentID {
             state.stepLines?.agentHasWritten()
         }
-        state.lastMessage = lastMessage
     }
     
     /// The start of the room follows the agent chosen for it.

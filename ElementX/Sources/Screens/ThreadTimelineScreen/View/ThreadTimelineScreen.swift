@@ -47,6 +47,7 @@ struct ThreadTimelineScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     composer
+                        .staysBelowCallPill() // Leveragers Voice
                         .padding(.top, 8)
                         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
                         .environmentObject(timelineContext)

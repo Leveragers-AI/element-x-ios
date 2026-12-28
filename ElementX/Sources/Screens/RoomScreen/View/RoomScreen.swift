@@ -122,6 +122,7 @@ struct RoomScreen: View {
                     }
                     
                     composer
+                        .staysBelowCallPill() // Leveragers Voice
                         .padding(.top, 8)
                         .environmentObject(timelineContext)
                         .environment(\.timelineContext, timelineContext)

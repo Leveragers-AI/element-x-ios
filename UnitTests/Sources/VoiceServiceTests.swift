@@ -206,6 +206,32 @@ final class VoiceServiceTests {
         #expect(channel.sentMessages.count == 2, "the rooms, before the call and after it")
     }
     
+    /// Neither the microphone nor an answer: the call ends by itself and waits to be closed.
+    @Test("A call that failed no longer keeps the sync going in the background")
+    func failedCallThroughLink() async throws {
+        network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"https://one.leveragers.com/voice","account":"@voice:one.example.com"}"#)
+        let channel = VoiceMatrixChannelMock()
+        let jane = clientProxy("@jane:one.example.com", token: "jane's")
+        jane.deviceID = "PHONE"
+        jane.makeLeveragersVoiceChannelReturnValue = channel
+        activeClientProxy = jane
+        let service = makeService()
+        service.accountDidChange()
+        await eventually { channel.sentMessages.count == 1 }
+        let message = try #require(channel.sentMessages.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.content.utf8)) as? [String: Any] })
+        try channel.receive(sealedAnswer(#"{"topics":[{"label":"\#(atlas)","name":"Room"}]}"#, to: message), from: "@voice:one.example.com")
+        await eventually { self.callState.callableRoomIDs == [self.atlas] }
+        
+        callState.requestCall(roomID: atlas)
+        #expect(callState.needsSync)
+        
+        await eventually(timeout: .seconds(20)) { !self.callState.needsSync }
+        #expect(callState.isCallOpen, "its screen still tells what happened")
+        navigationRootCoordinator.setOverlayCoordinator(nil)
+        #expect(!callState.isCallOpen)
+        withExtendedLifetime(service) { }
+    }
+    
     @Test("The link is dropped with the account")
     func switchAccountDuringLink() async {
         network["https://login.leveragers.com/v/one.example.com.json"] = .answer(200, #"{"v":1,"server":"https://one.leveragers.com/voice","account":"@voice:one.example.com"}"#)

@@ -84,16 +84,6 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
         self
     }
     
-    /// Whether the item should cancel a reply/edit occurring in the composer.
-    var switchToDefaultComposer: Bool {
-        switch self {
-        case .reply, .edit, .addCaption, .editCaption, .editPoll:
-            false
-        default:
-            true
-        }
-    }
-    
     /// Whether the action should be shown for an item that failed to send.
     var canAppearInFailedEcho: Bool {
         switch self {

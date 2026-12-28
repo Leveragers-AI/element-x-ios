@@ -6,8 +6,8 @@
 //
 
 import Combine
-import Foundation
 import Observation
+import SwiftUI
 
 @MainActor @Observable
 final class VoiceCallState {
@@ -23,6 +23,11 @@ final class VoiceCallState {
     var needsSync: Bool {
         needsSyncSubject.value
     }
+    
+    /// The edge of the screen where the call's pill floats, while there is one.
+    var pillEdge: VerticalEdge?
+    /// The top of each composer on screen, which the pill stays above.
+    var composerTops: [UUID: CGFloat] = [:]
     
     var callableRoomIDs: Set<String> = [] {
         didSet { callableRoomIDsSubject.send(callableRoomIDs) }
@@ -53,6 +58,12 @@ final class VoiceCallState {
     func callOpened(roomID: String, needsSync: Bool = false) {
         openCallRoomID = roomID
         isCallOpen = true
+        needsSyncSubject.send(needsSync)
+    }
+    
+    /// A call that failed stays open until the person closes it, without needing the sync any more.
+    func callConnectionChanged(needsSync: Bool) {
+        guard isCallOpen, needsSync != self.needsSync else { return }
         needsSyncSubject.send(needsSync)
     }
     
