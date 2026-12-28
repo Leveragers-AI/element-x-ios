@@ -18,6 +18,8 @@ struct RoomScreenCoordinatorParameters {
     var focussedEvent: FocusEvent?
     /// Leveragers: the message the room was marked as unread from.
     var unreadFromEventID: String?
+    /// Leveragers: what the user had read before opening the room, `nil` if that isn't known yet.
+    var readReceipt: ReplyStart.ReadReceipt?
     var sharedText: String?
     let timelineController: TimelineControllerProtocol
     let mediaPlayerProvider: MediaPlayerProviderProtocol
@@ -84,6 +86,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         timelineViewModel = TimelineViewModel(roomProxy: parameters.roomProxy,
                                               focussedEventID: parameters.focussedEvent?.eventID,
                                               unreadFromEventID: parameters.unreadFromEventID,
+                                              readReceipt: parameters.readReceipt,
                                               timelineController: parameters.timelineController,
                                               userSession: parameters.userSession,
                                               mediaPlayerProvider: parameters.mediaPlayerProvider,

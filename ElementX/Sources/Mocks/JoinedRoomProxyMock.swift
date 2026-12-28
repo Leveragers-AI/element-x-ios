@@ -39,6 +39,7 @@ struct JoinedRoomProxyMockConfiguration {
     var knockRequestsState: KnockRequestsState = .loaded([])
     var ownUserID = RoomMemberProxyMock.mockMe.userID
     var inviter: RoomMemberProxyProtocol?
+    var ownReadReceipt: ReplyStart.ReadReceipt?
     
     var shouldUseAutoUpdatingTimeline = false
     
@@ -89,6 +90,7 @@ extension JoinedRoomProxyMock {
         
         flagAsUnreadReturnValue = .success(())
         markAsReadReceiptTypeReturnValue = .success(())
+        loadOwnReadReceiptReturnValue = configuration.ownReadReceipt
         flagAsFavouriteReturnValue = .success(())
         
         applyPowerLevelChangesReturnValue = .success(())

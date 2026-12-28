@@ -119,6 +119,9 @@ protocol JoinedRoomProxyProtocol: RoomProxyProtocol {
     
     func markAsRead(receiptType: ReceiptType) async -> Result<Void, RoomProxyError>
     
+    /// Leveragers: the latest message the user has read on any of their devices, `nil` if that isn't known.
+    func loadOwnReadReceipt() async -> ReplyStart.ReadReceipt?
+    
     /// https://spec.matrix.org/v1.9/client-server-api/#typing-notifications
     @discardableResult func sendTypingNotification(isTyping: Bool) async -> Result<Void, RoomProxyError>
     
