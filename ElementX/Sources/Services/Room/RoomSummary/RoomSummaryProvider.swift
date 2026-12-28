@@ -318,6 +318,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         var attributedLastMessage: AttributedString?
         var lastMessageDate: Date?
         var lastMessageState: RoomSummary.LastMessageState?
+        var lastMessageSenderID: String?
         
         if let latestRoomMessage = roomDetails.latestEvent {
             switch latestRoomMessage {
@@ -335,6 +336,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                     lastMessageState = nil
                 }
             case .remote(let timestamp, let senderID, let isOwn, let profile, let content):
+                lastMessageSenderID = senderID
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                 attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
@@ -396,7 +398,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            isMarkedUnread: roomInfo.isMarkedUnread,
                            isFavourite: roomInfo.isFavourite,
                            isTombstoned: roomInfo.successorRoom != nil,
-                           isLowPriority: roomInfo.isLowPriority)
+                           isLowPriority: roomInfo.isLowPriority,
+                           lastMessageSenderID: lastMessageSenderID)
     }
     
     private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary], eventStringBuilder: RoomEventStringBuilder) async -> CollectionDifference<RoomSummary>? {

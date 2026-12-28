@@ -36,6 +36,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let roomSummaryProvider: RoomSummaryProviderProtocol?
+    private let agentsAtWork: AgentsAtWork
     
     private var actionsSubject: PassthroughSubject<HomeScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<HomeScreenViewModelAction, Never> {
@@ -58,6 +59,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         spaceFilterSubject = CurrentValueSubject<SpaceServiceFilter?, Never>(nil)
         
         roomSummaryProvider = userSession.clientProxy.roomSummaryProvider
+        let stepLineSwitch = StepLineSwitch.shared(for: userSession)
+        agentsAtWork = AgentsAtWork { await stepLineSwitch.mainAgent() }
         
         let storedWebRoomListSections = userSettings.account.webRoomListSectionsData.flatMap { try? JSONDecoder().decode(WebRoomListSections.self, from: $0) }
         webRoomListSections = storedWebRoomListSections ?? .empty
@@ -146,6 +149,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .store(in: &cancellables)
         
         setupInvitesSubscription()
+        setupAgentsAtWork()
         
         userSettings.app.hasSeenNewSoundBannerPublisher
             .sink { [weak self] hasSeenNewSoundBanner in
@@ -523,6 +527,20 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         }
     }
     
+    /// Leveragers: every room is followed, whatever the search or the filters show.
+    private func setupAgentsAtWork() {
+        userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.agentsAtWork.update(with: $0) }
+            .store(in: &cancellables)
+        
+        agentsAtWork.namesPublisher
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateRooms() }
+            .store(in: &cancellables)
+    }
+    
     private func updateRooms() {
         guard let roomSummaryProvider else {
             MXLog.error("Room summary provider unavailable")
@@ -539,9 +557,10 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         }
         
         for summary in summaries {
-            let room = HomeScreenRoom(summary: summary,
+            var room = HomeScreenRoom(summary: summary,
                                       showAllActivity: userSettings.account.showAllRoomListActivity,
                                       seenInvites: seenInvites)
+            room.workingAgentName = agentsAtWork.namesPublisher.value[summary.id]
             rooms.append(room)
         }
         

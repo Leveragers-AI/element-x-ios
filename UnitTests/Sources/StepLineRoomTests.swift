@@ -218,10 +218,52 @@ struct StepLineRoomTests {
         await wait { room.line == nil }
     }
     
+    @Test("The dots of an agent that has written come back only later, or at once for a new job")
+    func agentGoesOnAfterItsMessage() async {
+        let room = makeRoom(backInterval: .milliseconds(20))
+        room.setAgentWorking(true)
+        #expect(!room.mayBeDone)
+        room.agentHasWritten()
+        #expect(room.mayBeDone)
+        // The typing signal goes on: it isn't a new job.
+        room.setAgentWorking(true)
+        #expect(room.mayBeDone)
+        await wait { !room.mayBeDone }
+        #expect(room.isAgentWorking)
+        
+        room.agentHasWritten()
+        room.setAgentWorking(false)
+        #expect(room.mayBeDone)
+        room.setAgentWorking(true)
+        #expect(!room.mayBeDone)
+    }
+    
+    @Test("A job counts from its start, even when the typing signal stops before its end")
+    func durationOfAJob() async throws {
+        let room = makeRoom()
+        room.setOnScreen(true, screen: screen)
+        await wait { !link.requests.isEmpty }
+        #expect(room.workingSince == nil)
+        room.setAgentWorking(true)
+        let start = try #require(room.workingSince)
+        try say(1, "Je relis le devis")
+        await wait { room.line != nil }
+        room.setAgentWorking(false)
+        room.setAgentWorking(true)
+        #expect(room.workingSince == start)
+        
+        room.agentHasWritten()
+        room.setAgentWorking(false)
+        room.setAgentWorking(true)
+        #expect(try #require(room.workingSince) > start)
+    }
+    
     // MARK: - Helpers
     
-    private func makeRoom(awayInterval: Duration = .seconds(300), mainAgent: String? = "@camille.main:example.com") -> StepLineRoom {
-        let room = StepLineRoom(roomID: roomID, userID: personID, link: link, awayInterval: awayInterval, notificationCenter: notificationCenter) {
+    private func makeRoom(awayInterval: Duration = .seconds(300),
+                          backInterval: Duration = .seconds(5),
+                          mainAgent: String? = "@camille.main:example.com") -> StepLineRoom {
+        let room = StepLineRoom(roomID: roomID, userID: personID, link: link, awayInterval: awayInterval, backInterval: backInterval, notificationCenter: notificationCenter) {
             mainAgent.flatMap(AgentAccount.init(userID:))
         }
         members.send([personID, agentID, "@morgane:example.com"])

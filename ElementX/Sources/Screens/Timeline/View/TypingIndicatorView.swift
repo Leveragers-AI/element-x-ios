@@ -44,11 +44,11 @@ struct TypingIndicatorView: View {
         context?.viewState.stepLines?.line
     }
     
-    /// Leveragers: the agent that says what it is doing, or is about to: only its dots until the first sentence. Not below what
-    /// it has just written: it types until the end of its turn, and the dots would come and go under its answer.
+    /// Leveragers: the agent that says what it is doing, or is about to: only its dots until the first sentence. Not just after
+    /// it has written: it types a moment more after its last message, and the dots would flash below.
     private var agentAtWork: String? {
         guard let stepLines = context?.viewState.stepLines, let agentID = stepLines.agentID else { return nil }
-        return stepLine != nil || stepLines.isWithAgentOnly && stepLines.isAgentWorking && !joinsLastMessage(agentID) ? agentID : nil
+        return stepLine != nil || stepLines.isWithAgentOnly && stepLines.isAgentWorking && !stepLines.mayBeDone ? agentID : nil
     }
     
     private func agentName(_ agentID: String) -> String {
@@ -63,9 +63,10 @@ struct TypingIndicatorView: View {
     @ViewBuilder
     private var bubble: some View {
         if let agentAtWork {
-            AgentBubble(agentID: agentAtWork,
-                        line: stepLine,
-                        joinsLastMessage: joinsLastMessage(agentAtWork))
+            AgentStepView(agentID: agentAtWork,
+                          line: stepLine,
+                          workingSince: context?.viewState.stepLines?.workingSince,
+                          joinsLastMessage: joinsLastMessage(agentAtWork))
                 .padding(.horizontal, -cellMargin)
                 .transition(.opacity)
                 .accessibilityElement(children: .ignore)
@@ -188,6 +189,7 @@ struct TypingDotsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var size: CGFloat = 6
+    var color: Color = .compound.textPrimary
     
     // Element Web's `lv-frappe` animation: dots 6 pt wide, 10 pt apart, one wave every 1.33 s.
     private static let period = 1.33
@@ -195,7 +197,7 @@ struct TypingDotsView: View {
     private let restingOpacities = [0.35, 0.6, 0.85]
     
     var body: some View {
-        if reduceMotion {
+        if reduceMotion || ProcessInfo.isRunningTests {
             dots { index in (opacity: restingOpacities[index], lift: 0) }
         } else {
             SwiftUI.TimelineView(.animation) { timeline in
@@ -212,7 +214,7 @@ struct TypingDotsView: View {
             ForEach(0..<3) { index in
                 let style = style(index)
                 Circle()
-                    .fill(.compound.textPrimary)
+                    .fill(color)
                     .frame(width: size, height: size)
                     .opacity(style.opacity)
                     .scaleEffect(1 + 0.25 * style.lift)
@@ -230,14 +232,15 @@ struct TypingDotsView: View {
     }
 }
 
-/// Leveragers: the bubble stands where the agent's next message will come. Its avatar, name, margins, insets and corners are those of
-/// ``TimelineItemBubbledStylerView``, to be changed with them.
-struct AgentBubble: View {
+/// Leveragers: a line of text without a bubble, that nobody takes for an answer. It stands where the agent's next message will come:
+/// its avatar, name, margins and insets are those of ``TimelineItemBubbledStylerView``, to be changed with them.
+struct AgentStepView: View {
     @Environment(\.timelineContext) private var context
     
     let agentID: String
     /// `nil` until the agent says what it is doing: the dots alone.
     let line: String?
+    let workingSince: Date?
     /// The agent wrote the last message: the next one joins it, without avatar nor name.
     let joinsLastMessage: Bool
     
@@ -252,8 +255,7 @@ struct AgentBubble: View {
                     .zIndex(1)
             }
             
-            StepLineBubble(line: line)
-                .environment(\.timelineGroupStyle, joinsLastMessage ? .last : .single)
+            StepLineView(line: line, workingSince: workingSince)
                 .padding(.top, !joinsLastMessage && isDM ? 8 : 0)
                 .padding(.leading, isDM ? 8 : 16)
                 .padding(.trailing, 56)
@@ -287,73 +289,128 @@ struct AgentBubble: View {
     }
 }
 
-/// Leveragers: the sentence takes its final width at once and only the bubble around it moves, so that no word changes line on
-/// the way. The room of the tallest one stays: the messages above don't move from one sentence to the next.
-private struct StepLineBubble: View {
+/// Leveragers: the dots never stop, they say that the agent works; the sentence beside them says on what. The room of the tallest
+/// sentence stays: the messages above don't move from one to the next.
+private struct StepLineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     let line: String?
+    let workingSince: Date?
     @State private var tallest: CGFloat = 0
     
-    /// One pass of the light over the text, as in Element Web.
-    private let period = 2.6
-    
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            sentence
-                .id(line)
-                .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 9)),
-                                                                   removal: .opacity.combined(with: .offset(y: -9))))
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            dots
+            
+            if let line {
+                ZStack(alignment: .topLeading) {
+                    StepSentence(text: line)
+                        .id(line)
+                        .transition(reduceMotion ? .identity : SentenceTransition.oneAtATime)
+                }
+                .animation(reduceMotion ? nil : SentenceTransition.appearing, value: line)
+                
+                if let workingSince {
+                    elapsed(since: workingSince)
+                }
+            }
         }
-        .padding(.horizontal, 4) // Like the text of a message, in addition to the insets.
-        .bubbleBackground(isOutgoing: false,
-                          insets: .init(top: 10, leading: 14, bottom: 10, trailing: 14),
-                          color: .compound._bgBubbleIncoming)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: line)
+        // Where the text of a message starts in its bubble.
+        .padding(.leading, 18)
+        .padding(.vertical, 10)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tallest = max(tallest, $0) }
         .frame(minHeight: tallest, alignment: .top)
     }
     
-    @ViewBuilder
-    private var sentence: some View {
-        if let line {
-            if reduceMotion {
-                text(line, wave: nil)
-                    .foregroundStyle(.compound.textSecondary)
-            } else {
-                SwiftUI.TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
-                    let time = timeline.date.timeIntervalSinceReferenceDate
-                    let center = -0.4 + 1.8 * time.truncatingRemainder(dividingBy: period) / period
-                    text(line, wave: time)
-                        .foregroundStyle(LinearGradient(colors: [.compound.textSecondary, .compound.textPrimary, .compound.textSecondary],
-                                                        startPoint: UnitPoint(x: center - 0.3, y: 0.5),
-                                                        endPoint: UnitPoint(x: center + 0.3, y: 0.5)))
-                }
+    /// On the first line of the sentence.
+    private var dots: some View {
+        Text(verbatim: " ")
+            .font(.compound.bodyLG)
+            .hidden()
+            .frame(width: 26)
+            .overlay { TypingDotsView() }
+    }
+    
+    /// After a minute, how long the job has lasted: a step that lasts never looks frozen.
+    private func elapsed(since date: Date) -> some View {
+        SwiftUI.TimelineView(.periodic(from: date, by: 60)) { timeline in
+            let minutes = Int(timeline.date.timeIntervalSince(date) / 60)
+            if minutes >= 1 {
+                Text(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .abbreviated)))
+                    .font(.compound.bodySM)
+                    .monospacedDigit()
+                    .foregroundStyle(StepSentence.color(lit: 0))
+                    .fixedSize()
             }
+        }
+        .layoutPriority(1)
+    }
+}
+
+/// Leveragers: a wide, soft light, of the same width whatever the sentence, crosses it, then rests before it comes back.
+private struct StepSentence: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    let text: String
+    @State private var shownAt = Date.now
+    @State private var width: CGFloat = 0
+    
+    // As in Element Web.
+    private static let period = 2.8
+    private static let crossing = 0.72
+    private static let delay = 0.6
+    private static let curve = UnitCurve.bezier(startControlPoint: .init(x: 0.4, y: 0.1), endControlPoint: .init(x: 0.6, y: 0.9))
+    private static let halfLight: CGFloat = 88
+    private static let light = Gradient(stops: [(-88, 0), (-66, 0.12), (-40, 0.5), (-16, 0.88), (0, 1), (16, 0.88), (40, 0.5), (66, 0.12), (88, 0)]
+        .map { Gradient.Stop(color: color(lit: $0.1), location: ($0.0 + halfLight) / (2 * halfLight)) })
+    
+    var body: some View {
+        if reduceMotion || ProcessInfo.isRunningTests {
+            sentence
+                .foregroundStyle(Self.color(lit: 0))
         } else {
-            Text(verbatim: " ")
-                .font(.compound.bodyLG)
-                .hidden()
-                .frame(width: 18)
-                .overlay { TypingDotsView(size: 4).opacity(0.8) }
+            SwiftUI.TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+                let center = center(at: timeline.date)
+                sentence
+                    .foregroundStyle(LinearGradient(gradient: Self.light,
+                                                    startPoint: UnitPoint(x: (center - Self.halfLight) / max(width, 1), y: 0.5),
+                                                    endPoint: UnitPoint(x: (center + Self.halfLight) / max(width, 1), y: 0.5)))
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
     }
     
-    /// The dots are part of the text and end the sentence, on its line: they follow its last word wherever it falls, and what
-    /// separates them never breaks the line. They keep moving when the sentence does not, so that a step that lasts never looks frozen.
-    private func text(_ line: String, wave time: TimeInterval?) -> some View {
-        let dots = (0..<3).reduce(Text(verbatim: String(line.suffix(1))).kerning(8)) { text, index in
-            let lift = time.map { TypingDotsView.lift(at: $0, dot: index) }
-            let gap = index == 0 ? Text(verbatim: "\u{2060}") : Text(verbatim: "\u{00A0}").font(.system(size: 10))
-            return text + gap + Text(Image(systemName: "circle.fill"))
-                .font(.system(size: 3.5))
-                .baselineOffset(0.5 + 2.5 * (lift ?? 0))
-                .foregroundStyle(Color.compound.textPrimary.opacity(lift.map { 0.35 + 0.45 * $0 } ?? 0.5))
-        }
-        return (Text(verbatim: String(line.dropLast())) + dots)
+    /// From 0, the colour at rest, to 1, in the middle of the light.
+    static func color(lit: Double) -> Color {
+        .compound.textPrimary.opacity(0.66 + 0.34 * lit)
+    }
+    
+    private var sentence: some View {
+        Text(text)
             .font(.compound.bodyLG)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    private func center(at date: Date) -> CGFloat {
+        let time = max(0, date.timeIntervalSince(shownAt) - Self.delay)
+        let progress = Self.curve.value(at: min(time.truncatingRemainder(dividingBy: Self.period) / Self.period / Self.crossing, 1))
+        return -120 + (width + 240) * progress
+    }
+}
+
+/// Leveragers: a sentence comes out of a light blur and goes back into it.
+struct SentenceTransition: Transition {
+    static let appearing = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.38)
+    /// The next one comes once the last one is gone.
+    static let oneAtATime = AnyTransition.asymmetric(insertion: .init(Self().animation(appearing.delay(0.17))),
+                                                     removal: .init(Self().animation(.easeIn(duration: 0.17))))
+    
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .blur(radius: phase.isIdentity ? 0 : 4)
+            .offset(y: phase == .willAppear ? 3 : phase == .didDisappear ? -2 : 0)
     }
 }
 
@@ -368,5 +425,21 @@ struct TypingIndicatorView_Previews: PreviewProvider, TestablePreview {
             TypingIndicatorView(typingMembers: TypingMembersObservableObject(members: ["Alice with her very long display name", "Bob", "Charlie", "Dan", "Frannie"]))
         }
         .frame(width: 300)
+    }
+}
+
+struct AgentStepView_Previews: PreviewProvider, TestablePreview {
+    static var previews: some View {
+        VStack(spacing: 16) {
+            step(nil)
+            step("Je relis les trois devis")
+            step("Je compare les prix et les délais de livraison annoncés par chaque cuisiniste", workingFor: 130)
+            step("Je vérifie les garanties", joinsLastMessage: true)
+        }
+        .previewLayout(.sizeThatFits)
+    }
+    
+    static func step(_ line: String?, workingFor duration: TimeInterval = 0, joinsLastMessage: Bool = false) -> some View {
+        AgentStepView(agentID: "Kimi", line: line, workingSince: .now.addingTimeInterval(-duration), joinsLastMessage: joinsLastMessage)
     }
 }

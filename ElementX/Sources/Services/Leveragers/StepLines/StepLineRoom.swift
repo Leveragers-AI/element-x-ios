@@ -19,6 +19,10 @@ import SwiftUI
     /// Whether the agent is working, kept for a reader who comes back: the timeline opened again knows nobody who types until the
     /// next typing signal, up to 20 s later.
     private(set) var isAgentWorking = false
+    /// When the agent began the work of the moment.
+    private(set) var workingSince: Date?
+    /// Whether the agent has just written: nothing says yet if it goes on.
+    private(set) var mayBeDone = false
     
     @ObservationIgnored private let roomID: String
     @ObservationIgnored private let userID: String
@@ -27,6 +31,7 @@ import SwiftUI
     @ObservationIgnored private let mainAgent: () async -> AgentAccount?
     /// Off the screen, the agent is still followed for that long.
     @ObservationIgnored private let awayInterval: Duration
+    @ObservationIgnored private let backInterval: Duration
     @ObservationIgnored private let key = SymmetricKey(size: .bits256)
     
     @ObservationIgnored private var memberIDs: Set<String> = []
@@ -49,6 +54,7 @@ import SwiftUI
     @ObservationIgnored private var nextLine: Task<Void, Never>?
     @ObservationIgnored private var lease: Task<Void, Never>?
     @ObservationIgnored private var workingLease: Task<Void, Never>?
+    @ObservationIgnored private var comingBack: Task<Void, Never>?
     @ObservationIgnored private var membersObservation: AnyCancellable?
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     
@@ -73,12 +79,14 @@ import SwiftUI
          userID: String,
          link: StepLineLinkProtocol,
          awayInterval: Duration = .seconds(300),
+         backInterval: Duration = StepLineContract.backInterval,
          notificationCenter: NotificationCenter = .default,
          mainAgent: @escaping () async -> AgentAccount?) {
         self.roomID = roomID
         self.userID = userID
         self.link = link
         self.awayInterval = awayInterval
+        self.backInterval = backInterval
         self.mainAgent = mainAgent
         
         notificationCenter.publisher(for: UIApplication.didEnterBackgroundNotification)
@@ -98,7 +106,9 @@ import SwiftUI
             .sink { [weak self] in
                 guard let self, $0 != memberIDs else { return }
                 memberIDs = $0
-                if !screens.isEmpty { follow() }
+                if !screens.isEmpty {
+                    follow()
+                }
             }
     }
     
@@ -120,11 +130,25 @@ import SwiftUI
     func agentHasWritten() {
         answeredNumber = lastNumber
         say(nil)
+        mayBeDone = true
+        comingBack?.cancel()
+        comingBack = Task { [weak self, backInterval] in
+            try? await Task.sleep(for: backInterval)
+            guard !Task.isCancelled else { return }
+            self?.mayBeDone = false
+        }
     }
     
     /// Said by the typing signal while the room is open, and by our server each time this device says that it looks.
     func setAgentWorking(_ isWorking: Bool) {
         workingLease?.cancel()
+        if isWorking, !isAgentWorking {
+            mayBeDone = false
+            // The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one.
+            if line == nil {
+                workingSince = .now
+            }
+        }
         isAgentWorking = isWorking
         guard isWorking else { return }
         workingLease = Task { [weak self] in
@@ -179,14 +203,18 @@ import SwiftUI
         guard following != nil else { return }
         following?.cancel()
         following = nil
-        if let agentID { tell(agentID, isOn: false) }
+        if let agentID {
+            tell(agentID, isOn: false)
+        }
     }
     
     private func look() async {
         let mainAgent = await mainAgent()
         guard !Task.isCancelled else { return }
         setAgent(mainAgent.flatMap(agentID(of:)))
-        if let agentID { tell(agentID, isOn: true) }
+        if let agentID {
+            tell(agentID, isOn: true)
+        }
     }
     
     /// The only member of the room named as an agent of the person. An agent leaves a room it no longer answers in; with two of
@@ -201,12 +229,16 @@ import SwiftUI
     
     private func setAgent(_ newAgentID: String?) {
         guard newAgentID != agentID else { return }
-        if let agentID, following != nil { tell(agentID, isOn: false) }
+        if let agentID, following != nil {
+            tell(agentID, isOn: false)
+        }
         listening?.cancel()
         listening = nil
         say(nil)
         // Unknown until now, it may already be typing.
-        if agentID != nil { setAgentWorking(false) }
+        if agentID != nil {
+            setAgentWorking(false)
+        }
         agentID = newAgentID
         guard newAgentID != nil else { return }
         let messages = link.messages()
@@ -235,7 +267,9 @@ import SwiftUI
               let update = StepLineUpdate(contentJSON: message.contentJSON, roomID: roomID, key: key),
               update.n >= lastNumber else { return }
         lastNumber = update.n
-        if let working = update.working { setAgentWorking(working) }
+        if let working = update.working {
+            setAgentWorking(working)
+        }
         say(update.n > answeredNumber ? update.text : nil)
     }
     
@@ -268,6 +302,9 @@ import SwiftUI
     private func show(_ text: String) {
         line = text
         shownAt = .now
+        if workingSince == nil {
+            workingSince = .now
+        }
     }
 }
 

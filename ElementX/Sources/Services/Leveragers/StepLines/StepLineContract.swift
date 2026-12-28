@@ -21,6 +21,14 @@ nonisolated enum StepLineContract {
     /// Without news for that long, each side forgets the other.
     static let leaseInterval: Duration = .seconds(90)
     
+    /// A short job shows nothing in the room list: its answer is already there.
+    static let listInterval: Duration = .seconds(3)
+    /// After a message of the agent, how long before its dots come back. Our server stops the typing signal a few seconds after
+    /// the last message of a job: sooner, the dots would flash below each answer.
+    static let backInterval: Duration = .seconds(5)
+    /// Our server never types longer: past that, the end of the signal was missed.
+    static let typingInterval: Duration = .seconds(600)
+    
     /// - Parameter isOn: `false` when this device no longer looks at the room.
     static func watchContent(roomID: String, deviceID: String, isOn: Bool, key: SymmetricKey) throws -> String {
         let content = WatchContent(roomID: roomID,
