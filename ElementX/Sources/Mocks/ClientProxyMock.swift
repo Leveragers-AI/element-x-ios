@@ -74,6 +74,8 @@ extension ClientProxyMock {
         let searchService = SearchServiceProxyMock()
         searchService.resultsPublisher = .init([])
         searchService.paginationStatePublisher = .init(.idle(endReached: true))
+        searchService.paginateReturnValue = .success(())
+        isSearchBackfillRunning = false
         self.searchService = searchService
         makeSearchServiceReturnValue = searchService
         

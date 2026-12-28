@@ -17,8 +17,11 @@ class RoomSearchScreenViewModel: RoomSearchScreenViewModelType, RoomSearchScreen
     /// The number of pages read in a row, of every room's messages, before asking whether to search further.
     static let maximumPageCount = 10
     
+    private let clientProxy: ClientProxyProtocol
     private let searchService: SearchServiceProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    /// There are no more pages to read from the current search: a page failed, or the history was still loading.
+    private var needsNewSearch = false
     private var searchQueryObservationTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     
@@ -34,6 +37,7 @@ class RoomSearchScreenViewModel: RoomSearchScreenViewModelType, RoomSearchScreen
          initialSearchQuery: String = "") {
         // Its own service, the home screen's search keeps its results.
         searchService = clientProxy.makeSearchService()
+        self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
         
         super.init(initialViewState: .init(bindings: .init(searchQuery: initialSearchQuery)), mediaProvider: mediaProvider)
@@ -85,6 +89,7 @@ class RoomSearchScreenViewModel: RoomSearchScreenViewModelType, RoomSearchScreen
     
     private func search(_ searchQuery: String) {
         searchTask?.cancel()
+        needsNewSearch = false
         
         guard !searchQuery.isEmpty else {
             state.messages = []
@@ -99,8 +104,7 @@ class RoomSearchScreenViewModel: RoomSearchScreenViewModelType, RoomSearchScreen
             guard !Task.isCancelled, let result = await self?.searchService.setQuery(searchQuery), !Task.isCancelled else { return }
             
             if case .failure = result {
-                self?.state.status = .paused
-                self?.userIndicatorController.submitIndicator(.init(title: L10n.errorUnknown))
+                self?.handleFailure()
                 return
             }
             await self?.loadPages(until: Self.batchSize)
@@ -108,6 +112,11 @@ class RoomSearchScreenViewModel: RoomSearchScreenViewModelType, RoomSearchScreen
     }
     
     private func searchFurther() {
+        guard !needsNewSearch else {
+            search(state.bindings.searchQuery)
+            return
+        }
+        
         searchTask?.cancel()
         state.status = .searching
         searchTask = Task { [weak self] in
@@ -119,17 +128,31 @@ class RoomSearchScreenViewModel: RoomSearchScreenViewModelType, RoomSearchScreen
     private func loadPages(until messageCount: Int) async {
         for _ in 0..<Self.maximumPageCount {
             guard !hasReachedEnd, state.messages.count < messageCount else { break }
-            await searchService.paginate()
+            let result = await searchService.paginate()
             guard !Task.isCancelled else { return }
+            if case .failure = result {
+                handleFailure()
+                return
+            }
         }
         
-        state.status = if hasReachedEnd {
+        // Nothing found while the history loads doesn't mean that there is nothing.
+        needsNewSearch = hasReachedEnd && state.messages.isEmpty && clientProxy.isSearchBackfillRunning
+        state.status = if needsNewSearch {
+            .paused
+        } else if hasReachedEnd {
             .finished
         } else if state.messages.count >= messageCount {
             .idle
         } else {
             .paused
         }
+    }
+    
+    private func handleFailure() {
+        needsNewSearch = true
+        state.status = .paused
+        userIndicatorController.submitIndicator(.init(title: L10n.errorUnknown))
     }
     
     private var hasReachedEnd: Bool {

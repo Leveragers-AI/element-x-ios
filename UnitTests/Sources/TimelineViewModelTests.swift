@@ -223,6 +223,38 @@ final class TimelineViewModelTests {
         #expect(viewModel.context.viewState.timelineState.focussedEvent == nil)
     }
     
+    @Test("An edited message is found by its edit, and shown where the message is")
+    func focusEditedMessage() async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: [TextRoomTimelineItem(eventID: "t1"), TextRoomTimelineItem(eventID: "t2")]))
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.leveragersEditedEventIDRoomIDEventIDClosure = { _, eventID in eventID == "edit" ? "t1" : nil }
+        let viewModel = makeViewModel(timelineController: timelineController, clientProxy: clientProxy)
+        
+        // Twice, as from the results of a search it comes back to.
+        for _ in 0..<2 {
+            var wasOnEdit = false
+            let deferred = deferFulfillment(viewModel.context.$viewState) { viewState in
+                wasOnEdit = wasOnEdit || viewState.timelineState.focussedEvent?.eventID == "edit"
+                return wasOnEdit && viewState.timelineState.focussedEvent == .init(eventID: "t1", appearance: .animated)
+            }
+            await viewModel.focusOnEvent(eventID: "edit")
+            try await deferred.fulfill()
+        }
+    }
+    
+    @Test("The loading indicator goes away when the event asked for isn't in the timeline")
+    func focusMissingEvent() async throws {
+        let userIndicatorController = UserIndicatorControllerMock()
+        let timelineController = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(focussedEventID: "missing", timelineController: timelineController, userIndicatorController: userIndicatorController)
+        #expect(!userIndicatorController.retractIndicatorWithIdCalled)
+        
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: [TextRoomTimelineItem(eventID: "t1")], isSwitchingTimelines: true))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(userIndicatorController.retractIndicatorWithIdCalled)
+        _ = viewModel
+    }
+    
     @Test
     func initialFocusViewState() {
         let timelineController = TimelineControllerMock(.init())

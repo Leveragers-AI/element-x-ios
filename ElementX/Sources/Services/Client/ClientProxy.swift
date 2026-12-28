@@ -57,6 +57,8 @@ class ClientProxy: ClientProxyProtocol {
     private var delegateHandle: TaskHandle?
     
     private var searchBackfillTaskHandle: TaskHandle?
+    /// Leveragers: the history was still loading when the app was suspended. It takes longer than most people keep the app open.
+    private var resumesSearchBackfill = false
     
     // These following summary providers both operate on the same allRooms() list but
     // can apply their own filtering and pagination
@@ -936,6 +938,11 @@ class ClientProxy: ClientProxyProtocol {
         return members.compactMapValues { ($0["avatar_url"] as? String).flatMap(URL.init) }
     }
     
+    func leveragersEditedEventID(roomID: String, eventID: String) async -> String? {
+        guard let response = await leveragersGet(["rooms", roomID, "event", eventID]), response.statusCode == 200 else { return nil }
+        return EditedEvent.eventID(fromJSON: response.data)
+    }
+    
     /// Reads from the homeserver what the SDK has no method for.
     private func leveragersGet(_ path: [String], queryItems: [URLQueryItem] = []) async -> (data: Data, statusCode: Int)? {
         guard let session = try? client.session() else { return nil }
@@ -1401,6 +1408,11 @@ class ClientProxy: ClientProxyProtocol {
             await syncService.start()
             syncStallDetector.syncStarted()
             
+            if resumesSearchBackfill {
+                resumesSearchBackfill = false
+                startSearchBackfill(strategy: .foreground)
+            }
+            
             updateHomeserverReachability()
             
             // If we are using OAuth we want to cache the account management URL in volatile memory on the SDK side.
@@ -1415,6 +1427,7 @@ class ClientProxy: ClientProxyProtocol {
             syncStallDetector.syncStopped()
             updateHomeserverReachability()
             
+            resumesSearchBackfill = isSearchBackfillRunning
             stopSearchBackfill()
             
             MXLog.info("Stopping sync")

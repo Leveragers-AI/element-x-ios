@@ -642,7 +642,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             
             // And then decide if the room actually needs to be presented again
             switch fromState {
-            case .initial, .roomDetails(isRoot: true), .joinRoomScreen, .messageSearch(previousState: .roomDetails(isRoot: true)):
+            case .initial, .roomDetails(isRoot: true), .joinRoomScreen:
+                break
+            case .messageSearch where roomScreenCoordinator == nil: // Leveragers: opened from the details alone.
                 break
             default:
                 // The room is already on the stack, no need to present it again

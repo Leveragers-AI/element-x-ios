@@ -705,6 +705,7 @@ struct SearchScreen_Previews: PreviewProvider, TestablePreview {
         mock.underlyingResultsPublisher = CurrentValueSubject<[SearchServiceResult], Never>(results).asCurrentValuePublisher()
         mock.underlyingPaginationStatePublisher = CurrentValueSubject(paginationState).asCurrentValuePublisher()
         mock.setQueryReturnValue = .success(())
+        mock.paginateReturnValue = .success(())
         return mock
     }
     

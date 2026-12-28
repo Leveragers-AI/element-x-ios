@@ -215,6 +215,7 @@ struct RoomSearchScreen_Previews: PreviewProvider, TestablePreview {
         searchService.underlyingResultsPublisher = CurrentValueSubject<[SearchServiceResult], Never>(results).asCurrentValuePublisher()
         searchService.underlyingPaginationStatePublisher = CurrentValueSubject(paginationState).asCurrentValuePublisher()
         searchService.setQueryReturnValue = .success(())
+        searchService.paginateReturnValue = .success(())
         
         let clientProxy = ClientProxyMock(.init(userID: "@alice:example.com"))
         clientProxy.makeSearchServiceReturnValue = searchService

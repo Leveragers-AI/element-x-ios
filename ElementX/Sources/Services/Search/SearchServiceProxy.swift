@@ -46,21 +46,24 @@ class SearchServiceProxy: SearchServiceProxyProtocol {
         }
         
         do {
-            try await searchService.setQuery(query: query)
+            try await searchService.setQuery(query: SearchQuery.sdkQuery(for: query))
             return .success(())
         } catch {
-            MXLog.error("Failed to set search query: \(error)")
+            // Leveragers: without the error, it can hold what was searched for.
+            MXLog.error("Failed to set search query")
             return .failure(.sdkError(error))
         }
     }
     
-    func paginate() async {
+    func paginate() async -> Result<Void, SearchServiceProxyError> {
         do {
             try await searchService.paginate()
             // The listener reports it later, callers need to know whether to load another page.
             updatePaginationState(searchService.paginationState())
+            return .success(())
         } catch {
             MXLog.error("Failed to paginate search results: \(error)")
+            return .failure(.sdkError(error))
         }
     }
     

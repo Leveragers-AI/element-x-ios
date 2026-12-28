@@ -38,6 +38,14 @@ struct HomeScreenMessageSearchResults: View {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(40)
+        } else if context.viewState.isLoadingHistory {
+            // Not that there is nothing: the first search comes before the history is there.
+            Text(LeveragersL10n.roomSearchNothingYet)
+                .font(.compound.bodyMD)
+                .foregroundStyle(.compound.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(40)
         } else {
             SearchScreenMessagesNoResultsView(query: context.searchQuery) { isPresentingHistoryLimitSheet = true }
         }
@@ -73,6 +81,7 @@ struct HomeScreenMessageSearchResults_Previews: PreviewProvider, TestablePreview
         searchService.underlyingResultsPublisher = CurrentValueSubject<[SearchServiceResult], Never>(results).asCurrentValuePublisher()
         searchService.underlyingPaginationStatePublisher = CurrentValueSubject(.idle(endReached: true)).asCurrentValuePublisher()
         searchService.setQueryReturnValue = .success(())
+        searchService.paginateReturnValue = .success(())
         
         let clientProxy = ClientProxyMock(.init(userID: "@alice:example.com"))
         clientProxy.searchService = searchService

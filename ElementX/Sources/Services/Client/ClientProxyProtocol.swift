@@ -310,6 +310,9 @@ protocol ClientProxyProtocol: AnyObject {
     /// Leveragers: the avatars of the joined members of a room, by user ID; empty when they can't be read.
     func leveragersMemberAvatars(roomID: String) async -> [String: URL]
     
+    /// Leveragers: the message that the given event edits, `nil` when it isn't an edit.
+    func leveragersEditedEventID(roomID: String, eventID: String) async -> String?
+    
     /// Leveragers: the message the room is marked as unread from; `nil` without one, or when it can't be read.
     func unreadFromEventID(roomID: String) async -> String?
     

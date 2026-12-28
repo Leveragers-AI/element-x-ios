@@ -47,6 +47,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     /// Leveragers: the message the new messages line is drawn above, until the room is left.
     private var unreadFromEventID: String?
+    /// Leveragers: the last event asked for that the timeline doesn't show.
+    private var lastMissingEventID: String?
     private(set) var isMarkedAsUnreadFromHere = false
     
     private var currentUserProxy: RoomMemberProxyProtocol?
@@ -304,6 +306,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     }
     
     func focusOnEvent(eventID: String) async {
+        lastMissingEventID = nil
+        
         if state.timelineState.hasLoadedItem(with: eventID) {
             state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .animated)
             return
@@ -317,6 +321,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         switch await timelineController.focusOnEvent(eventID, timelineSize: Constants.detachedTimelineSize) {
         case .success:
             state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .immediate)
+            focusOnEditedMessageIfNeeded()
         case .failure(let error):
             MXLog.error("Failed to focus on event \(eventID)")
             
@@ -324,6 +329,25 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 displayErrorToast(L10n.errorMessageNotFound)
             } else {
                 displayErrorToast(L10n.commonFailed)
+            }
+        }
+    }
+    
+    /// Leveragers: the search finds an edited message by its last edit, which the timeline doesn't show: the message it edits takes its
+    /// place. Without that message, nothing will be scrolled to: at least the loading indicator goes away.
+    private func focusOnEditedMessageIfNeeded() {
+        guard [.live, .detached].contains(state.timelineKind),
+              let focussedEvent = state.timelineState.focussedEvent, focussedEvent.appearance != .hasAppeared,
+              !state.timelineState.itemsDictionary.isEmpty, !state.timelineState.hasLoadedItem(with: focussedEvent.eventID),
+              lastMissingEventID != focussedEvent.eventID else { return }
+        lastMissingEventID = focussedEvent.eventID
+        
+        Task {
+            let editedEventID = await userSession.clientProxy.leveragersEditedEventID(roomID: roomProxy.id, eventID: focussedEvent.eventID)
+            guard state.timelineState.focussedEvent?.eventID == focussedEvent.eventID else { return }
+            hideFocusLoadingIndicator()
+            if let editedEventID {
+                await focusOnEvent(eventID: editedEventID)
             }
         }
     }
@@ -484,6 +508,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 switch callback {
                 case .updatedTimelineItems(let updatedItems, let isSwitchingTimelines):
                     buildTimelineViews(timelineItems: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
+                    focusOnEditedMessageIfNeeded()
                     reconcileSelection(with: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
                     prepareIncomingReactionEffects(in: updatedItems)
                     

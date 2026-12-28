@@ -12,6 +12,7 @@ import Testing
 struct RoomSearchScreenViewModelTests {
     private let clientProxy = ClientProxyMock(.init(userID: "@alice:example.com"))
     private let searchService = SearchServiceProxyMock()
+    private let userIndicatorController = UserIndicatorControllerMock()
     private let resultsSubject = CurrentValueSubject<[SearchServiceResult], Never>([])
     private let paginationStateSubject = CurrentValueSubject<SearchServicePaginationState, Never>(.idle(endReached: false))
     private let viewModel: RoomSearchScreenViewModel
@@ -25,7 +26,7 @@ struct RoomSearchScreenViewModelTests {
         searchService.paginationStatePublisher = paginationStateSubject.asCurrentValuePublisher()
         searchService.setQueryReturnValue = .success(())
         clientProxy.makeSearchServiceReturnValue = searchService
-        viewModel = RoomSearchScreenViewModel(roomID: "!room", clientProxy: clientProxy, mediaProvider: nil, userIndicatorController: UserIndicatorControllerMock())
+        viewModel = RoomSearchScreenViewModel(roomID: "!room", clientProxy: clientProxy, mediaProvider: nil, userIndicatorController: userIndicatorController)
     }
     
     @Test("Only the room's messages are listed, once every page has been read")
@@ -69,6 +70,33 @@ struct RoomSearchScreenViewModelTests {
         #expect(context.viewState.messages.last?.id == "$last")
     }
     
+    @Test("A page that fails to load doesn't end the search, which starts over when asked to")
+    func failedPage() async throws {
+        searchService.paginateReturnValue = .failure(.sdkError(TestError.failed))
+        try await search("quote", until: .paused)
+        #expect(userIndicatorController.submitIndicatorDelayCalled)
+        
+        setPages([[.mock("$1")]])
+        let deferred = deferFulfillment(context.observe(\.viewState.status)) { $0 == .finished }
+        context.send(viewAction: .searchFurther)
+        try await deferred.fulfill()
+        #expect(searchService.setQueryCallsCount == 2)
+        #expect(context.viewState.messages.map(\.id) == ["$1"])
+    }
+    
+    @Test("Nothing found while the history loads isn't the end of the search")
+    func loadingHistory() async throws {
+        clientProxy.isSearchBackfillRunning = true
+        setPages([])
+        try await search("quote", until: .paused)
+        
+        clientProxy.isSearchBackfillRunning = false
+        let deferred = deferFulfillment(context.observe(\.viewState.status)) { $0 == .finished }
+        context.send(viewAction: .searchFurther)
+        try await deferred.fulfill()
+        #expect(searchService.setQueryCallsCount == 2)
+    }
+    
     @Test("Clearing the field clears the results")
     func clearQuery() async throws {
         setPages([[.mock("$1")]])
@@ -97,6 +125,10 @@ struct RoomSearchScreenViewModelTests {
     
     // MARK: - Helpers
     
+    private enum TestError: Error {
+        case failed
+    }
+    
     private func search(_ query: String, until status: RoomSearchScreenStatus) async throws {
         // The status is idle both before the search and once enough messages are found.
         let deferredStart = deferFulfillment(context.observe(\.viewState.status)) { $0 == .searching }
@@ -112,9 +144,10 @@ struct RoomSearchScreenViewModelTests {
         searchService.paginateClosure = { [resultsSubject, paginationStateSubject] in
             guard !remainingPages.isEmpty else {
                 paginationStateSubject.send(.idle(endReached: true))
-                return
+                return .success(())
             }
             resultsSubject.send(resultsSubject.value + remainingPages.removeFirst())
+            return .success(())
         }
     }
 }
