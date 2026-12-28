@@ -104,7 +104,7 @@ struct ComposerToolbar: View {
         .alert(item: $context.alertInfo)
     }
     
-    /// Leveragers Voice: adds the button calling the room's agent before the voice message button.
+    /// Leveragers Voice: adds the button calling the room's agent after the voice message button.
     func voiceCall(_ state: VoiceCallButtonState, agentName: String, action: @escaping () -> Void) -> Self {
         var copy = self
         copy.voiceCallState = state
@@ -345,10 +345,9 @@ struct ComposerToolbar: View {
             case .hidden:
                 voiceMessageRecordingButton(mode: .idle)
             case .available:
-                // Not at the end: the send button leaves its place there, and a second tap would call the agent.
-                HStack(spacing: 16) {
-                    voiceCallButton
+                HStack(spacing: 8) {
                     voiceMessageRecordingButton(mode: .idle)
+                    voiceCallButton
                 }
             case .duringCall:
                 // The call's pill holds its controls, and no voice message can be recorded.
