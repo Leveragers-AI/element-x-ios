@@ -127,14 +127,12 @@ public struct CallVisualState: Equatable, Sendable {
         if let micFailure = input.micFailure {
             return micFailure.hint
         }
-        if let notice = input.notice, !isConnected {
+        // Even with the microphone muted: waiting for a reply that failed, nothing else would tell.
+        if let notice = input.notice {
             return notice.hint ?? notice.status
         }
         if showsMuted {
             return tr("Micro coupé, je ne t'entends plus", "Mic muted, I can't hear you", "Micrófono silenciado, no te oigo")
-        }
-        if let notice = input.notice {
-            return notice.hint ?? notice.status
         }
         if input.connection == .connecting {
             return connectingLabel

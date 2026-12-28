@@ -5,26 +5,21 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-@preconcurrency import AgentVoiceCore
 import AVFAudio
 import Compound
 import SwiftUI
 
-/// Leveragers Voice: the agents' voice, only when the account has agents to call.
+/// Leveragers Voice: the microphone of the calls, only when the account has agents to call. Not the agents' voice: it
+/// follows each agent, our server doesn't read the one the app asks for.
 struct VoiceSettingsSection: View {
     var feature = VoiceFeature.shared
     var callState = VoiceCallState.shared
-    @Bindable var settings = VoiceSettingsStore.shared
     
     @State private var microphonePermission = AVAudioApplication.shared.recordPermission
     
     var body: some View {
         if feature.isOn, !callState.callableRoomIDs.isEmpty {
             Section {
-                ListRow(label: .default(title: LeveragersL10n.voiceSettingsAgentVoice, icon: \.volumeOn),
-                        kind: .picker(selection: $settings.voice,
-                                      items: SpokenVoice.allCases.map { (title: $0.title, tag: $0) }))
-                
                 ListRow(label: .default(title: LeveragersL10n.voiceSettingsMicrophone,
                                         description: microphonePermission == .denied ? LeveragersL10n.voiceSettingsMicrophoneDeniedHint : nil,
                                         icon: \.micOn),
@@ -33,9 +28,6 @@ struct VoiceSettingsSection: View {
             } header: {
                 Text(LeveragersL10n.voiceSettingsTitle)
                     .compoundListSectionHeader()
-            } footer: {
-                Text(LeveragersL10n.voiceSettingsAgentVoiceFooter)
-                    .compoundListSectionFooter()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 microphonePermission = AVAudioApplication.shared.recordPermission
@@ -69,15 +61,6 @@ private extension AVAudioApplication.recordPermission {
         case .granted: LeveragersL10n.voiceSettingsMicrophoneAllowed
         case .denied: LeveragersL10n.voiceSettingsMicrophoneDenied
         default: LeveragersL10n.voiceSettingsMicrophoneUndetermined
-        }
-    }
-}
-
-private extension SpokenVoice {
-    var title: String {
-        switch self {
-        case .female: LeveragersL10n.voiceSettingsAgentVoiceFemale
-        case .male: LeveragersL10n.voiceSettingsAgentVoiceMale
         }
     }
 }

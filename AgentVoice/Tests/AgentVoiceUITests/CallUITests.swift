@@ -73,6 +73,13 @@ struct CallVisualStateTests {
         #expect(v.phrase == "Micro coupé, je ne t'entends plus")
     }
     
+    @Test("A reply that failed is told even with the microphone muted")
+    func failureWhileMuted() {
+        let v = makeVisual(.init(micMuted: true, notice: .agentFailed))
+        #expect(v.showsMuted)
+        #expect(v.phrase == CallModel.CallNotice.agentFailed.hint ?? CallModel.CallNotice.agentFailed.status)
+    }
+    
     @Test("A short pull expands the call, a long one moves the pill to the other edge")
     func pillRelease() {
         #expect(PillRelease(edge: .top, travel: 10, height: 800) == .stay)

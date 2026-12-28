@@ -345,9 +345,10 @@ struct ComposerToolbar: View {
             case .hidden:
                 voiceMessageRecordingButton(mode: .idle)
             case .available:
-                HStack(spacing: 8) {
-                    voiceMessageRecordingButton(mode: .idle)
+                // Not at the end: the send button leaves its place there, and a second tap would call the agent.
+                HStack(spacing: 16) {
                     voiceCallButton
+                    voiceMessageRecordingButton(mode: .idle)
                 }
             case .duringCall:
                 // The call's pill holds its controls, and no voice message can be recorded.

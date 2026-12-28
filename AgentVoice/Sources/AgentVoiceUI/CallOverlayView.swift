@@ -269,6 +269,8 @@ struct CallScreen<Model: CallScreenModel>: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
+        // Their height is fixed: larger titles would be cut, and push the buttons off a small screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .animation(.easeInOut(duration: 0.25), value: visual.isOver)
         .animation(.easeInOut(duration: 0.25), value: visual.canRestartMic)
     }
