@@ -104,7 +104,7 @@ struct ComposerToolbar: View {
         .alert(item: $context.alertInfo)
     }
     
-    /// Leveragers Voice: adds the button calling the room's agent after the voice message button.
+    /// Leveragers Voice: adds the button calling the room's agent before the voice message button.
     func voiceCall(_ state: VoiceCallButtonState, agentName: String, action: @escaping () -> Void) -> Self {
         var copy = self
         copy.voiceCallState = state

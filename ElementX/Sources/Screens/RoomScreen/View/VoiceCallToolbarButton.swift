@@ -9,7 +9,7 @@ import AgentVoiceActivity
 import Compound
 import SwiftUI
 
-/// The button calling the room's agent, at the end of the composer.
+/// The button calling the room's agent, in the composer.
 struct VoiceCallToolbarButton: View {
     let agentName: String
     let action: () -> Void
