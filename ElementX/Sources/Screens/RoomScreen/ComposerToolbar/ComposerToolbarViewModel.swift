@@ -286,7 +286,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     func process(timelineAction: TimelineComposerAction) {
         switch timelineAction {
         case .setMode(mode: let mode):
-            if state.composerMode.isComposingNewMessage, mode.isEdit {
+            // Leveragers: some text can also be waiting behind a voice message.
+            if state.composerMode.isComposingNewMessage || state.isVoiceMessageModeActivated, mode.isEdit {
                 handleSaveDraft(isVolatile: true)
             }
             set(mode: mode)
@@ -384,8 +385,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         let plainText: String
         let htmlText: String?
         let type: ComposerDraftProxy.ComposerDraftType
-        // Keep the reply of a voice message being recorded.
-        let composerMode = state.voiceMessageReply?.composerMode ?? state.composerMode
+        // Keep the reply of a voice message being recorded and, Leveragers, the text waiting behind it.
+        let composerMode = state.voiceMessageReply?.composerMode ?? (state.isVoiceMessageModeActivated ? .default : state.composerMode)
         
         if context.composerFormattingEnabled {
             if wysiwygViewModel.isContentEmpty, composerMode == .default {
