@@ -1427,7 +1427,8 @@ class ClientProxy: ClientProxyProtocol {
             syncStallDetector.syncStopped()
             updateHomeserverReachability()
             
-            resumesSearchBackfill = isSearchBackfillRunning
+            // Kept when suspended again before the network came back.
+            resumesSearchBackfill = resumesSearchBackfill || isSearchBackfillRunning
             stopSearchBackfill()
             
             MXLog.info("Stopping sync")
