@@ -20,7 +20,9 @@ final class VoiceCallState {
     }
     
     /// Whether the open call goes through the Matrix sync, which must then go on in the background.
-    var needsSync: Bool { needsSyncSubject.value }
+    var needsSync: Bool {
+        needsSyncSubject.value
+    }
     
     var callableRoomIDs: Set<String> = [] {
         didSet { callableRoomIDsSubject.send(callableRoomIDs) }
@@ -43,11 +45,6 @@ final class VoiceCallState {
     }
     
     @ObservationIgnored var startCallHandler: ((_ roomID: String) -> Void)?
-    
-    /// Whether calls can be made from this room, by the button of its header or of a call card.
-    func offersCalls(inRoomID roomID: String) -> Bool {
-        VoiceCallButtonState(roomID: roomID, callableRoomIDs: callableRoomIDs, openCallRoomID: openCallRoomID) != .hidden
-    }
     
     func requestCall(roomID: String) {
         startCallHandler?(roomID)

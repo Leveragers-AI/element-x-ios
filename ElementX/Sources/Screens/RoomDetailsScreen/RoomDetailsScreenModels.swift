@@ -69,6 +69,11 @@ struct RoomDetailsScreenViewState: BindableState {
     var canJoinCall = false
     var pinnedEventsActionState = RoomDetailsScreenPinnedEventsActionState.loading
     
+    /// Leveragers: without pinning, the pinned messages are only offered once some are known.
+    var showsPinnedEvents: Bool {
+        AppSettings.allowsPinningMessages || pinnedEventsActionState.hasItems
+    }
+    
     var isKnockableRoom = false
     var knockRequestsCount = 0
     
@@ -324,6 +329,13 @@ enum RoomDetailsScreenPinnedEventsActionState {
             return ""
         case .loaded(let numberOfItems):
             return "\(numberOfItems)"
+        }
+    }
+    
+    var hasItems: Bool {
+        switch self {
+        case .loading: false
+        case .loaded(let numberOfItems): numberOfItems > 0
         }
     }
     

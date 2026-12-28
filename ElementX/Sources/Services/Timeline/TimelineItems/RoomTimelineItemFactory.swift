@@ -183,7 +183,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         case .notice(content: let noticeMessageContent):
             let notice = buildNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, noticeMessageContent, isOutgoing)
             // Leveragers Voice: the notice left by a call, shown as a card while calls are on (`RoomTimelineItemView`).
-            if let recap = VoiceCallRecap(eventJSON: eventItemProxy.item.lazyProvider.debugInfo().originalJson) {
+            if let recap = VoiceCallRecap(eventJSON: eventItemProxy.item.lazyProvider.latestJson()) {
                 return VoiceCallRoomTimelineItem(notice: notice, recap: recap)
             }
             return buildPlatformNoticeTimelineItem(for: eventItemProxy, message: notice) ?? notice

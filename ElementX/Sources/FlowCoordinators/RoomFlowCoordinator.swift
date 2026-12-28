@@ -108,6 +108,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     /// Leveragers: the message the room was marked as unread from, read before opening it clears the mark.
     private var unreadFromEventID: String?
     private var wasClearedBeforePresentation = false
+    /// Leveragers: what the user had read before opening the room, `nil` if the app hasn't caught up with the server.
+    private var readReceipt: ReplyStart.ReadReceipt?
     
     init(roomID: String,
          isChildFlow: Bool,
@@ -390,6 +392,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         await roomProxy.subscribeForUpdates()
+        
+        // Leveragers: loaded before the timeline sends its own receipts.
+        if userSession.clientProxy.hasCaughtUpPublisher.value {
+            readReceipt = await roomProxy.loadOwnReadReceipt()
+        }
         
         // Make sure not to set this until after the subscription has succeeded, otherwise the
         // early return above could result in trying to access the room's timeline provider
@@ -731,6 +738,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                          roomProxy: roomProxy,
                                                          focussedEvent: presentationAction?.focusedEvent,
                                                          unreadFromEventID: unreadFromEventID,
+                                                         readReceipt: readReceipt,
                                                          sharedText: presentationAction?.sharedText,
                                                          timelineController: timelineController,
                                                          mediaPlayerProvider: MediaPlayerProvider(),

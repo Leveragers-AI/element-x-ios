@@ -102,8 +102,6 @@ enum TimelineViewAction {
     
     case displayPredecessorRoom
     case joinActiveCall(isVoiceCall: Bool)
-    /// Leveragers Voice: "Call again" on a call card, a new call with the room's agent.
-    case voiceCallAgain
     
     /// Leveragers: the start of the room, which says who answers there.
     case roomAgent(TimelineViewRoomAgentAction)
@@ -167,6 +165,12 @@ struct TimelineViewState: BindableState {
     /// A closure providing the associated audio player state for an item in the timeline.
     var audioPlayerStateProvider: (@MainActor (_ itemId: TimelineItemIdentifier) -> AudioPlayerState?)?
     
+    /// Leveragers: what the user had read before opening the room, `nil` if that isn't known or if the room opens on a given message.
+    var readReceipt: ReplyStart.ReadReceipt?
+    
+    /// Leveragers: loads what the user has read once the app has caught up with the server.
+    var readReceiptLoader: (@MainActor () async -> ReplyStart.ReadReceipt?)?
+    
     /// A closure that updates the associated pill context
     var pillContextUpdater: (@MainActor (PillContext) -> Void)?
     
@@ -187,12 +191,37 @@ struct TimelineViewState: BindableState {
     var pendingReactionEffect: PendingReactionEffect?
     var particleEffect: ParticleEffect?
     
+    /// Leveragers: what the agent of the room is doing, shown in place of the typing dots.
+    var stepLines: StepLineRoom?
+    
+    /// Leveragers: the last message, that the bubble of the agent joins or not.
+    var lastMessage: LastMessage?
+    
     var bindings: TimelineViewStateBindings
     
     struct PendingReactionEffect: Equatable {
         let itemID: TimelineItemIdentifier
         let key: String
         let type: ParticleEmitterType
+    }
+}
+
+/// Leveragers: who wrote the last message of the timeline, and when, to know whether the next one joins it.
+struct LastMessage: Equatable {
+    let senderID: String
+    let date: Date
+    /// As in `TimelineViewModel.canGroupItem`.
+    private let canBeJoined: Bool
+    
+    init?(_ item: RoomTimelineItemProtocol?) {
+        guard let item = item as? EventBasedTimelineItemProtocol else { return nil }
+        senderID = item.sender.id
+        date = item.timestamp
+        canBeJoined = !(item is StateRoomTimelineItem) && item.properties.reactions.isEmpty
+    }
+    
+    func isJoined(by senderID: String, at now: Date = .now) -> Bool {
+        canBeJoined && senderID == self.senderID && now.timeIntervalSince(date) < 5 * 60
     }
 }
 

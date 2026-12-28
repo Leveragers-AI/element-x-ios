@@ -24,16 +24,36 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "voice_call_card_duration_minutes", minutes)
     }
     
-    static var voiceCallCardCallAgain: String {
-        L10n.tr("Leveragers", "voice_call_card_call_again")
+    static func voiceCallCardDuration(minutes: Int, seconds: Int) -> String {
+        L10n.tr("Leveragers", "voice_call_card_duration_minutes_seconds", minutes, seconds)
+    }
+    
+    static var voiceSettingsTitle: String {
+        L10n.tr("Leveragers", "voice_settings_title")
+    }
+    
+    static var voiceSettingsMicrophone: String {
+        L10n.tr("Leveragers", "voice_settings_microphone")
+    }
+    
+    static var voiceSettingsMicrophoneAllowed: String {
+        L10n.tr("Leveragers", "voice_settings_microphone_allowed")
+    }
+    
+    static var voiceSettingsMicrophoneDenied: String {
+        L10n.tr("Leveragers", "voice_settings_microphone_denied")
+    }
+    
+    static var voiceSettingsMicrophoneDeniedHint: String {
+        L10n.tr("Leveragers", "voice_settings_microphone_denied_hint")
+    }
+    
+    static var voiceSettingsMicrophoneUndetermined: String {
+        L10n.tr("Leveragers", "voice_settings_microphone_undetermined")
     }
     
     static func voiceCallButton(_ agentName: String) -> String {
         L10n.tr("Leveragers", "voice_call_button", agentName)
-    }
-    
-    static var voiceCallButtonShowCall: String {
-        L10n.tr("Leveragers", "voice_call_button_show_call")
     }
     
     static func voiceCallButtonBusy(_ agentName: String) -> String {

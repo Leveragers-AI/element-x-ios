@@ -2480,6 +2480,11 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
         set(value) { underlyingLoadingStatePublisher = value }
     }
     nonisolated(unsafe) var underlyingLoadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never>!
+    var hasCaughtUpPublisher: CurrentValuePublisher<Bool, Never> {
+        get { return underlyingHasCaughtUpPublisher }
+        set(value) { underlyingHasCaughtUpPublisher = value }
+    }
+    nonisolated(unsafe) var underlyingHasCaughtUpPublisher: CurrentValuePublisher<Bool, Never>!
     var verificationStatePublisher: CurrentValuePublisher<SessionVerificationState, Never> {
         get { return underlyingVerificationStatePublisher }
         set(value) { underlyingVerificationStatePublisher = value }
@@ -4430,19 +4435,47 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
 
     private let makeLeveragersVoiceChannelReturnValueLock = NSLock()
-    private nonisolated(unsafe) var makeLeveragersVoiceChannelUnderlyingReturnValue: (any MatrixVoiceChannel)!
-    var makeLeveragersVoiceChannelReturnValue: (any MatrixVoiceChannel)! {
+    private nonisolated(unsafe) var makeLeveragersVoiceChannelUnderlyingReturnValue: MatrixVoiceChannel!
+    var makeLeveragersVoiceChannelReturnValue: MatrixVoiceChannel! {
         get { makeLeveragersVoiceChannelReturnValueLock.withLock { makeLeveragersVoiceChannelUnderlyingReturnValue } }
         set { makeLeveragersVoiceChannelReturnValueLock.withLock { makeLeveragersVoiceChannelUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var makeLeveragersVoiceChannelClosure: (() -> any MatrixVoiceChannel)?
+    nonisolated(unsafe) var makeLeveragersVoiceChannelClosure: (() -> MatrixVoiceChannel)?
 
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel {
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel {
         makeLeveragersVoiceChannelCallsCountLock.withLock { makeLeveragersVoiceChannelUnderlyingCallsCount += 1 }
         if let makeLeveragersVoiceChannelClosure = makeLeveragersVoiceChannelClosure {
             return makeLeveragersVoiceChannelClosure()
         } else {
             return makeLeveragersVoiceChannelReturnValue
+        }
+    }
+    //MARK: - makeStepLineLink
+
+    private let makeStepLineLinkCallsCountLock = NSLock()
+    private nonisolated(unsafe) var makeStepLineLinkUnderlyingCallsCount = 0
+    var makeStepLineLinkCallsCount: Int {
+        get { makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount } }
+        set { makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount = newValue } }
+    }
+    var makeStepLineLinkCalled: Bool {
+        return makeStepLineLinkCallsCount > 0
+    }
+
+    private let makeStepLineLinkReturnValueLock = NSLock()
+    private nonisolated(unsafe) var makeStepLineLinkUnderlyingReturnValue: (any StepLineLinkProtocol)!
+    var makeStepLineLinkReturnValue: (any StepLineLinkProtocol)! {
+        get { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue } }
+        set { makeStepLineLinkReturnValueLock.withLock { makeStepLineLinkUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var makeStepLineLinkClosure: (() -> any StepLineLinkProtocol)?
+
+    func makeStepLineLink() -> any StepLineLinkProtocol {
+        makeStepLineLinkCallsCountLock.withLock { makeStepLineLinkUnderlyingCallsCount += 1 }
+        if let makeStepLineLinkClosure = makeStepLineLinkClosure {
+            return makeStepLineLinkClosure()
+        } else {
+            return makeStepLineLinkReturnValue
         }
     }
     //MARK: - leveragersStateEvent
@@ -7373,6 +7406,34 @@ nonisolated class JoinedRoomProxyMock: JoinedRoomProxyProtocol, @unchecked Senda
             return await markAsReadReceiptTypeClosure(receiptType)
         } else {
             return markAsReadReceiptTypeReturnValue
+        }
+    }
+    //MARK: - loadOwnReadReceipt
+
+    private let loadOwnReadReceiptCallsCountLock = NSLock()
+    private nonisolated(unsafe) var loadOwnReadReceiptUnderlyingCallsCount = 0
+    var loadOwnReadReceiptCallsCount: Int {
+        get { loadOwnReadReceiptCallsCountLock.withLock { loadOwnReadReceiptUnderlyingCallsCount } }
+        set { loadOwnReadReceiptCallsCountLock.withLock { loadOwnReadReceiptUnderlyingCallsCount = newValue } }
+    }
+    var loadOwnReadReceiptCalled: Bool {
+        return loadOwnReadReceiptCallsCount > 0
+    }
+
+    private let loadOwnReadReceiptReturnValueLock = NSLock()
+    private nonisolated(unsafe) var loadOwnReadReceiptUnderlyingReturnValue: ReplyStart.ReadReceipt?
+    var loadOwnReadReceiptReturnValue: ReplyStart.ReadReceipt? {
+        get { loadOwnReadReceiptReturnValueLock.withLock { loadOwnReadReceiptUnderlyingReturnValue } }
+        set { loadOwnReadReceiptReturnValueLock.withLock { loadOwnReadReceiptUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var loadOwnReadReceiptClosure: (() async -> ReplyStart.ReadReceipt?)?
+
+    @concurrent func loadOwnReadReceipt() async -> ReplyStart.ReadReceipt? {
+        loadOwnReadReceiptCallsCountLock.withLock { loadOwnReadReceiptUnderlyingCallsCount += 1 }
+        if let loadOwnReadReceiptClosure = loadOwnReadReceiptClosure {
+            return await loadOwnReadReceiptClosure()
+        } else {
+            return loadOwnReadReceiptReturnValue
         }
     }
     //MARK: - sendTypingNotification

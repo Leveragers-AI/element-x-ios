@@ -17,6 +17,10 @@ struct ComposerToolbar: View {
     
     @ObservedObject var context: ComposerToolbarViewModel.Context
     
+    // Leveragers Voice
+    private var voiceCallState = VoiceCallButtonState.hidden
+    private var voiceCallButton: VoiceCallToolbarButton?
+    
     @FocusState private var composerFocused: Bool
     @State private var frame: CGRect = .zero
     
@@ -34,6 +38,10 @@ struct ComposerToolbar: View {
     ///   additional padding is required to centre the button (and maintain alignment as described above).
     private var trailingButtonVerticalPadding: CGFloat {
         LeveragersTheme.hasFloatingComposer ? 1.5 : (Compound.supportsGlass ? 0 : 3)
+    }
+    
+    init(context: ComposerToolbarViewModel.Context) {
+        self.context = context
     }
     
     var body: some View {
@@ -96,6 +104,14 @@ struct ComposerToolbar: View {
         .alert(item: $context.alertInfo)
     }
     
+    /// Leveragers Voice: adds the button calling the room's agent before the voice message button.
+    func voiceCall(_ state: VoiceCallButtonState, agentName: String, action: @escaping () -> Void) -> Self {
+        var copy = self
+        copy.voiceCallState = state
+        copy.voiceCallButton = VoiceCallToolbarButton(agentName: agentName, action: action)
+        return copy
+    }
+    
     private var suggestionView: some View {
         CompletionSuggestionView(mediaProvider: context.mediaProvider,
                                  items: context.viewState.suggestions,
@@ -117,7 +133,7 @@ struct ComposerToolbar: View {
                     sendButton
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                 } else {
-                    voiceMessageRecordingButton(mode: context.viewState.isVoiceMessageModeActivated ? .recording : .idle)
+                    voiceButtons
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                 }
             }
@@ -192,6 +208,7 @@ struct ComposerToolbar: View {
     private var sendButton: some View {
         SendButton(mode: context.viewState.sendButtonMode,
                    isCompact: isFloating,
+                   usesActionColors: true, // Leveragers: as the call button, in dark mode too.
                    action: sendMessage)
             .accessibilityLabel(context.viewState.sendButtonAccessibilityLabel)
             .disabled(context.viewState.sendButtonDisabled)
@@ -316,6 +333,27 @@ struct ComposerToolbar: View {
             .disabled(isUploading)
         default:
             EmptyView()
+        }
+    }
+    
+    @ViewBuilder
+    private var voiceButtons: some View {
+        if context.viewState.isVoiceMessageModeActivated {
+            voiceMessageRecordingButton(mode: .recording)
+        } else {
+            switch voiceCallState {
+            case .hidden:
+                voiceMessageRecordingButton(mode: .idle)
+            case .available:
+                // Not at the end: the send button leaves its place there, and a second tap would call the agent.
+                HStack(spacing: 16) {
+                    voiceCallButton
+                    voiceMessageRecordingButton(mode: .idle)
+                }
+            case .duringCall:
+                // The call's pill holds its controls, and no voice message can be recorded.
+                EmptyView()
+            }
         }
     }
     

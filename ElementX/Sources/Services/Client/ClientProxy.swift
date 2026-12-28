@@ -128,6 +128,11 @@ class ClientProxy: ClientProxyProtocol {
         loadingStateSubject.asCurrentValuePublisher()
     }
     
+    private let hasCaughtUpSubject = CurrentValueSubject<Bool, Never>(false)
+    var hasCaughtUpPublisher: CurrentValuePublisher<Bool, Never> {
+        hasCaughtUpSubject.asCurrentValuePublisher()
+    }
+    
     private let verificationStateSubject = CurrentValueSubject<SessionVerificationState, Never>(.unknown)
     var verificationStatePublisher: CurrentValuePublisher<SessionVerificationState, Never> {
         verificationStateSubject.asCurrentValuePublisher()
@@ -898,8 +903,12 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel {
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel {
         VoiceMatrixChannel(client: client)
+    }
+    
+    func makeStepLineLink() -> any StepLineLinkProtocol {
+        StepLineLink(client: client)
     }
     
     func leveragersStateEvent(roomID: String, eventType: String, stateKey: String) async -> Result<Data?, ClientProxyError> {
@@ -1574,6 +1583,7 @@ class ClientProxy: ClientProxyProtocol {
             guard let self else { return }
             
             MXLog.info("Received room list update: \(state)")
+            hasCaughtUpSubject.send(state == .running)
             
             switch state {
             case .initial, .settingUp, .recovering:

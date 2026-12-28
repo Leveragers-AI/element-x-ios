@@ -36,8 +36,8 @@ nonisolated enum VoiceCallOverlayState: Equatable {
 nonisolated enum VoiceCallButtonState: Equatable {
     case hidden
     case available
-    case inCall
-    case busyElsewhere
+    /// A call is open, in this room or another: its pill replaces the button.
+    case duringCall
     
     init(roomID: String, callableRoomIDs: Set<String>, openCallRoomID: String?) {
         guard callableRoomIDs.contains(roomID) || openCallRoomID == roomID else {
@@ -45,10 +45,6 @@ nonisolated enum VoiceCallButtonState: Equatable {
             return
         }
         
-        if let openCallRoomID {
-            self = openCallRoomID == roomID ? .inCall : .busyElsewhere
-        } else {
-            self = .available
-        }
+        self = openCallRoomID == nil ? .available : .duringCall
     }
 }

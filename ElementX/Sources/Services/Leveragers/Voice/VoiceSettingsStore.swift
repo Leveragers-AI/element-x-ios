@@ -1,0 +1,30 @@
+//
+// Copyright 2026 Element Creations Ltd.
+//
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+// Please see LICENSE files in the repository root for full details.
+//
+
+@preconcurrency import AgentVoiceCore
+import Foundation
+import Observation
+
+/// Leveragers Voice: the voice the agents speak with, chosen in the settings for every account of the device.
+@MainActor @Observable
+final class VoiceSettingsStore {
+    static let shared = VoiceSettingsStore(defaults: LeveragersVoice.sharedDefaults)
+    
+    private static let voiceKey = "voice.spokenVoice"
+    
+    /// Used from the next call on.
+    var voice: SpokenVoice {
+        didSet { defaults.set(voice.rawValue, forKey: Self.voiceKey) }
+    }
+    
+    @ObservationIgnored private let defaults: UserDefaults
+    
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        voice = defaults.string(forKey: Self.voiceKey).flatMap(SpokenVoice.init) ?? .female
+    }
+}

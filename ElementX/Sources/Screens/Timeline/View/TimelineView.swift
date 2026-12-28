@@ -189,6 +189,10 @@ struct TimelineViewRepresentable: UIViewControllerRepresentable {
             if tableViewController.typingMembers.members != context.viewState.typingMembers {
                 tableViewController.setTypingMembers(context.viewState.typingMembers)
             }
+            
+            if tableViewController.typingMembers.lastMessage != context.viewState.lastMessage {
+                tableViewController.setLastMessage(context.viewState.lastMessage)
+            }
         }
         
         func send(viewAction: TimelineViewAction) {

@@ -32,7 +32,9 @@ class NetworkMonitor: NetworkMonitorProtocol {
             // Leveragers: only with a network to send again over. Without one, a request would use up its retries and fail for good.
             if path.status == .satisfied {
                 let lostConnections = LostConnections.close()
-                if lostConnections > 0 { MXLog.info("Closed \(lostConnections) connection(s) that lost their network") }
+                if lostConnections > 0 {
+                    MXLog.info("Closed \(lostConnections) connection(s) that lost their network")
+                }
             }
             
             DispatchQueue.main.async {

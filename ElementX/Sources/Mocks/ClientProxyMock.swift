@@ -83,6 +83,7 @@ extension ClientProxyMock {
         
         actionsPublisher = PassthroughSubject<ClientProxyAction, Never>().eraseToAnyPublisher()
         loadingStatePublisher = .init(.notLoading)
+        hasCaughtUpPublisher = .init(true)
         verificationStatePublisher = .init(.unknown)
         homeserverReachabilityPublisher = .init(configuration.homeserverReachability)
         
@@ -105,6 +106,7 @@ extension ClientProxyMock {
         leveragersMemberAvatarsRoomIDReturnValue = [:]
         leveragersVoiceTokenReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         makeLeveragersVoiceChannelReturnValue = VoiceMatrixChannelMock()
+        makeStepLineLinkReturnValue = StepLineLinkMock()
         unreadFromEventIDRoomIDReturnValue = configuration.unreadFromEventID
         markRoomAsUnreadRoomIDFromEventIDReturnValue = .success(())
         hasDevicesToVerifyAgainstReturnValue = .success(true)

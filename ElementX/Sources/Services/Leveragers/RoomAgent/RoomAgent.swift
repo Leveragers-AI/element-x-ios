@@ -83,7 +83,7 @@ nonisolated extension AgentOffer {
               let content = event["content"] as? [String: Any],
               content["v"] as? Int == 1,
               // Anyone else may write in a Space they joined.
-              Self.isMainAgent(sender, of: userID),
+              AgentAccount(userID: sender)?.isMain(of: userID) == true,
               (content["users"] as? [Any])?.contains(where: { $0 as? String == userID }) == true,
               let entries = content["agents"] as? [Any] else { return nil }
         
@@ -104,13 +104,6 @@ nonisolated extension AgentOffer {
             .filter { $0 != main }
             .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
         self.init(agents: [main] + others, canCreate: content["create"] as? Bool == true)
-    }
-    
-    /// Whether this is the account `@person.main:server`. The oldest bear the first part of the person's name only.
-    private static func isMainAgent(_ sender: String, of userID: String) -> Bool {
-        guard let match = sender.wholeMatch(of: /(@[^:]+)\.main(:.+)/) else { return false }
-        let (person, server) = (match.1, match.2)
-        return userID == person + server || (userID.hasPrefix(person + ".") && userID.hasSuffix(server))
     }
     
     fileprivate static func text(_ value: Any?) -> String? {

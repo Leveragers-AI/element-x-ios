@@ -117,6 +117,9 @@ protocol ClientProxyProtocol: AnyObject {
     
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> { get }
     
+    /// Leveragers: whether the server has answered since the sync last started, what was read on other devices is unknown before that.
+    var hasCaughtUpPublisher: CurrentValuePublisher<Bool, Never> { get }
+    
     var verificationStatePublisher: CurrentValuePublisher<SessionVerificationState, Never> { get }
     
     var homeserverReachabilityPublisher: CurrentValuePublisher<HomeserverReachability, Never> { get }
@@ -296,7 +299,10 @@ protocol ClientProxyProtocol: AnyObject {
     func leveragersVoiceToken() async -> Result<OpenIdToken, ClientProxyError>
     
     /// Leveragers: the device messages that carry the calls with the agents, for the chat servers where Voice has an account.
-    func makeLeveragersVoiceChannel() -> any MatrixVoiceChannel
+    func makeLeveragersVoiceChannel() -> MatrixVoiceChannel
+    
+    /// Leveragers: the device messages that carry what the agents are doing.
+    func makeStepLineLink() -> any StepLineLinkProtocol
     
     /// Leveragers: the agents chosen for the rooms of this account.
     var roomAgentStore: RoomAgentStore { get }

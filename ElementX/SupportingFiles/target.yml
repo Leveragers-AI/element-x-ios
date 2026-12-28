@@ -88,7 +88,7 @@ targets:
           INStartCallIntent,
         ]
         NSCameraUsageDescription: To take pictures or videos and send them as a message $(APP_DISPLAY_NAME) needs access to the camera.
-        NSMicrophoneUsageDescription: To record and send messages with audio, $(APP_DISPLAY_NAME) needs to access the microphone.
+        NSMicrophoneUsageDescription: To talk with your agents in calls and to send voice messages, $(APP_DISPLAY_NAME) needs to access the microphone.
         # Leveragers Voice: asked when a call starts, never before.
         NSSpeechRecognitionUsageDescription: $(APP_DISPLAY_NAME) transcribes what you say in calls on this device, so that your agents understand you.
         NSSupportsLiveActivities: true
