@@ -89,7 +89,7 @@ struct PlatformNoticeSecretView: View {
     }
 }
 
-/// The value as it is: its lines wrap anywhere without a hyphen, and any part of it can be selected, unlike in a `Text`.
+/// The value as it is: its lines wrap anywhere without a hyphen, and a double tap selects any part of it, unlike in a `Text`.
 private struct PlatformNoticeSecretText: UIViewRepresentable {
     let value: String
     
@@ -97,7 +97,7 @@ private struct PlatformNoticeSecretText: UIViewRepresentable {
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byCharWrapping
         
-        let textView = PlatformNoticeSecretTextView()
+        let textView = UITextView()
         textView.isEditable = false
         textView.isScrollEnabled = false
         textView.backgroundColor = .clear
@@ -117,20 +117,6 @@ private struct PlatformNoticeSecretText: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView textView: UITextView, context: Context) -> CGSize? {
         let width = proposal.replacingUnspecifiedDimensions().width
         return CGSize(width: width, height: textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-    }
-}
-
-private final class PlatformNoticeSecretTextView: UITextView, UIGestureRecognizerDelegate {
-    override func addGestureRecognizer(_ gestureRecognizer: UIGestureRecognizer) {
-        if gestureRecognizer is UILongPressGestureRecognizer {
-            gestureRecognizer.delegate = self
-        }
-        super.addGestureRecognizer(gestureRecognizer)
-    }
-    
-    /// A long press on the value selects it rather than opening the message's menu.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        otherGestureRecognizer is UILongPressGestureRecognizer && otherGestureRecognizer.view !== self
     }
 }
 
