@@ -15,6 +15,8 @@ enum TimelineControllerCallback {
     case paginationState(TimelinePaginationState)
     case isLive(Bool)
     case messageSentOrEdited
+    /// Leveragers: along with `messageSentOrEdited`, for a new message only.
+    case messageSent
     case fullyReadEventID(String?)
 }
 

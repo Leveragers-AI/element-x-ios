@@ -1023,6 +1023,52 @@ final class TimelineViewModelTests {
         #expect(!viewModel.isMarkedAsUnreadFromHere)
     }
     
+    @Test("Sending a message clears the unread mark, here and on the server, and receipts are sent again")
+    func sendingClearsUnreadFromHere() async throws {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
+        let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: timelineController)
+        try await markAsUnread(from: items[1], in: viewModel)
+        
+        await waitForConfirmation("The mark is cleared on the server") { confirmation in
+            roomProxy.flagAsUnreadClosure = { isUnread in
+                #expect(!isUnread)
+                confirmation()
+                return .success(())
+            }
+            viewModel.process(composerAction: .sendMessage(plain: "Answer", html: nil, mode: .default, intentionalMentions: .empty))
+        }
+        
+        #expect(viewModel.state.timelineState.readMarkerUniqueID == nil)
+        #expect(!viewModel.isMarkedAsUnreadFromHere)
+        
+        await waitForConfirmation("Receipts are sent again") { confirmation in
+            timelineController.sendReadReceiptForClosure = { _ in confirmation() }
+            viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[1].id))
+        }
+    }
+    
+    @Test("Editing a message or reacting keeps the unread mark")
+    func editingKeepsUnreadFromHere() async throws {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
+        let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: timelineController)
+        try await markAsUnread(from: items[1], in: viewModel)
+        
+        timelineController.callbacks.send(.messageSentOrEdited)
+        viewModel.process(viewAction: .toggleReaction(key: "👍", itemID: items[1].id))
+        
+        await waitForConfirmation("The mark stays on the server", expectedCount: 0, timeout: .seconds(1)) { confirmation in
+            roomProxy.flagAsUnreadClosure = { _ in
+                confirmation()
+                return .success(())
+            }
+        }
+        #expect(viewModel.isMarkedAsUnreadFromHere)
+    }
+    
     // MARK: - Reaction effects
     
     @Test("Adding a celebration reaction plays its effect from the reaction",
@@ -1239,6 +1285,12 @@ final class TimelineViewModelTests {
                           emojiProvider: EmojiProvider(userSettings: .mock()),
                           linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+    }
+    
+    private func markAsUnread(from item: TextRoomTimelineItem, in viewModel: TimelineViewModel) async throws {
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.readMarkerUniqueID == UnreadFrom.lineID }
+        viewModel.process(viewAction: .handleTimelineItemMenuAction(itemID: item.id, action: .markAsUnreadFromHere))
+        try await deferred.fulfill()
     }
     
     private func makeReactionEffectsViewModel(item: RoomTimelineItemProtocol, timelineController: TimelineControllerMock? = nil) -> TimelineViewModel {

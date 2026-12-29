@@ -536,6 +536,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     }
                 case .messageSentOrEdited:
                     actionsSubject.send(.composer(action: .clear))
+                case .messageSent:
+                    clearUnreadFrom()
                 case .fullyReadEventID(let eventID):
                     state.timelineState.fullyReadEventID = eventID
                 }
@@ -1241,6 +1243,13 @@ private extension TimelineViewModel {
             isMarkedAsUnreadFromHere = wasMarked
             displayErrorToast(L10n.errorUnknown)
         }
+    }
+    
+    /// Whoever writes in the room has read it: the line goes, and the mark on the server too, for the other devices.
+    func clearUnreadFrom() {
+        guard unreadFromEventID != nil else { return }
+        forgetUnreadFrom()
+        Task { _ = await roomProxy.flagAsUnread(false) }
     }
     
     func forgetUnreadFrom() {
