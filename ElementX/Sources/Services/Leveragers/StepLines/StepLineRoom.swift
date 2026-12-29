@@ -98,7 +98,9 @@ import SwiftUI
             .sink { [weak self] in
                 guard let self, $0 != memberIDs else { return }
                 memberIDs = $0
-                if !screens.isEmpty { follow() }
+                if !screens.isEmpty {
+                    follow()
+                }
             }
     }
     
@@ -179,14 +181,18 @@ import SwiftUI
         guard following != nil else { return }
         following?.cancel()
         following = nil
-        if let agentID { tell(agentID, isOn: false) }
+        if let agentID {
+            tell(agentID, isOn: false)
+        }
     }
     
     private func look() async {
         let mainAgent = await mainAgent()
         guard !Task.isCancelled else { return }
         setAgent(mainAgent.flatMap(agentID(of:)))
-        if let agentID { tell(agentID, isOn: true) }
+        if let agentID {
+            tell(agentID, isOn: true)
+        }
     }
     
     /// The only member of the room named as an agent of the person. An agent leaves a room it no longer answers in; with two of
@@ -201,12 +207,16 @@ import SwiftUI
     
     private func setAgent(_ newAgentID: String?) {
         guard newAgentID != agentID else { return }
-        if let agentID, following != nil { tell(agentID, isOn: false) }
+        if let agentID, following != nil {
+            tell(agentID, isOn: false)
+        }
         listening?.cancel()
         listening = nil
         say(nil)
         // Unknown until now, it may already be typing.
-        if agentID != nil { setAgentWorking(false) }
+        if agentID != nil {
+            setAgentWorking(false)
+        }
         agentID = newAgentID
         guard newAgentID != nil else { return }
         let messages = link.messages()
@@ -235,7 +245,9 @@ import SwiftUI
               let update = StepLineUpdate(contentJSON: message.contentJSON, roomID: roomID, key: key),
               update.n >= lastNumber else { return }
         lastNumber = update.n
-        if let working = update.working { setAgentWorking(working) }
+        if let working = update.working {
+            setAgentWorking(working)
+        }
         say(update.n > answeredNumber ? update.text : nil)
     }
     
