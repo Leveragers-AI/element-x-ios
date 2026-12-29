@@ -164,6 +164,7 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         composerViewModel.stop()
+        timelineViewModel.leaveVoiceMessage()
         viewModel.stop()
     }
     

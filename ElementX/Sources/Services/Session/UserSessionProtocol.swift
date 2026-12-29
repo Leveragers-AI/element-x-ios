@@ -26,6 +26,8 @@ protocol UserSessionProtocol: Sendable {
     
     var mediaProvider: MediaProviderProtocol { get }
     var voiceMessageMediaManager: VoiceMessageMediaManagerProtocol { get }
+    /// Leveragers: the voice messages not sent yet.
+    var voiceMessageDrafts: VoiceMessageDrafts { get }
     var liveLocationService: LiveLocationServiceProtocol { get }
     /// Scans media content, `nil` when no content scanner is configured for the server.
     var contentScannerService: ContentScannerServiceProtocol? { get }

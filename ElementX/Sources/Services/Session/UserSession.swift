@@ -20,6 +20,7 @@ class UserSession: UserSessionProtocol {
     
     let mediaProvider: MediaProviderProtocol
     let voiceMessageMediaManager: VoiceMessageMediaManagerProtocol
+    let voiceMessageDrafts = VoiceMessageDrafts()
     let liveLocationService: LiveLocationServiceProtocol
     /// Scans media content, `nil` when no content scanner is configured for the server.
     let contentScannerService: ContentScannerServiceProtocol?

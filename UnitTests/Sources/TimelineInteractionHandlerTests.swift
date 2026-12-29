@@ -214,7 +214,7 @@ struct TimelineInteractionHandlerTests {
                                           timelineController: TimelineControllerMock(.init(timelineItems: timelineItems)),
                                           userSession: userSession,
                                           mediaPlayerProvider: mediaPlayerProvider,
-                                          voiceMessageRecorder: voiceMessageRecorder,
+                                          voiceMessageDraft: VoiceMessageDraft(recorder: voiceMessageRecorder),
                                           userIndicatorController: UserIndicatorControllerMock(),
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),

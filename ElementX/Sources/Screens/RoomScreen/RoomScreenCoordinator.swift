@@ -243,6 +243,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         composerViewModel.stop()
+        timelineViewModel.leaveVoiceMessage()
         roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere)
     }
     

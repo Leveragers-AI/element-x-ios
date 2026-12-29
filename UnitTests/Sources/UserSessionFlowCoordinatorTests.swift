@@ -23,6 +23,8 @@ struct UserSessionFlowCoordinatorTests {
     private let loadingStateSubject: CurrentValueSubject<ClientProxyLoadingState, Never> = .init(.notLoading)
     private let elementCallService = ElementCallServiceMock(.init())
     private let networkMonitor = NetworkMonitorMock(.init())
+    private let voiceMessageRecorder = VoiceMessageRecorderMock()
+    private let voiceMessageDrafts: VoiceMessageDrafts
     private var tabCoordinator: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>? {
         rootCoordinator?.rootCoordinator as? NavigationTabCoordinator
     }
@@ -52,6 +54,9 @@ struct UserSessionFlowCoordinatorTests {
         
         userIndicatorController = UserIndicatorControllerMock()
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, elementCallService: elementCallService))
+        voiceMessageRecorder.isRecording = false
+        voiceMessageDrafts = VoiceMessageDrafts { [voiceMessageRecorder] _, _ in voiceMessageRecorder }
+        userSession.voiceMessageDrafts = voiceMessageDrafts
         
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),
@@ -313,6 +318,23 @@ struct UserSessionFlowCoordinatorTests {
         }
         
         withExtendedLifetime(previousDetailRootCoordinator) { }
+    }
+    
+    @Test
+    func unsentVoiceMessageOpensItsRoom() async throws {
+        voiceMessageRecorder.recordingURL = URL(filePath: "/voice-message.m4a")
+        voiceMessageRecorder.sendVoiceMessageTimelineControllerAudioConverterInReplyToEventIDReturnValue = .failure(.failedSendingVoiceMessage)
+        let draft = voiceMessageDrafts.draft(for: .init(roomID: "1", threadRootEventID: nil), mediaPlayerProvider: MediaPlayerProviderMock())
+        _ = await draft.send(timelineController: TimelineControllerMock(.init()), audioConverter: AudioConverterMock(), inReplyToEventID: nil)
+        
+        let alertInfo = try #require(rootCoordinator.alertInfo)
+        #expect(alertInfo.title == LeveragersL10n.voiceMessageUnsentTitle)
+        
+        let splitCoordinator = try #require(chatsSplitCoordinator)
+        let deferred = deferFulfillment(splitCoordinator.observe(\.detailRootCoordinatorID)) { $0 != nil }
+        alertInfo.primaryButton.action?()
+        try await deferred.fulfill()
+        #expect(detailNavigationStack?.rootCoordinator is RoomScreenCoordinator)
     }
     
     /// Other services retract indicators, so this filters based on the reachability ID.

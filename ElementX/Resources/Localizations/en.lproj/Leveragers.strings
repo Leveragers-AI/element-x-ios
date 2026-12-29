@@ -57,6 +57,11 @@
 "voice_settings_microphone_denied" = "Not allowed";
 "voice_settings_microphone_denied_hint" = "Tap to open Settings";
 "voice_settings_microphone_undetermined" = "Allow";
+/* A voice message that couldn't be sent, once its room was left. %1$@: the room. */
+"voice_message_unsent_title" = "Your voice message wasn't sent";
+"voice_message_unsent_message" = "It's kept in “%1$@”. Open the conversation to send it again.";
+"voice_message_unsent_open" = "Open";
+"voice_message_unsent_later" = "Later";
 /* Voice: the call button of an agent room, in the composer. */
 "voice_call_button" = "Call %1$@";
 /* Voice: the call button while a call is open in another room. */

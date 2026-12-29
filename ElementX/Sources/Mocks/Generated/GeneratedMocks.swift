@@ -16934,6 +16934,11 @@ nonisolated class UserSessionMock: UserSessionProtocol, @unchecked Sendable {
         set(value) { underlyingVoiceMessageMediaManager = value }
     }
     nonisolated(unsafe) var underlyingVoiceMessageMediaManager: VoiceMessageMediaManagerProtocol!
+    var voiceMessageDrafts: VoiceMessageDrafts {
+        get { return underlyingVoiceMessageDrafts }
+        set(value) { underlyingVoiceMessageDrafts = value }
+    }
+    nonisolated(unsafe) var underlyingVoiceMessageDrafts: VoiceMessageDrafts!
     var liveLocationService: LiveLocationServiceProtocol {
         get { return underlyingLiveLocationService }
         set(value) { underlyingLiveLocationService = value }
@@ -17275,6 +17280,37 @@ nonisolated class VoiceMessageRecorderMock: VoiceMessageRecorderProtocol, @unche
     }
     nonisolated(unsafe) var underlyingActions: AnyPublisher<VoiceMessageRecorderAction, Never>!
 
+    //MARK: - use
+
+    private let useCallsCountLock = NSLock()
+    private nonisolated(unsafe) var useUnderlyingCallsCount = 0
+    var useCallsCount: Int {
+        get { useCallsCountLock.withLock { useUnderlyingCallsCount } }
+        set { useCallsCountLock.withLock { useUnderlyingCallsCount = newValue } }
+    }
+    var useCalled: Bool {
+        return useCallsCount > 0
+    }
+    private let useReceivedMediaPlayerProviderLock = NSLock()
+    private nonisolated(unsafe) var useUnderlyingReceivedMediaPlayerProvider: MediaPlayerProviderProtocol?
+    var useReceivedMediaPlayerProvider: MediaPlayerProviderProtocol? {
+        get { useReceivedMediaPlayerProviderLock.withLock { useUnderlyingReceivedMediaPlayerProvider } }
+        set { useReceivedMediaPlayerProviderLock.withLock { useUnderlyingReceivedMediaPlayerProvider = newValue } }
+    }
+    private let useReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var useUnderlyingReceivedInvocations: [MediaPlayerProviderProtocol] = []
+    var useReceivedInvocations: [MediaPlayerProviderProtocol] {
+        get { useReceivedInvocationsLock.withLock { useUnderlyingReceivedInvocations } }
+        set { useReceivedInvocationsLock.withLock { useUnderlyingReceivedInvocations = newValue } }
+    }
+    nonisolated(unsafe) var useClosure: ((MediaPlayerProviderProtocol) -> Void)?
+
+    func use(_ mediaPlayerProvider: MediaPlayerProviderProtocol) {
+        useCallsCountLock.withLock { useUnderlyingCallsCount += 1 }
+        useReceivedMediaPlayerProvider = mediaPlayerProvider
+        useReceivedInvocationsLock.withLock { useUnderlyingReceivedInvocations.append(mediaPlayerProvider) }
+        useClosure?(mediaPlayerProvider)
+    }
     //MARK: - startRecording
 
     private let startRecordingCallsCountLock = NSLock()

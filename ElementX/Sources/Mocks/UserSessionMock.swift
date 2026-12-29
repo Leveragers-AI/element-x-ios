@@ -30,6 +30,7 @@ struct UserSessionMockConfiguration {
         
         mediaProvider = MediaProviderMock(.init())
         voiceMessageMediaManager = VoiceMessageMediaManagerMock()
+        voiceMessageDrafts = VoiceMessageDrafts()
         contentScannerService = configuration.contentScannerService
         
         sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .enabled)).asCurrentValuePublisher()

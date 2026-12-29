@@ -38,7 +38,11 @@ class TimelineInteractionHandler {
     private let timelineController: TimelineControllerProtocol
     private let userSession: UserSessionProtocol
     private let mediaPlayerProvider: MediaPlayerProviderProtocol
-    private let voiceMessageRecorder: VoiceMessageRecorderProtocol
+    private let voiceMessageDraft: VoiceMessageDraft
+    private var voiceMessageRecorder: VoiceMessageRecorderProtocol {
+        voiceMessageDraft.recorder
+    }
+    
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let appMediator: AppMediatorProtocol
     private let userSettings: UserSettings
@@ -59,6 +63,9 @@ class TimelineInteractionHandler {
         }
     }
     
+    /// Leveragers: set while the screen shows the conversation's voice message.
+    private var voiceMessageDraftObserver: AnyCancellable?
+    
     private var resumeVoiceMessagePlaybackAfterScrubbing = false
     
     /// The voice message playback that was last asked for, and whether the player has begun it.
@@ -76,7 +83,7 @@ class TimelineInteractionHandler {
          timelineController: TimelineControllerProtocol,
          userSession: UserSessionProtocol,
          mediaPlayerProvider: MediaPlayerProviderProtocol,
-         voiceMessageRecorder: VoiceMessageRecorderProtocol,
+         voiceMessageDraft: VoiceMessageDraft,
          userIndicatorController: UserIndicatorControllerProtocol,
          appMediator: AppMediatorProtocol,
          analyticsService: AnalyticsServiceProtocol,
@@ -87,7 +94,7 @@ class TimelineInteractionHandler {
         self.timelineController = timelineController
         self.userSession = userSession
         self.mediaPlayerProvider = mediaPlayerProvider
-        self.voiceMessageRecorder = voiceMessageRecorder
+        self.voiceMessageDraft = voiceMessageDraft
         self.userIndicatorController = userIndicatorController
         self.appMediator = appMediator
         userSettings = userSession.userSettings
@@ -98,6 +105,10 @@ class TimelineInteractionHandler {
         
         pollInteractionHandler = PollInteractionHandler(analyticsService: analyticsService,
                                                         timelineController: timelineController)
+    }
+    
+    isolated deinit {
+        leaveVoiceMessage()
     }
     
     // MARK: Timeline Item Action Menu
@@ -336,6 +347,42 @@ class TimelineInteractionHandler {
     
     // MARK: Voice messages
     
+    /// Leveragers: shows the voice message left in the conversation, if any, and follows it until ``leaveVoiceMessage()``.
+    func enterVoiceMessage() {
+        guard voiceMessageDraftObserver == nil else { return }
+        voiceMessageDraft.enter(mediaPlayerProvider: mediaPlayerProvider)
+        voiceMessageDraftObserver = voiceMessageDraft.actions.sink { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .sending:
+                showVoiceMessagePreview()
+            case .sent:
+                actionsSubject.send(.composer(action: .setMode(mode: .default)))
+            case .failed:
+                showVoiceMessagePreview()
+                actionsSubject.send(.displayErrorToast(L10n.errorFailedUploadingVoiceMessage))
+            }
+        }
+        showVoiceMessagePreview()
+    }
+    
+    /// Leveragers: stops the microphone. What was recorded is there when coming back.
+    func leaveVoiceMessage() {
+        guard voiceMessageDraftObserver != nil else { return }
+        voiceMessageDraftObserver = nil
+        if voiceMessageRecorderObserver != nil {
+            voiceMessageRecorderObserver = nil
+        }
+        voiceMessageDraft.leave()
+    }
+    
+    private func showVoiceMessagePreview() {
+        guard let audioPlayerState = voiceMessageRecorder.previewAudioPlayerState, let recordingURL = voiceMessageRecorder.recordingURL else { return }
+        actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState,
+                                                                                  waveform: .url(recordingURL),
+                                                                                  isUploading: voiceMessageDraft.isSending))))
+    }
+    
     private func handleVoiceMessageRecorderAction(_ action: VoiceMessageRecorderAction) {
         MXLog.debug("handling voice recorder action: \(action) - (audio)")
         switch action {
@@ -359,13 +406,14 @@ class TimelineInteractionHandler {
     }
     
     func startRecordingVoiceMessage() async {
+        enterVoiceMessage()
         voiceMessageRecorderObserver = voiceMessageRecorder.actions
             .receive(on: DispatchQueue.main)
             .sink { [weak self] action in
                 self?.handleVoiceMessageRecorderAction(action)
             }
         
-        await voiceMessageRecorder.startRecording()
+        await voiceMessageDraft.startRecording()
     }
     
     func stopRecordingVoiceMessage() async {
@@ -396,7 +444,8 @@ class TimelineInteractionHandler {
     }
     
     func sendCurrentVoiceMessage(inReplyToEventID: String?) async {
-        guard let audioPlayerState = voiceMessageRecorder.previewAudioPlayerState, let recordingURL = voiceMessageRecorder.recordingURL else {
+        guard !voiceMessageDraft.isSending else { return }
+        guard voiceMessageRecorder.previewAudioPlayerState != nil, voiceMessageRecorder.recordingURL != nil else {
             actionsSubject.send(.displayErrorToast(L10n.errorFailedUploadingVoiceMessage))
             return
         }
@@ -407,19 +456,23 @@ class TimelineInteractionHandler {
                                        messageType: .VoiceMessage,
                                        startsThread: nil)
         
-        actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState, waveform: .url(recordingURL), isUploading: true))))
-        await voiceMessageRecorder.stopPlayback()
+        let isSent = await voiceMessageDraft.send(timelineController: timelineController,
+                                                  audioConverter: AudioConverter(),
+                                                  inReplyToEventID: inReplyToEventID)
         
-        switch await voiceMessageRecorder.sendVoiceMessage(timelineController: timelineController,
-                                                           audioConverter: AudioConverter(),
-                                                           inReplyToEventID: inReplyToEventID) {
-        case .success:
-            await deleteCurrentVoiceMessage()
-        case .failure(let error):
-            MXLog.error("failed to send the voice message. \(error)")
-            actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState, waveform: .url(recordingURL), isUploading: false))))
-            actionsSubject.send(.displayErrorToast(L10n.errorFailedUploadingVoiceMessage))
+        // The reply was saved as a draft when leaving, and is now answered.
+        if isSent, voiceMessageDraftObserver == nil, let inReplyToEventID {
+            await clearEmptyReplyDraft(to: inReplyToEventID)
         }
+    }
+    
+    private func clearEmptyReplyDraft(to eventID: String) async {
+        let threadRootEventID = timelineController.timelineKind.threadRootEventID
+        guard case .success(.some(let draft)) = await roomProxy.loadDraft(threadRootEventID: threadRootEventID),
+              ComposerDraftProxy(from: draft) == .init(plainText: "", htmlText: nil, draftType: .reply(eventID: eventID)) else {
+            return
+        }
+        _ = await roomProxy.clearDraft(threadRootEventID: threadRootEventID)
     }
     
     func startPlayingRecordedVoiceMessage() async {

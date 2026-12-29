@@ -246,6 +246,22 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    private func showUnsentVoiceMessageAlert(for conversation: VoiceMessageDrafts.Conversation) {
+        let roomName = userSession.clientProxy.roomSummaryForIdentifier(conversation.roomID)?.name
+        navigationRootCoordinator.alertInfo = .init(id: .init(),
+                                                    title: LeveragersL10n.voiceMessageUnsentTitle,
+                                                    message: roomName.map(LeveragersL10n.voiceMessageUnsentMessage),
+                                                    primaryButton: .init(title: LeveragersL10n.voiceMessageUnsentOpen) { [weak self] in
+                                                        let route: AppRoute = if let threadRootEventID = conversation.threadRootEventID {
+                                                            .thread(roomID: conversation.roomID, threadRootEventID: threadRootEventID, focusEventID: nil)
+                                                        } else {
+                                                            .room(roomID: conversation.roomID, via: [])
+                                                        }
+                                                        self?.handleAppRoute(route, animated: true)
+                                                    },
+                                                    secondaryButton: .init(title: LeveragersL10n.voiceMessageUnsentLater, role: .cancel) { })
+    }
+    
     private func setupObservers() {
         chatsTabFlowCoordinator.actionsPublisher
             .sink { [weak self] action in
@@ -320,6 +336,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         setupSyncingIndicatorObserver()
+        
+        // Leveragers: the conversation was left, nothing else would say it.
+        userSession.voiceMessageDrafts.unsentPublisher
+            .sink { [weak self] in self?.showUnsentVoiceMessageAlert(for: $0) }
+            .store(in: &cancellables)
         
         onboardingFlowCoordinator.actions
             .sink { [weak self] action in
