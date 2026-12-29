@@ -1192,18 +1192,35 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         
         let mediaUploadPreviewScreenCoordinator = MediaUploadPreviewScreenCoordinator(parameters: parameters)
         
+        let isInRoom = (timelineController as AnyObject) === (self.timelineController as AnyObject)
+        let sendToComposer: (TimelineComposerAction) -> Void = { [weak roomScreenCoordinator, weak threadCoordinator = childThreadScreenCoordinators.last] action in
+            if isInRoom {
+                roomScreenCoordinator?.process(composerAction: action)
+            } else {
+                threadCoordinator?.process(composerAction: action)
+            }
+        }
+        // Leveragers: files shared from another app leave the draft of the room alone.
+        sendToComposer(.keepTextOnNextClear(caption == nil))
+        var hasSentFiles = false
+        
         mediaUploadPreviewScreenCoordinator.actions
             .sink { [weak self] action in
                 guard let self else { return }
                 
                 switch action {
-                case .dismiss:
+                case .dismiss(let sentRoomCount):
+                    hasSentFiles = (sentRoomCount ?? 0) > 0
                     navigationStackCoordinator.setSheetCoordinator(nil)
                 }
             }
             .store(in: &cancellables)
         
         navigationStackCoordinator.setSheetCoordinator(mediaUploadPreviewScreenCoordinator, animated: animated) { [weak self] in
+            if !hasSentFiles {
+                sendToComposer(.keepTextOnNextClear(false))
+                sendToComposer(.restoreCaption(mediaUploadPreviewScreenCoordinator.caption, original: caption))
+            }
             self?.stateMachine.tryEvent(.dismissMediaUploadPreview)
         }
     }

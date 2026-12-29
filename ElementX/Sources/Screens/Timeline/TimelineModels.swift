@@ -119,6 +119,12 @@ enum TimelineViewRoomAgentAction {
 enum TimelineComposerAction {
     case setMode(mode: ComposerMode)
     case setText(plainText: String, htmlText: String?)
+    /// Leveragers: adds a text after what is already written.
+    case appendText(String)
+    /// Leveragers: gives back the caption of files that weren't sent, `original` being the text it started from.
+    case restoreCaption(NSAttributedString, original: NSAttributedString?)
+    /// Leveragers: whether what is sent next doesn't come from the composer, whose text then stays.
+    case keepTextOnNextClear(Bool)
     case setFocus
     case removeFocus
     case clear

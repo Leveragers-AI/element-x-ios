@@ -162,6 +162,10 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
         composerViewModel.start()
     }
     
+    func process(composerAction: TimelineComposerAction) {
+        composerViewModel.process(timelineAction: composerAction)
+    }
+    
     func stop() {
         composerViewModel.stop()
         viewModel.stop()

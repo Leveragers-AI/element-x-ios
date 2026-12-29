@@ -30,6 +30,13 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private var hasAppeard = false
     
+    private enum DraftLoadingState { case idle, loading, loaded }
+    /// Leveragers: while loading, the composer is still empty and saving would erase the draft.
+    private var draftLoadingState = DraftLoadingState.idle
+    /// Leveragers: the last write of the draft, which the next one waits for.
+    private var draftTask: Task<Void, Never>?
+    private var keepsTextOnNextClear = false
+    
     private let actionsSubject: PassthroughSubject<ComposerToolbarViewModelAction, Never> = .init()
     var actions: AnyPublisher<ComposerToolbarViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -189,11 +196,14 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             self?.saveDraft()
         }
         .store(in: &cancellables)
+        
+        saveDraftWhileTyping()
     }
     
     // MARK: - Public
     
     func start() {
+        draftLoadingState = .loading
         Task { await loadDraft() }
     }
     
@@ -305,35 +315,121 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .removeFocus:
             state.bindings.composerFocused = false
         case .clear:
+            guard !keepsTextOnNextClear else {
+                keepsTextOnNextClear = false
+                return
+            }
+            
             if let draft = draftService.loadVolatileDraft() {
                 handleLoadDraft(draft)
                 draftService.clearVolatileDraft()
             } else {
                 set(mode: .default)
                 set(text: "")
+                
+                // At once: what was just sent mustn't come back if the app is killed.
+                if draftLoadingState == .loaded {
+                    saveDraft()
+                }
             }
+        case .appendText(let text):
+            append(text)
+        case .restoreCaption(let caption, let original):
+            restore(caption: caption, original: original)
+        case .keepTextOnNextClear(let keepsText):
+            keepsTextOnNextClear = keepsText
         }
     }
     
     func loadDraft() async {
-        if let initialText {
-            set(text: initialText)
-            set(mode: .default)
-            state.bindings.composerFocused = true
-        } else {
-            guard case let .success(draft) = await draftService.loadDraft(),
-                  let draft else {
-                return
-            }
+        // Leveragers: a shared text goes after the draft, unless that one is the edit of another message.
+        if case .success(.some(let draft)) = await draftService.loadDraft(), initialText == nil || !draft.isEdit {
             handleLoadDraft(draft)
         }
+        
+        if let initialText {
+            append(initialText)
+            state.bindings.composerFocused = true
+        }
+        
+        // Formatted text is set asynchronously, so this has to come after it.
+        DispatchQueue.main.async { self.draftLoadingState = .loaded }
     }
     
     func saveDraft() {
+        guard draftLoadingState != .loading else { return }
         handleSaveDraft(isVolatile: false)
     }
     
     // MARK: - Private
+    
+    /// Leveragers: a crash loses a second of typing at most.
+    private func saveDraftWhileTyping() {
+        context.$viewState.map(\.bindings.plainComposerText).removeDuplicates().map { _ in () }
+            .merge(with: wysiwygViewModel.$attributedContent.map { _ in () })
+            .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] in
+                guard let self, draftLoadingState == .loaded else { return }
+                // The message put aside during an edit is the one to keep.
+                guard !state.composerMode.isEdit || draftService.loadVolatileDraft() == nil else { return }
+                saveDraft()
+            }
+            .store(in: &cancellables)
+    }
+    
+    /// Runs the writes of the draft one after the other, or an old text could be written last.
+    private func writeDraft(_ write: @escaping (ComposerDraftServiceProtocol) async -> Void) {
+        draftTask = Task { [draftTask, draftService] in
+            await draftTask?.value
+            await write(draftService)
+        }
+    }
+    
+    private func append(_ text: String) {
+        if state.composerMode.isEdit {
+            cancelEdit()
+        }
+        
+        if context.composerFormattingEnabled {
+            // After the draft, which is set asynchronously too.
+            DispatchQueue.main.async { [self] in
+                let current = wysiwygViewModel.content.markdown
+                if current.isBlank {
+                    set(mode: .default)
+                }
+                wysiwygViewModel.setMarkdownContent(current.isBlank ? text : current + "\n\n" + text)
+            }
+        } else {
+            let current = plainComposerContent.text
+            // Make sure we're not e.g. replying, unless the reply was already being written.
+            if current.isBlank {
+                set(mode: .default)
+            }
+            set(text: current.isBlank ? text : current + "\n" + text)
+        }
+    }
+    
+    /// Puts the caption above what is in the composer, or in place of the text it started from.
+    private func restore(caption: NSAttributedString, original: NSAttributedString?) {
+        guard !caption.string.isBlank, caption.string != original?.string else { return }
+        
+        if context.composerFormattingEnabled {
+            let current = wysiwygViewModel.content.markdown
+            let isReplaced = current.isBlank || current == original?.string
+            wysiwygViewModel.setMarkdownContent(isReplaced ? caption.string : caption.string + "\n\n" + current)
+        } else {
+            let current = context.plainComposerText
+            let restored = NSMutableAttributedString(attributedString: caption)
+            if !current.string.isBlank, current.string != original?.string {
+                restored.append(NSAttributedString(string: "\n"))
+                restored.append(current)
+            }
+            context.plainComposerText = restored
+        }
+        
+        // At once, the room may be closing.
+        saveDraft()
+    }
     
     private func handleLoadDraft(_ draft: ComposerDraftProxy) {
         if let html = draft.htmlText {
@@ -388,9 +484,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 if isVolatile {
                     draftService.clearVolatileDraft()
                 } else {
-                    Task {
-                        await draftService.clearDraft()
-                    }
+                    writeDraft { _ = await $0.clearDraft() }
                 }
                 return
             }
@@ -401,9 +495,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 if isVolatile {
                     draftService.clearVolatileDraft()
                 } else {
-                    Task {
-                        await draftService.clearDraft()
-                    }
+                    writeDraft { _ = await $0.clearDraft() }
                 }
                 return
             }
@@ -422,9 +514,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             if isVolatile {
                 draftService.clearVolatileDraft()
             } else {
-                Task {
-                    await draftService.clearDraft()
-                }
+                writeDraft { _ = await $0.clearDraft() }
             }
             return
         }
@@ -432,9 +522,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         if isVolatile {
             draftService.saveVolatileDraft(.init(plainText: plainText, htmlText: htmlText, draftType: type))
         } else {
-            Task {
-                await draftService.saveDraft(.init(plainText: plainText, htmlText: htmlText, draftType: type))
-            }
+            writeDraft { _ = await $0.saveDraft(.init(plainText: plainText, htmlText: htmlText, draftType: type)) }
         }
     }
     

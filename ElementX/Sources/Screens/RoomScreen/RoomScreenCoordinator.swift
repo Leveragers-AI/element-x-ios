@@ -232,9 +232,12 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     }
     
     func shareText(_ string: String) {
-        composerViewModel.process(timelineAction: .setMode(mode: .default)) // Make sure we're not e.g. replying.
-        composerViewModel.process(timelineAction: .setText(plainText: string, htmlText: nil))
+        composerViewModel.process(timelineAction: .appendText(string))
         composerViewModel.process(timelineAction: .setFocus)
+    }
+    
+    func process(composerAction: TimelineComposerAction) {
+        composerViewModel.process(timelineAction: composerAction)
     }
     
     func clearMessageSelection() {
