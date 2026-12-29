@@ -58,6 +58,8 @@ final nonisolated class StepLineLink: StepLineLinkProtocol {
         let outcome = try await client.sendEncryptedToDeviceMessage(eventType: StepLineContract.watchEventType,
                                                                     recipients: [agentID: ["*"]],
                                                                     content: content)
-        if !outcome.failures.isEmpty { throw LinkError.notDelivered }
+        if !outcome.failures.isEmpty {
+            throw LinkError.notDelivered
+        }
     }
 }

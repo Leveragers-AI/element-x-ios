@@ -65,7 +65,6 @@ struct TypingIndicatorView: View {
         if let agentAtWork {
             AgentStepView(agentID: agentAtWork,
                           line: stepLine,
-                          workingSince: context?.viewState.stepLines?.workingSince,
                           joinsLastMessage: joinsLastMessage(agentAtWork))
                 .padding(.horizontal, -cellMargin)
                 .transition(.opacity)
@@ -240,7 +239,6 @@ struct AgentStepView: View {
     let agentID: String
     /// `nil` until the agent says what it is doing: the dots alone.
     let line: String?
-    let workingSince: Date?
     /// The agent wrote the last message: the next one joins it, without avatar nor name.
     let joinsLastMessage: Bool
     
@@ -255,7 +253,7 @@ struct AgentStepView: View {
                     .zIndex(1)
             }
             
-            StepLineView(line: line, workingSince: workingSince)
+            StepLineView(line: line)
                 .padding(.top, !joinsLastMessage && isDM ? 8 : 0)
                 .padding(.leading, isDM ? 8 : 16)
                 .padding(.trailing, 56)
@@ -295,7 +293,6 @@ private struct StepLineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     let line: String?
-    let workingSince: Date?
     @State private var tallest: CGFloat = 0
     
     var body: some View {
@@ -309,10 +306,6 @@ private struct StepLineView: View {
                         .transition(reduceMotion ? .identity : SentenceTransition.oneAtATime)
                 }
                 .animation(reduceMotion ? nil : SentenceTransition.appearing, value: line)
-                
-                if let workingSince {
-                    elapsed(since: workingSince)
-                }
             }
         }
         // Where the text of a message starts in its bubble.
@@ -329,21 +322,6 @@ private struct StepLineView: View {
             .hidden()
             .frame(width: 26)
             .overlay { TypingDotsView() }
-    }
-    
-    /// After a minute, how long the job has lasted: a step that lasts never looks frozen.
-    private func elapsed(since date: Date) -> some View {
-        SwiftUI.TimelineView(.periodic(from: date, by: 60)) { timeline in
-            let minutes = Int(timeline.date.timeIntervalSince(date) / 60)
-            if minutes >= 1 {
-                Text(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .abbreviated)))
-                    .font(.compound.bodySM)
-                    .monospacedDigit()
-                    .foregroundStyle(StepSentence.color(lit: 0))
-                    .fixedSize()
-            }
-        }
-        .layoutPriority(1)
     }
 }
 
@@ -381,7 +359,7 @@ private struct StepSentence: View {
     }
     
     /// From 0, the colour at rest, to 1, in the middle of the light.
-    static func color(lit: Double) -> Color {
+    private static func color(lit: Double) -> Color {
         .compound.textPrimary.opacity(0.66 + 0.34 * lit)
     }
     
@@ -433,13 +411,13 @@ struct AgentStepView_Previews: PreviewProvider, TestablePreview {
         VStack(spacing: 16) {
             step(nil)
             step("Je relis les trois devis")
-            step("Je compare les prix et les délais de livraison annoncés par chaque cuisiniste", workingFor: 130)
+            step("Je compare les prix et les délais de livraison annoncés par chaque cuisiniste")
             step("Je vérifie les garanties", joinsLastMessage: true)
         }
         .previewLayout(.sizeThatFits)
     }
     
-    static func step(_ line: String?, workingFor duration: TimeInterval = 0, joinsLastMessage: Bool = false) -> some View {
-        AgentStepView(agentID: "Kimi", line: line, workingSince: .now.addingTimeInterval(-duration), joinsLastMessage: joinsLastMessage)
+    static func step(_ line: String?, joinsLastMessage: Bool = false) -> some View {
+        AgentStepView(agentID: "Kimi", line: line, joinsLastMessage: joinsLastMessage)
     }
 }
