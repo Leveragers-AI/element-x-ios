@@ -84,7 +84,6 @@ private struct VoiceCallPillLayer: View {
     let onExpand: () -> Void
     let onHangUp: () -> Void
     
-    @State private var edge = VerticalEdge.top
     private let callState = VoiceCallState.shared
     
     var body: some View {
@@ -92,13 +91,10 @@ private struct VoiceCallPillLayer: View {
                         agentName: presentation.agentName,
                         agentAvatar: presentation.agentAvatar,
                         startedAt: model.callStartedAt,
-                        edge: $edge,
                         composerTop: callState.composerTops.values.min(),
                         portraitNamespace: presentation.portraitNamespace,
                         onExpand: onExpand,
                         onHangUp: onHangUp)
-            .onChange(of: edge, initial: true) { callState.pillEdge = edge }
-            .onDisappear { callState.pillEdge = nil }
             // Only a fade: the portrait already makes the move.
             .transition(.opacity)
     }

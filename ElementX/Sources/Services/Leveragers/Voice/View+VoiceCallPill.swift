@@ -5,18 +5,12 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import AgentVoiceUI
 import SwiftUI
 
 extension View {
     /// Keeps the pill of a minimized call above this composer, however tall.
     func staysBelowCallPill() -> some View {
         modifier(CallPillComposerModifier())
-    }
-    
-    /// Moves the content of a screen clear of the pill of a minimized call.
-    func makesRoomForCallPill() -> some View {
-        modifier(CallPillRoomModifier())
     }
 }
 
@@ -42,18 +36,5 @@ private struct CallPillComposerModifier: ViewModifier {
                 isOnScreen = false
                 VoiceCallState.shared.composerTops[id] = nil
             }
-    }
-}
-
-private struct CallPillRoomModifier: ViewModifier {
-    private var edge: VerticalEdge? {
-        VoiceCallState.shared.pillEdge
-    }
-    
-    func body(content: Content) -> some View {
-        content
-            .safeAreaPadding(.top, edge == .top ? CallPillView.height + 16 : 0)
-            .safeAreaPadding(.bottom, edge == .bottom ? CallPillView.height + 76 : 0)
-            .animation(.elementDefault, value: edge)
     }
 }

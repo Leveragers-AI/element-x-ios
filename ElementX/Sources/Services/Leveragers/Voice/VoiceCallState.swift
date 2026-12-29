@@ -6,8 +6,8 @@
 //
 
 import Combine
+import Foundation
 import Observation
-import SwiftUI
 
 @MainActor @Observable
 final class VoiceCallState {
@@ -24,8 +24,6 @@ final class VoiceCallState {
         needsSyncSubject.value
     }
     
-    /// The edge of the screen where the call's pill floats, while there is one.
-    var pillEdge: VerticalEdge?
     /// The top of each composer on screen, which the pill stays above.
     var composerTops: [UUID: CGFloat] = [:]
     

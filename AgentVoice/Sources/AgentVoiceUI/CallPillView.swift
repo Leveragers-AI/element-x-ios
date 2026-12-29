@@ -50,12 +50,12 @@ public struct CallPillOverlay: View {
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
     private let composerTop: CGFloat?
-    @Binding private var edge: VerticalEdge
+    @State private var edge: VerticalEdge
     
     /// - Parameters: as `CallPillView`; `composerTop`, in global coordinates, is the top of what the pill must not cover at the
     ///   bottom of the screen.
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
-                edge: Binding<VerticalEdge>, composerTop: CGFloat? = nil, portraitNamespace: Namespace.ID? = nil,
+                initialEdge: VerticalEdge = .top, composerTop: CGFloat? = nil, portraitNamespace: Namespace.ID? = nil,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
@@ -65,7 +65,7 @@ public struct CallPillOverlay: View {
         self.onExpand = onExpand
         self.onHangUp = onHangUp
         self.composerTop = composerTop
-        _edge = edge
+        _edge = State(initialValue: initialEdge)
     }
     
     public var body: some View {
