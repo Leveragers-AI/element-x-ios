@@ -17,6 +17,12 @@ struct RoomSelectionScreenShareSender {
                 continue
             }
             
+            // Leveragers: the list may not have known it yet.
+            guard await userSession.clientProxy.awaitedAgent(in: roomProxy) == nil else {
+                MXLog.warning("Not sharing to \(roomID), its agent hasn't joined yet.")
+                continue
+            }
+            
             switch await roomProxy.timeline.sendMessage(text, html: nil, inReplyToEventID: nil, intentionalMentions: .empty) {
             case .success:
                 sentRoomCount += 1

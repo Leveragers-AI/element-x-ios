@@ -154,6 +154,8 @@
 "room_agent_arriving" = "%1$@ is on the way";
 /* In place of the composer while the agent hasn't joined. */
 "room_agent_arriving_bar" = "%1$@ is on the way…";
+/* Leveragers: after sharing a file or forwarding a message to a room whose agent has not joined yet. %1$@ is the agent. */
+"room_agent_nothing_sent" = "%1$@ isn't here yet, so nothing was sent to this room.";
 /* Start of a room: the agent is there. */
 "room_agent_answers_here" = "%1$@ answers you in this room.";
 /* Start of a room for a new agent. The parameter is the main agent. */
