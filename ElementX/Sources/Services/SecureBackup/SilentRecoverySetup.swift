@@ -6,13 +6,16 @@
 //
 
 import Combine
-import Foundation
+import SwiftUI
 
 /// Leveragers: recovery is set up without asking anything, in place of Element's "Set up recovery" banner, when this
 /// app has just created the account's encryption identity:
 /// - at the first sign-in of an account that had none: the SDK creates the identity itself and signs this device with
 ///   it, so the device becomes "verified" with recovery off and no other device signed by the identity;
 /// - after "Reset identity".
+///
+/// A setup that was interrupted or refused is finished when the app is opened again, launched or back on screen, by the rule of
+/// RecoverySetupCheck.swift: nothing is kept on the phone about it, so the accounts cut short before this existed are finished too.
 ///
 /// `SecureBackupController.generateRecoveryKey` then sends a sealed copy of the new key (RecoveryKeyEscrow.swift).
 /// A new device of an account that already had an identity only becomes "verified" through another device (which the
@@ -44,6 +47,10 @@ final class SilentRecoverySetup {
         case checkingOtherDevices
     }
     
+    /// Nothing is left to finish, as far as this run of the app knows.
+    private var isSettled = false
+    private var openingsCancellable: AnyCancellable?
+    private var interruptedSetupCancellable: AnyCancellable?
     private var hasWatchedSignIn = false
     private var signInWatch = SignInWatch.off
     private var signInCancellable: AnyCancellable?
@@ -55,18 +62,28 @@ final class SilentRecoverySetup {
          secureBackupController: SecureBackupControllerProtocol,
          hasDevicesToVerifyAgainst: @escaping @MainActor () async -> Result<Bool, ClientProxyError>,
          isEnabled: Bool,
-         decisionTimeout: Duration = .seconds(120)) {
+         decisionTimeout: Duration = .seconds(120),
+         notificationCenter: NotificationCenter = .default) {
         self.securityStates = securityStates
         self.secureBackupController = secureBackupController
         self.hasDevicesToVerifyAgainst = hasDevicesToVerifyAgainst
         self.isEnabled = isEnabled
         self.decisionTimeout = decisionTimeout
+        
+        guard isEnabled else { return }
+        openingsCancellable = notificationCenter.publisher(for: UIApplication.willEnterForegroundNotification)
+            .sink { [weak self] _ in self?.finishWhatWasInterrupted() }
     }
     
     /// Watches a new sign-in until this device is "verified" with a known recovery state, then sets up recovery if it
-    /// is off and no other device is signed by the account's identity (this sign-in created it).
+    /// is off and no other device is signed by the account's identity (this sign-in created it). For a session that was already
+    /// open, finishes what an earlier run of the app couldn't.
     func startAfterSignIn(isNewLogin: Bool) {
-        guard isEnabled, isNewLogin, !hasWatchedSignIn else { return }
+        guard isEnabled, !hasWatchedSignIn else { return }
+        guard isNewLogin else {
+            finishWhatWasInterrupted()
+            return
+        }
         
         hasWatchedSignIn = true
         signInWatch = .waiting
@@ -111,6 +128,44 @@ final class SilentRecoverySetup {
     
     // MARK: - Private
     
+    /// Sends the copy still on the phone and, once this device is "verified" with recovery off, finishes the setup.
+    private func finishWhatWasInterrupted() {
+        Task { await secureBackupController.sendPendingRecoveryKeyCopy() }
+        
+        guard !isSettled, signInWatch == .off, runningSetups == 0 else { return }
+        
+        interruptedSetupCancellable = securityStates
+            .filter { $0.verificationState == .verified && ![.unknown, .settingUp].contains($0.recoveryState) }
+            .first()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] state in
+                guard let self, !isSettled, runningSetups == 0 else { return }
+                
+                if state.recoveryState == .disabled {
+                    runSetup { await self.finishInterruptedSetup() }
+                } else {
+                    isSettled = true
+                }
+            }
+    }
+    
+    /// Whether nothing is left to do.
+    private func finishInterruptedSetup() async -> Bool {
+        switch await hasDevicesToVerifyAgainst() {
+        case .success(false):
+            guard case .success = await secureBackupController.finishRecoverySetup() else { return false }
+            return true
+        case .success(true):
+            // Nothing tells whether this device holds all the private keys of the identity: a recovery key made without them
+            // would open nothing.
+            MXLog.info("Leveragers: recovery is off, left alone as other devices are signed by the account's identity.")
+            return true
+        case .failure(let error):
+            MXLog.warning("Leveragers: the other devices couldn't be checked, asking again at the next opening: \(error)")
+            return false
+        }
+    }
+    
     private func signInSecurityStateChanged(_ state: SessionSecurityState) {
         // "Not verified" can be transient too: on a new account the SDK knows the identity a moment before this
         // device is signed with it. So only "verified" decides.
@@ -118,6 +173,7 @@ final class SilentRecoverySetup {
         
         guard state.recoveryState == .disabled else {
             MXLog.info("Leveragers: no silent recovery setup for this sign-in, recovery is \(state.recoveryState).")
+            isSettled = true
             endSignInWatch()
             updatePending()
             return
@@ -136,6 +192,7 @@ final class SilentRecoverySetup {
                 setUpRecovery()
             case .success(true):
                 MXLog.info("Leveragers: no silent recovery setup for this sign-in, other devices are signed by the account's identity.")
+                isSettled = true
                 endSignInWatch()
                 updatePending()
             case .failure(let error):
@@ -159,18 +216,28 @@ final class SilentRecoverySetup {
     
     /// Also ends the sign-in watch: a single setup for a reset during the watch.
     private func setUpRecovery() {
-        runningSetups += 1
         endSignInWatch()
-        updatePending()
         
-        Task {
+        runSetup { [secureBackupController] in
             switch await secureBackupController.generateRecoveryKey(withPassphrase: nil) {
             case .success:
                 MXLog.info("Leveragers: recovery set up silently.")
+                return true
             case .failure(let error):
-                MXLog.error("Leveragers: failed setting up recovery silently with error: \(error)")
+                MXLog.error("Leveragers: failed setting up recovery silently, trying again at the next opening: \(error)")
+                return false
             }
-            
+        }
+    }
+    
+    /// `setup` returns whether nothing is left to do.
+    private func runSetup(_ setup: @escaping @MainActor () async -> Bool) {
+        runningSetups += 1
+        isSettled = false
+        updatePending()
+        
+        Task {
+            isSettled = await setup()
             runningSetups -= 1
             updatePending()
         }

@@ -15,6 +15,8 @@ import Testing
 // Serialized: the fake chat server below is shared by the tests of this suite.
 @Suite(.serialized)
 struct RecoveryKeyEscrowTests {
+    private let accountSettings = UserSettings.mock().account
+    
     // MARK: - Sealing
     
     @Test("Sealing with the vector's one-time key and IV gives the vector's copy")
@@ -56,7 +58,7 @@ struct RecoveryKeyEscrowTests {
     func noRecipientNoEscrow() {
         let client = ClientSDKMock()
         
-        #expect(RecoveryKeyEscrow(client: client, recipient: "") == nil)
+        #expect(RecoveryKeyEscrow(client: client, accountSettings: accountSettings, recipient: "") == nil)
         #expect(client.sessionCallsCount == 0)
     }
     
@@ -164,6 +166,53 @@ struct RecoveryKeyEscrowTests {
         #expect(tokens.reads == 0)
     }
     
+    // MARK: - Kept until it is sent
+    
+    @Test("The app is killed before the copy is sent: the next opening sends the same sealed copy, then forgets it")
+    func appKilledBeforeSending() async throws {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.networkError])
+        #expect(accountSettings.pendingRecoveryKeyCopy == nil)
+        await escrowUntilKilled()
+        
+        let pendingCopy = try #require(accountSettings.pendingRecoveryKeyCopy)
+        #expect(!String(decoding: pendingCopy, as: UTF8.self).contains(Vector.recoveryKey))
+        
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
+        await makeEscrow().sendPendingCopy()
+        
+        #expect(EscrowURLProtocol.requests.map(\.method) == ["GET", "POST"])
+        #expect(EscrowURLProtocol.requests.last?.body == pendingCopy)
+        #expect(accountSettings.pendingRecoveryKeyCopy == nil)
+        
+        await makeEscrow().sendPendingCopy()
+        #expect(EscrowURLProtocol.requests.count == 2)
+    }
+    
+    @Test("A copy refused by the server stays for the next opening")
+    func refusedCopy() async {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(403)])
+        await makeEscrow().escrow(recoveryKey: Vector.recoveryKey)
+        #expect(accountSettings.pendingRecoveryKeyCopy != nil)
+        
+        EscrowURLProtocol.reset(keyIDAnswers: [.status(401)], copyAnswers: [])
+        await makeEscrow().sendPendingCopy()
+        #expect(EscrowURLProtocol.requests.map(\.method) == ["GET"])
+        #expect(accountSettings.pendingRecoveryKeyCopy != nil)
+    }
+    
+    @Test("A waiting copy whose key is no longer the account's is forgotten, not sent", arguments: ["{}", #"{"key":"another"}"#])
+    func replacedKey(defaultKey: String) async {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.networkError])
+        await escrowUntilKilled()
+        #expect(accountSettings.pendingRecoveryKeyCopy != nil)
+        
+        EscrowURLProtocol.reset(keyIDAnswers: [.json(200, defaultKey)], copyAnswers: [.status(201)])
+        await makeEscrow().sendPendingCopy()
+        
+        #expect(EscrowURLProtocol.requests.map(\.method) == ["GET"])
+        #expect(accountSettings.pendingRecoveryKeyCopy == nil)
+    }
+    
     // MARK: - From the secure backup controller
     
     @Test("A key made on the recovery key screen is copied once it is activated, not when it is generated")
@@ -214,12 +263,22 @@ struct RecoveryKeyEscrowTests {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EscrowURLProtocol.self]
         
-        return RecoveryKeyEscrow(recipient: Vector.recipient,
-                                 homeserverURL: "https://chat.example.com/",
-                                 userID: Vector.userID,
-                                 accessToken: { tokens.next() },
-                                 session: URLSession(configuration: configuration),
-                                 sleep: { sleeps.delays.append($0) })
+        let requests = HomeserverRequests(homeserverURL: "https://chat.example.com/",
+                                          userID: Vector.userID,
+                                          accessToken: { tokens.next() },
+                                          session: URLSession(configuration: configuration))
+        return RecoveryKeyEscrow(recipient: Vector.recipient, requests: requests, accountSettings: accountSettings) { delay in
+            sleeps.delays.append(delay)
+            if sleeps.killsApp {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+    }
+    
+    /// The app is killed while it waits to send the copy again.
+    private func escrowUntilKilled() async {
+        let escrow = makeEscrow(sleeps: SleepRecorder(killsApp: true))
+        await Task { await escrow.escrow(recoveryKey: Vector.recoveryKey) }.value
     }
     
     private func makeController(enableRecoveryFails: Bool = false) -> SecureBackupController {
@@ -322,7 +381,12 @@ private final class TokenSource {
 }
 
 private final class SleepRecorder {
+    let killsApp: Bool
     var delays: [Duration] = []
+    
+    init(killsApp: Bool = false) {
+        self.killsApp = killsApp
+    }
 }
 
 /// A fake chat server: answers the account data requests (GET) and the copy requests (POST) from two scripts, and

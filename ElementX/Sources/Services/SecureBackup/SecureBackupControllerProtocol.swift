@@ -43,6 +43,7 @@ enum SecureBackupControllerError: Error {
     case failedGeneratingRecoveryKey
     case failedActivatingRecoveryKey
     case failedConfirmingRecoveryKey
+    case failedFinishingRecoverySetup
     
     case failedUploadingForBackup
 }
@@ -62,6 +63,11 @@ protocol SecureBackupControllerProtocol {
     func activateRecoveryKey() async -> Result<Void, SecureBackupControllerError>
     /// Generates a recovery key (from the passphrase if given) and activates it straight away.
     func generateRecoveryKey(withPassphrase passphrase: String?) async -> Result<String, SecureBackupControllerError>
+    /// Leveragers: sets recovery up if the account's first setup stopped halfway, otherwise changes nothing. Any doubt is a failure.
+    func finishRecoverySetup() async -> Result<Void, SecureBackupControllerError>
+    /// Leveragers: sends the sealed copy of a recovery key that an earlier run of the app couldn't, if there is one.
+    func sendPendingRecoveryKeyCopy() async
+    
     func confirmRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError>
     
     /// Checks that the key unlocks the key storage, without otherwise changing the backup the way `confirmRecoveryKey` does.

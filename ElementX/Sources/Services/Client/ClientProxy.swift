@@ -185,8 +185,10 @@ class ClientProxy: ClientProxyProtocol {
         
         notificationSettings = await NotificationSettingsProxy(notificationSettings: client.getNotificationSettings())
         
-        // Leveragers: with the copy of new recovery keys (RecoveryKeyEscrow.swift).
-        secureBackupController = SecureBackupController(encryption: client.encryption(), recoveryKeyEscrow: RecoveryKeyEscrow(client: client))
+        // Leveragers: with the copy of new recovery keys (RecoveryKeyEscrow.swift) and the end of an interrupted setup (RecoverySetupCheck.swift).
+        secureBackupController = SecureBackupController(encryption: client.encryption(),
+                                                        recoveryKeyEscrow: RecoveryKeyEscrow(client: client, accountSettings: userSettings.account),
+                                                        recoverySetupCheck: HomeserverRequests(client: client).map(RecoverySetupCheck.init))
         
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
