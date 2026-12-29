@@ -10,6 +10,8 @@ import Foundation
 import MatrixRustSDK
 import MatrixRustSDKMocks
 import Testing
+import UIKit
+import UniformTypeIdentifiers
 
 struct PlatformNoticeTimelineItemFactoryTests {
     private static let body = "The whole text"
@@ -41,6 +43,20 @@ struct PlatformNoticeTimelineItemFactoryTests {
             #expect(item(textType, json: json) is TextRoomTimelineItem)
             #expect(item(noticeType, json: json) is NoticeRoomTimelineItem)
         }
+    }
+    
+    @Test("The value of a secret stays in its card: copying, quoting or printing the message only has its text")
+    func secret() throws {
+        let json = #"{"content":{"body":"The whole text","com.leveragers.notice":{"kind":"secret","title":"Key","value":"never-seen","expires_at":1798550640000}}}"#
+        let card = try #require(item(textType, json: json) as? PlatformNoticeRoomTimelineItem)
+        let pasteboard = PasteboardSpy()
+        MessageCopy.copy(card, pasteboard: pasteboard)
+        
+        #expect(card.body == Self.body)
+        #expect(card.contentType == (item(textType, json: plainJSON) as? TextRoomTimelineItem)?.contentType)
+        #expect(pasteboard.text == Self.body)
+        #expect(!"\(pasteboard.items)".contains("never-seen"))
+        #expect(!String(reflecting: RoomTimelineItemType(item: card)).contains("never-seen"))
     }
     
     // MARK: - Helpers
@@ -81,5 +97,17 @@ struct PlatformNoticeTimelineItemFactoryTests {
                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@jane:leveragers.com"))
         return factory.buildTimelineItem(for: EventTimelineItemProxy(item: event, uniqueID: .init("notice")), isDM: true)
+    }
+}
+
+private final class PasteboardSpy: LeveragersPasteboard {
+    private(set) var items: [[String: Any]] = []
+    
+    var text: String? {
+        items.first?[UTType.utf8PlainText.identifier] as? String
+    }
+    
+    func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any]) {
+        self.items = items
     }
 }

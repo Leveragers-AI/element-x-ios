@@ -118,6 +118,42 @@ struct PlatformNoticeTests {
         #expect(PlatformNotice(eventJSON: editWithoutFacts) == nil)
     }
     
+    // MARK: - Secrets
+    
+    private let secret: [String: Any] = ["v": 1, "kind": "secret", "title": "Example key", "value": "example", "expires_at": 1_798_550_640_000]
+    
+    @Test("A secret's value is read as it is, with its spaces and its lines")
+    func secretValue() {
+        for value in ["example", "  two  words \n\n\tand a line \n", " ", String(repeating: "a", count: 4096)] {
+            #expect(notice(secret.merging(["value": value]) { $1 })
+                == PlatformNotice(kind: .secret(.init(title: "Example key", value: value, expiresAt: Date(timeIntervalSince1970: 1_798_550_640)))))
+        }
+    }
+    
+    @Test("A secret with a missing or invalid fact is left to its text")
+    func invalidSecret() {
+        for key in ["title", "value", "expires_at"] {
+            #expect(notice(secret.filter { $0.key != key }) == nil, "\(key)")
+        }
+        let invalidFacts: [(String, Any)] = [("title", " "), ("title", 12), ("title", String(repeating: "a", count: 121)),
+                                             ("value", ""), ("value", 12), ("value", String(repeating: "a", count: 4097)),
+                                             ("expires_at", "1798550640000"), ("expires_at", 0), ("expires_at", -1), ("expires_at", 1.5),
+                                             ("expires_at", 1e300), ("expires_at", true), ("for", "@lea:example.org")]
+        for (key, value) in invalidFacts {
+            #expect(notice(secret.merging([key: value]) { $1 }) == nil, "\(key): \(value)")
+        }
+    }
+    
+    @Test("Printing a secret, or anything that holds it, never gives its value")
+    func printedSecret() throws {
+        let notice = try #require(notice(secret.merging(["value": "never-printed"]) { $1 }))
+        var dumped = ""
+        dump(notice, to: &dumped)
+        for text in [String(describing: notice), String(reflecting: notice), dumped] {
+            #expect(!text.contains("never-printed"))
+        }
+    }
+    
     // MARK: - Helpers
     
     private func notice(_ facts: [String: Any]) -> PlatformNotice? {

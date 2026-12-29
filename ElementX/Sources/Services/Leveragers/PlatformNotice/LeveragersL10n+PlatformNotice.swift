@@ -224,6 +224,36 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "platform_notice_reconnect")
     }
     
+    /// Copied
+    static var platformNoticeSecretCopied: String {
+        L10n.tr("Leveragers", "platform_notice_secret_copied")
+    }
+    
+    /// Copy
+    static var platformNoticeSecretCopy: String {
+        L10n.tr("Leveragers", "platform_notice_secret_copy")
+    }
+    
+    /// Disappears at `time`
+    static func platformNoticeSecretDisappears(time: String) -> String {
+        L10n.tr("Leveragers", "platform_notice_secret_disappears", time)
+    }
+    
+    /// This secret is no longer shown.
+    static var platformNoticeSecretExpired: String {
+        L10n.tr("Leveragers", "platform_notice_secret_expired")
+    }
+    
+    /// Hide
+    static var platformNoticeSecretHide: String {
+        L10n.tr("Leveragers", "platform_notice_secret_hide")
+    }
+    
+    /// Show
+    static var platformNoticeSecretShow: String {
+        L10n.tr("Leveragers", "platform_notice_secret_show")
+    }
+    
     /// Choose which agents will use it
     static var platformNoticeSkillDetail: String {
         L10n.tr("Leveragers", "platform_notice_skill_detail")
