@@ -1524,6 +1524,13 @@ extension PreviewTests {
     }
 
     @Test
+    func timelineMediaPreviewDownloadErrorView() async throws {
+        for (index, preview) in TimelineMediaPreviewDownloadErrorView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func timelineMediaPreviewRedactConfirmationView() async throws {
         for (index, preview) in TimelineMediaPreviewRedactConfirmationView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)

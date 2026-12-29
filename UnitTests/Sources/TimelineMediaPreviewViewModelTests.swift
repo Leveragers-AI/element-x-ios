@@ -66,6 +66,28 @@ struct TimelineMediaPreviewViewModelTests {
         #expect(mediaItem.downloadError != nil)
     }
     
+    @Test("Retrying a document that couldn't be downloaded clears the error and opens it")
+    mutating func retryAfterFailure() async throws {
+        setupViewModel()
+        guard case let .media(mediaItem) = context.viewState.currentItem else {
+            Issue.record("There should be a current item")
+            return
+        }
+        
+        let loadsFile = mediaProvider.loadFileFromSourceFilenameClosure
+        mediaProvider.loadFileFromSourceFilenameClosure = { _, _ in .failure(.failedRetrievingFile) }
+        let failure = deferFailure(viewModel.state.previewControllerDriver, timeout: .milliseconds(300)) { $0.isItemLoaded }
+        context.send(viewAction: .updateCurrentItem(.media(mediaItem)))
+        try await failure.fulfill()
+        #expect(mediaItem.downloadError != nil)
+        
+        mediaProvider.loadFileFromSourceFilenameClosure = loadsFile
+        let success = deferFulfillment(viewModel.state.previewControllerDriver) { $0.isItemLoaded }
+        context.send(viewAction: .updateCurrentItem(.media(mediaItem)))
+        try await success.fulfill()
+        #expect(mediaItem.downloadError == nil)
+    }
+    
     @Test
     mutating func swipingBetweenItems() async throws {
         // Given a view model with a loaded item.

@@ -13,6 +13,9 @@
 "screen_sign_in_error_invalid_email" = "Enter a valid email address.";
 "screen_sign_in_error_front_door_unavailable" = "Can't reach sign-in. Check your connection and try again.";
 
+/* Preview of a document that could not be downloaded, above a "Retry" button. */
+"document_cannot_open" = "This document couldn't be opened. Check your connection, then try again.";
+
 /* Update check: blocking screen when the build is below the minimum. */
 "app_update_required_title" = "Update required";
 "app_update_required_message" = "This version of Agents is no longer supported. Update the app to continue.";
