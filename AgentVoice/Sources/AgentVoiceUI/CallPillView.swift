@@ -49,10 +49,13 @@ public struct CallPillOverlay: View {
     private let portraitNamespace: Namespace.ID?
     private let onExpand: () -> Void
     private let onHangUp: () -> Void
+    private let composerTop: CGFloat?
     @State private var edge: VerticalEdge
     
+    /// - Parameters: as `CallPillView`; `composerTop`, in global coordinates, is the top of what the pill must not cover at the
+    ///   bottom of the screen.
     public init(model: CallModel, agentName: String, agentAvatar: UIImage?, startedAt: Date? = nil,
-                initialEdge: VerticalEdge = .top, portraitNamespace: Namespace.ID? = nil,
+                initialEdge: VerticalEdge = .top, composerTop: CGFloat? = nil, portraitNamespace: Namespace.ID? = nil,
                 onExpand: @escaping () -> Void, onHangUp: @escaping () -> Void) {
         self.model = model
         self.agentName = agentName
@@ -61,11 +64,12 @@ public struct CallPillOverlay: View {
         self.portraitNamespace = portraitNamespace
         self.onExpand = onExpand
         self.onHangUp = onHangUp
+        self.composerTop = composerTop
         _edge = State(initialValue: initialEdge)
     }
     
     public var body: some View {
-        FloatingPill(edge: $edge, onExpand: onExpand) {
+        FloatingPill(edge: $edge, composerTop: composerTop, onExpand: onExpand) {
             PillContent(model: model, agentName: agentName, agentAvatar: agentAvatar, startedAt: startedAt,
                         grabberEdge: edge == .top ? .bottom : .top,
                         portraitNamespace: portraitNamespace, onExpand: onExpand, onHangUp: onHangUp)
@@ -89,9 +93,23 @@ enum PillRelease: Equatable {
     }
 }
 
+/// Clear of the room's bars: its title and back button above, its composer below.
+enum PillClearance {
+    static let top: CGFloat = 60
+    
+    /// Room for a composer of one line, or for more when it grows, as long as the pill still fits below the title.
+    static func bottom(composerTop: CGFloat?, container: CGRect) -> CGFloat {
+        let usual: CGFloat = 68
+        guard let composerTop else { return usual }
+        let highest = max(usual, container.height - top - pillHeight)
+        return min(max(usual, container.maxY - composerTop + 8), highest)
+    }
+}
+
 /// Places its content at the top or bottom edge, draggable.
 struct FloatingPill<Content: View>: View {
     @Binding var edge: VerticalEdge
+    var composerTop: CGFloat?
     var onExpand: () -> Void = { }
     @ViewBuilder var content: () -> Content
     
@@ -114,9 +132,8 @@ struct FloatingPill<Content: View>: View {
                 }
             }
             .padding(.horizontal, 12)
-            // Clear of the room's bars: its title and back button above, its composer below.
-            .padding(.top, 60)
-            .padding(.bottom, 68)
+            .padding(.top, PillClearance.top)
+            .padding(.bottom, PillClearance.bottom(composerTop: composerTop, container: geometry.frame(in: .global)))
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .sensoryFeedback(.selection, trigger: edge)

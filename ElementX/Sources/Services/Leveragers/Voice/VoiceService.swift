@@ -310,6 +310,9 @@ final class VoiceService {
         }
         
         callState.callOpened(roomID: roomID, needsSync: server.isLinked)
+        if server.isLinked {
+            followConnection(of: model)
+        }
         handleOverlay(.open)
         
         let cachedAvatar = avatarURL.flatMap { directory?.cachedAvatar($0) }
@@ -321,6 +324,19 @@ final class VoiceService {
             let avatar = await directory.loadAvatar(avatarURL)
             guard let self, let avatar, model.callPresented, model.roomID == roomID else { return }
             presentation.agentAvatar = avatar
+        }
+    }
+    
+    private func followConnection(of model: CallModel) {
+        guard model.callPresented else { return }
+        withObservationTracking {
+            _ = model.callPresented
+            callState.callConnectionChanged(needsSync: model.connection != .disconnected)
+        } onChange: { [weak self, weak model] in
+            Task { @MainActor [weak self, weak model] in
+                guard let self, let model else { return }
+                followConnection(of: model)
+            }
         }
     }
     
