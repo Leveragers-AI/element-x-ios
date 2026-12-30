@@ -126,6 +126,10 @@ final class VoiceAudio: @unchecked Sendable {
     private var _streamEnded = false
     private var _playedFrames: AVAudioFramePosition = 0
     private var _countingPlayback = false
+    private var _clock = PlaybackClock()
+    /// Une lecture arrêtée rend encore ses tampons, après coup : ils ne comptent pas dans la suivante.
+    private var _playback = 0
+    private var _finished = false
     private var _bargeInReadyAt: Double?
     private var _bargeInArmedNotified = false
     private var _awaitingFirstSound = false
@@ -446,8 +450,8 @@ final class VoiceAudio: @unchecked Sendable {
         engine.inputNode.removeTap(onBus: 0)
         acceptingAudio = false
         lock.withLock { _countingPlayback = false }
+        forgetPlayback()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
         cancelTranscriptionSegment()
         resetUtterance()
@@ -524,7 +528,10 @@ final class VoiceAudio: @unchecked Sendable {
     // MARK: - Lecture (PCM s16le 24 kHz streamé)
     
     func enqueue(_ chunk: Data) {
-        guard running, acceptingAudio, startPlayer() else { return }
+        guard running, acceptingAudio, startPlayer() else {
+            lock.withLock { _clock.skip(Double(chunk.count) / 48) }
+            return
+        }
         var data = playLeftover
         data.append(chunk)
         let usable = data.count - (data.count % 2)
@@ -569,11 +576,17 @@ final class VoiceAudio: @unchecked Sendable {
         }
         notifyOutputLevel(0, audibleAt: playCursor, now: now, gen: gen, onlyIfLastAt: playCursor)
         
-        lock.withLock { _pendingPlayback += 1 }
+        let playback = lock.withLock {
+            _pendingPlayback += 1
+            _clock.schedule(Double(frames) / outSR * 1000, at: start)
+            return _playback
+        }
         agentPlays(levels, from: start)
         player.scheduleBuffer(buf, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             guard let self else { return }
             let finished = self.lock.withLock { () -> Bool in
+                guard playback == self._playback else { return false }
+                self._clock.firstEnded(at: self.now())
                 if self._pendingPlayback > 0 {
                     self._pendingPlayback -= 1
                 }
@@ -583,6 +596,7 @@ final class VoiceAudio: @unchecked Sendable {
                 let done = self._pendingPlayback == 0 && self._streamEnded
                 if done {
                     self._streamEnded = false
+                    self._finished = true
                 }
                 return done
             }
@@ -605,6 +619,11 @@ final class VoiceAudio: @unchecked Sendable {
     
     var playedMs: Double {
         lock.withLock { Double(_playedFrames) / playFormat.sampleRate * 1000 }
+    }
+    
+    /// Ce qui s'est entendu de l'agent depuis le début de sa réponse, tampon en cours compris.
+    var heardMs: Double {
+        lock.withLock { _clock.heard(at: now()) }
     }
     
     private func notifyOutputLevel(_ level: Float, audibleAt when: Double,
@@ -638,11 +657,33 @@ final class VoiceAudio: @unchecked Sendable {
         onOutputLevel?(0)
     }
     
+    /// À appeler avant d'arrêter le lecteur : il rend alors ses tampons, qui passeraient pour la fin de la suite.
+    private func forgetPlayback() {
+        lock.withLock {
+            _pendingPlayback = 0; _clock = PlaybackClock(); _playback += 1; _streamEnded = false; _finished = false
+            _assistantHeard = false; _cut.agentStops()
+        }
+    }
+    
+    /// `onPlaybackFinished` arrive un peu après coup. Vrai si, depuis, rien d'autre n'a commencé à se jouer.
+    func takePlaybackFinished() -> Bool {
+        lock.withLock {
+            defer { _finished = false }
+            return _finished
+        }
+    }
+    
+    /// Une autre réponse se met derrière celle qui joue : la fin de la première n'est plus la fin.
+    func expectMoreSound() {
+        lock.withLock { _streamEnded = false; _finished = false }
+    }
+    
     func beginPlayback() {
         acceptingAudio = true
         resetPlaybackLevel()
+        forgetPlayback()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _playedFrames = 0; _countingPlayback = true; _assistantHeard = false; _cut.agentStops() }
+        lock.withLock { _playedFrames = 0; _countingPlayback = true }
         playLeftover.removeAll()
         guard running else { return }
         startPlayer()
@@ -666,8 +707,8 @@ final class VoiceAudio: @unchecked Sendable {
         acceptingAudio = false
         lock.withLock { _countingPlayback = false }
         resetPlaybackLevel()
+        forgetPlayback()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
     }
     
@@ -677,6 +718,7 @@ final class VoiceAudio: @unchecked Sendable {
             let done = _pendingPlayback == 0
             if done {
                 _streamEnded = false
+                _finished = true
             }
             return done
         }

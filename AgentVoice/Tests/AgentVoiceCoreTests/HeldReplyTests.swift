@@ -89,17 +89,17 @@ final class HeldReplyTests: XCTestCase {
         await waitUntil { self.model.sessionReady }
     }
     
-    /// La première phrase est partie, sa réponse s'écrit.
+    /// La première phrase est partie.
     private func ask() async {
         await ready()
         await model.sendUtterance(text: "Je voudrais partir samedi", audioFallback: Data())
-        transport.yield(.textDelta(text: "Samedi, "))
-        transport.yield(.textDelta(text: "très bien."))
-        await waitUntil { self.model.messages.last?.text == "Samedi, très bien." }
     }
     
     private func start(_ text: String = "Samedi, très bien.", turn: Int = 1) async {
         transport.yield(.replyStart(text: text, audio: .init(format: "pcm_s16le", rate: 24000, channels: 1), turn: turn))
+        // Le premier mot, puis le reste une seconde plus tard.
+        let words = text.split(separator: " ", maxSplits: 1).map(String.init)
+        transport.yield(.captions([CaptionPiece(at: 0, text: words[0])] + words.dropFirst().map { CaptionPiece(at: 1000, text: " " + $0) }, turn: turn))
         await waitUntil { self.model.assistantSpeaking }
     }
     
@@ -145,7 +145,9 @@ final class HeldReplyTests: XCTestCase {
     }
     
     private func expectPlayed(within limit: Duration = .seconds(1), file: StaticString = #filePath, line: UInt = #line) async {
+        XCTAssertFalse(bubbles.contains { $0.hasPrefix("Samedi") }, "a held reply is not read either", file: file, line: line)
         await waitUntil(limit, file: file, line: line) { self.model.lastLatencyMs != nil }
+        model.showCaptions(heard: 1500)
         XCTAssertEqual(sent, [first], file: file, line: line)
         XCTAssertEqual(bubbles.first { $0.hasPrefix("Samedi") }, "Samedi, très bien.", file: file, line: line)
     }
@@ -162,16 +164,15 @@ final class HeldReplyTests: XCTestCase {
         await expectDropped()
         
         // La fin de la réponse jetée est encore en route, puis le serveur en a fini avec elle.
-        transport.yield(.textDelta(text: "Je regarde"))
+        transport.yield(.captions([.init(at: 1200, text: " Je regarde")], turn: 1))
         transport.yield(.replyEnd(text: "Samedi, très bien. Je regarde", turn: 1))
         transport.yield(.audio(Data(count: 4800)))
         transport.yield(.pong)
         transport.yield(.replyInterrupted(turn: 1))
-        transport.yield(.textDelta(text: "Dimanche, d'accord."))
-        await waitUntil { self.model.messages.last?.role == .assistant }
-        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "ou plutôt dimanche", "Dimanche, d'accord."])
         await reply("Dimanche, d'accord.", turn: 4)
         XCTAssertTrue(model.assistantAudible)
+        model.showCaptions(heard: 1500)
+        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "ou plutôt dimanche", "Dimanche, d'accord."])
     }
     
     func testANoiseClosedWithoutATextPlaysTheReply() async {
@@ -303,9 +304,9 @@ final class HeldReplyTests: XCTestCase {
         await expectDropped()
     }
     
-    // MARK: - Une réponse seulement écrite
+    // MARK: - Une réponse encore attendue
     
-    func testAReplyOnlyWrittenIsNotHeardEither() async {
+    func testAReplyWhoseVoiceLeavesTooLateIsNotHeardEither() async {
         await ask()
         say("ou plutôt dimanche")
         mic.close()
@@ -313,15 +314,16 @@ final class HeldReplyTests: XCTestCase {
         await expectDropped()
         XCTAssertTrue(transport.sent.contains(.ping))
         
-        // Ses derniers mots sont encore en route, et sa voix part juste avant que le serveur apprenne la coupure.
-        transport.yield(.textDelta(text: " Je regarde"))
+        // Sa voix part juste avant que le serveur apprenne la coupure.
         transport.yield(.replyStart(text: "Samedi, très bien.", audio: .init(format: "pcm_s16le", rate: 24000, channels: 1), turn: 1))
+        transport.yield(.captions([.init(at: 0, text: "Samedi, très bien.")], turn: 1))
         transport.yield(.audio(Data(count: 4800)))
         transport.yield(.pong)
-        transport.yield(.textDelta(text: "Dimanche, d'accord."))
-        await waitUntil { self.model.messages.last?.role == .assistant }
-        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "ou plutôt dimanche", "Dimanche, d'accord."])
+        await pass(0.1)
         XCTAssertFalse(model.assistantAudible)
+        await reply("Dimanche, d'accord.", turn: 4)
+        model.showCaptions(heard: 1500)
+        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "ou plutôt dimanche", "Dimanche, d'accord."])
     }
     
     func testAReplyStartedWithoutASoundIsNotHeardEither() async {
@@ -349,13 +351,6 @@ final class HeldReplyTests: XCTestCase {
         await waitUntil { self.sent.last == self.second }
         await waitUntil { self.transport.sent.last == .ping }
         XCTAssertEqual(sent, [first, .interrupt(playedMs: 0), second], "its first words may be on their way")
-        
-        // Le premier mot de la réponse à la première phrase était en route.
-        transport.yield(.textDelta(text: "Samedi, "))
-        transport.yield(.pong)
-        transport.yield(.textDelta(text: "Dimanche, d'accord."))
-        await waitUntil { self.model.messages.last?.role == .assistant }
-        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "ou plutôt dimanche", "Dimanche, d'accord."])
     }
     
     func testANoiseWhileTheReplyIsWrittenDoesNotDropIt() async {
@@ -366,6 +361,9 @@ final class HeldReplyTests: XCTestCase {
         await waitUntil { self.sent.count == 2 }
         XCTAssertEqual(sent.first, first)
         guard case .audio = sent.last else { return XCTFail("the server hears it is a noise") }
+        await reply()
+        XCTAssertTrue(model.assistantAudible)
+        model.showCaptions(heard: 1500)
         XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "Samedi, très bien."])
     }
     
@@ -376,18 +374,18 @@ final class HeldReplyTests: XCTestCase {
         mic.close()
         await waitUntil { self.sent.count == 2 }
         // Ce n'était qu'un bruit pour lui : il continue d'écrire.
-        transport.yield(.textDelta(text: "Je regarde."))
-        await waitUntil { self.bubbles.last == "Je regarde." }
-        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "Samedi, très bien.", "Je regarde."])
+        await reply()
+        model.showCaptions(heard: 1500)
+        model.handlePlaybackFinished()
+        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "Samedi, très bien."])
         
         mic.speak(0.6)
         mic.close()
         await waitUntil { self.sent.count == 3 }
-        transport.yield(.textDelta(text: "Un instant"))
         transport.yield(.transcript(text: "ou plutôt dimanche"))
-        transport.yield(.textDelta(text: "Dimanche, d'accord."))
-        await waitUntil { self.bubbles.last == "Dimanche, d'accord." }
-        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "ou plutôt dimanche", "Dimanche, d'accord."])
+        await reply("Dimanche, d'accord.", turn: 4)
+        model.showCaptions(heard: 1500)
+        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "Samedi, très bien.", "ou plutôt dimanche", "Dimanche, d'accord."])
     }
     
     // MARK: - Une réponse déjà entendue
@@ -396,6 +394,7 @@ final class HeldReplyTests: XCTestCase {
         await ask()
         await reply()
         XCTAssertTrue(model.assistantAudible, "nobody speaks: it plays")
+        model.showCaptions(heard: 500)
         mic.audio.onBargeIn?()
         await waitUntil { !self.model.assistantSpeaking }
         say("ou plutôt dimanche")
@@ -403,7 +402,8 @@ final class HeldReplyTests: XCTestCase {
         await transcriber.finish("ou plutôt dimanche")
         await waitUntil { self.sent.last == self.second }
         XCTAssertEqual(sent, [first, .interrupt(playedMs: 1), second], "zero is kept for a reply nobody heard")
-        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "Samedi, très bien.", "ou plutôt dimanche"])
+        model.handlePlaybackFinished()
+        XCTAssertEqual(bubbles, ["Je voudrais partir samedi", "Samedi,", "ou plutôt dimanche"], "only what was heard stays")
     }
     
     // MARK: - Sans transcription sur l'appareil
