@@ -456,9 +456,9 @@ struct ChatThread: View {
                 guard following.isFollowing else { return }
                 withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
             }
-            // The reply being written: the count does not move, the last message grows. A
-            // plain scroll, often, is the smooth motion; an animation per chunk would stutter.
-            .onChange(of: messages.last?.text.count ?? 0) { _, _ in
+            // The reply being said: the count does not move, a message grows, the last one or the one
+            // above a tool. A plain scroll, often, is the smooth motion; an animation per chunk would stutter.
+            .onChange(of: messages.reduce(0) { $0 + $1.text.utf8.count }) { _, _ in
                 guard following.isFollowing else { return }
                 proxy.scrollTo(bottomID, anchor: .bottom)
             }
