@@ -27,6 +27,26 @@ final class PlaybackClockTests: XCTestCase {
         clock.schedule(500, at: 15)
         XCTAssertEqual(clock.heard(at: 15.1), 600, accuracy: 0.01)
     }
+    
+    func testASoundThatCannotPlayDoesNotDelayTheText() {
+        var clock = PlaybackClock()
+        clock.skip(800)
+        clock.schedule(500, at: 10)
+        XCTAssertEqual(clock.heard(at: 10.1), 900, accuracy: 0.01)
+    }
+    
+    func testTheEndOfAnAnswerIsNotTheEndOfTheNextOne() {
+        let audio = VoiceAudio(config: .call, asrLocale: Locale(identifier: "fr_FR"), localASR: false, streamASR: false, endOfTurn: nil)
+        audio.endOfStream()
+        XCTAssertTrue(audio.takePlaybackFinished())
+        XCTAssertFalse(audio.takePlaybackFinished())
+        audio.endOfStream()
+        audio.beginPlayback()
+        XCTAssertFalse(audio.takePlaybackFinished(), "another answer has begun")
+        audio.endOfStream()
+        audio.expectMoreSound()
+        XCTAssertFalse(audio.takePlaybackFinished(), "another answer comes behind")
+    }
 }
 
 /// Le texte de l'agent suit son haut-parleur. L'heure de lecture est donnée par le test.
@@ -123,6 +143,28 @@ final class CaptionsTests: XCTestCase {
         XCTAssertEqual(bubbles, ["Un deux trois"])
         model.showCaptions(heard: 301)
         XCTAssertEqual(bubbles, ["Un deux trois", "Rapport"])
+    }
+    
+    func testAnAnswerThatStopsHalfwayDoesNotHoldTheNextOne() async {
+        await reply("Un deux trois", turn: 1)
+        model.showCaptions(heard: 1)
+        transport.yield(.replyInterrupted(turn: 1))
+        await waitUntil { !self.model.assistantSpeaking }
+        await reply("Désolé, au revoir", turn: 2)
+        model.showCaptions(heard: 1)
+        XCTAssertEqual(bubbles, ["Un deux trois", "Désolé,"])
+    }
+    
+    func testAnAnswerThatGoesOnByItselfIsBelowTheToolsBeforeIt() async {
+        await reply("Je regarde", turn: 1)
+        transport.yield(.tool(id: "t1", name: "WebSearch", phase: "start", summary: nil, durationMs: nil))
+        await settle()
+        model.showCaptions(heard: 1)
+        transport.yield(.replyInterrupted(turn: 1))
+        await waitUntil { !self.model.assistantSpeaking }
+        await reply("Il fait beau", turn: 2)
+        model.showCaptions(heard: 250)
+        XCTAssertEqual(bubbles, ["Je regarde", "[t1]", "Il fait beau"])
     }
     
     func testATextWhoseVoiceFailedIsRead() async {

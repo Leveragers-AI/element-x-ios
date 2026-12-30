@@ -161,6 +161,8 @@ public final class CallModel {
     @ObservationIgnored private var captions = Captions()
     /// La bulle que l'agent est en train de dire.
     @ObservationIgnored private var spokenBubble: (block: Captions.Block, id: UUID)?
+    /// Le dernier message du tour d'avant.
+    @ObservationIgnored private var closedAt: UUID?
     @ObservationIgnored private var captionTask: Task<Void, Never>?
     /// Le son de l'agent reçu depuis que le haut-parleur est reparti de zéro, en ms.
     @ObservationIgnored private var receivedMs = 0.0
@@ -497,8 +499,13 @@ public final class CallModel {
             return idx + 1
         }
         // Ce que la personne est en train de dire reste en bas.
-        let last = messages.lastIndex { $0.id != liveUserMessageID && (block.after != nil || $0.role != .tool) }
+        let last = messages.lastIndex { $0.id != liveUserMessageID && (block.after != nil || $0.role != .tool || $0.id == closedAt) }
         return last.map { $0 + 1 } ?? 0
+    }
+    
+    /// Un tour est fini : le suivant s'écrit dessous, même derrière un outil.
+    private func closeThread() {
+        closedAt = messages.last { $0.id != liveUserMessageID }?.id
     }
     
     /// Tant que du texte attend, il suit ce que le haut-parleur a vraiment joué. Une réponse retenue n'a rien joué.
@@ -733,6 +740,9 @@ public final class CallModel {
             guard isCurrentTurn(turn) else { return }
             if !turnStarted {
                 beginAssistantTurn()
+            } else {
+                heldReply?.complete = false
+                audio?.expectMoreSound()
             }
             captions.begin(turn: turn, after: receivedMs)
         case .captions(let pieces, let turn):
@@ -814,6 +824,8 @@ public final class CallModel {
         assistantAudible = false
         assistantSpeaking = true
         replyCount += 1
+        // La réponse d'avant n'ira pas au bout de son son, sans que la personne l'ait coupée : elle se lit.
+        show(captions.finish())
         receivedMs = 0
         audio?.beginPlayback()
         if !echoSettled, audio?.knowsLoudspeaker != true {
@@ -823,6 +835,7 @@ public final class CallModel {
     }
     
     private func endAssistantTurn() {
+        closeThread()
         assistantSpeaking = false
         assistantAudible = false
         if introShield {
@@ -980,6 +993,7 @@ public final class CallModel {
     private func silenceAssistant() {
         forgetHeldReply()
         captions.drop()
+        closeThread()
         assistantSpeaking = false
         assistantAudible = false
         setActivity(.idle)
@@ -1034,8 +1048,11 @@ public final class CallModel {
         a.onUserSpeaking = { [weak self] on in
             Task { @MainActor [weak self] in self?.reportUserSpeaking(on) }
         }
-        a.onPlaybackFinished = { [weak self] in
-            Task { @MainActor [weak self] in self?.handlePlaybackFinished() }
+        a.onPlaybackFinished = { [weak self, weak a] in
+            Task { @MainActor [weak self, weak a] in
+                guard a?.takePlaybackFinished() == true else { return }
+                self?.handlePlaybackFinished()
+            }
         }
         a.onAudioInterrupted = { [weak self] in
             Task { @MainActor [weak self] in self?.handleAudioInterrupted() }
@@ -1106,6 +1123,7 @@ public final class CallModel {
     /// Le service audio d'iOS a redémarré : l'ancien moteur ne sert plus à rien.
     private func handleAudioReset() {
         guard connection == .connected else { return }
+        show(captions.finish())
         if assistantSpeaking {
             endAssistantTurn()
         }

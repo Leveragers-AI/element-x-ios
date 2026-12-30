@@ -20,6 +20,11 @@ struct PlaybackClock {
         firstSince = now
     }
     
+    /// Un son que le haut-parleur ne jouera pas : la suite garde sa place.
+    mutating func skip(_ duration: Double) {
+        done += duration
+    }
+    
     func heard(at now: Double) -> Double {
         guard let first = scheduled.first else { return done }
         return done + min(max(now - firstSince, 0) * 1000, first)

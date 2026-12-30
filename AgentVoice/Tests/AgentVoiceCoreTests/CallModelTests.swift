@@ -172,7 +172,7 @@ final class CallModelTests: XCTestCase {
         await waitUntil { self.model.assistantSpeaking }
         XCTAssertFalse(model.awaitingReply)
         await waitUntil { self.model.activity == .responding }
-        transport.yield(.captions([.init(at: 0, text: "Il fait"), .init(at: 200, text: " beau.")], turn: 2))
+        transport.yield(.captions([.init(at: 0, text: "Il fait", after: "t1"), .init(at: 200, text: " beau.", after: "t1")], turn: 2))
         transport.yield(.replyEnd(text: "Il fait beau.", turn: 2))
         try await Task.sleep(for: .milliseconds(50))
         model.showCaptions(heard: 150)
