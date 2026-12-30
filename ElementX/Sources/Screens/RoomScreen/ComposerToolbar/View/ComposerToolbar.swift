@@ -23,6 +23,9 @@ struct ComposerToolbar: View {
     
     @FocusState private var composerFocused: Bool
     @State private var frame: CGRect = .zero
+    /// The size of the floating composer's buttons, which scale like this.
+    @ScaledMetric(relativeTo: .title2) private var floatingButtonSize = 32.0
+    @State private var topBarWidth: CGFloat = .zero
     
     /// - When Liquid Glass is available, the buttons and composer are all 44pt x 44pt.
     /// - On iOS 18 and below, the main buttons are 30pt x 30pt and the composer is 42pt high, so some
@@ -130,8 +133,13 @@ struct ComposerToolbar: View {
                         .scaledFrame(size: Compound.supportsGlass ? 44 : 36, relativeTo: .compound.headingLG)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                 } else if context.viewState.showSendButton {
-                    sendButton
-                        .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
+                    HStack(spacing: voiceButtonsSpacing) {
+                        if showsVoiceMessageButtonWhileWriting {
+                            voiceMessageRecordingButton(mode: .idle)
+                        }
+                        sendButton
+                    }
+                    .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                 } else {
                     voiceButtons
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
@@ -139,6 +147,7 @@ struct ComposerToolbar: View {
             }
         }
         .animation(.linear(duration: 0.15), value: context.viewState.composerMode)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { topBarWidth = $0 }
     }
     
     private var bottomBar: some View {
@@ -158,6 +167,54 @@ struct ComposerToolbar: View {
         LeveragersTheme.hasFloatingComposer && !context.composerFormattingEnabled
     }
     
+    private let topBarSpacing = 12.0
+    private let voiceButtonsSpacing = 8.0
+    
+    /// Leveragers: the text takes the whole width above the buttons while replying or editing, and from its second line.
+    private var isTextAboveButtons: Bool {
+        guard isFloating else { return false }
+        
+        return switch context.viewState.composerMode {
+        case .reply, .edit: true
+        case .default: isTextWrappingBetweenButtons
+        case .recordVoiceMessage, .previewVoiceMessage: false
+        }
+    }
+    
+    private var isTextWrappingBetweenButtons: Bool {
+        // Always measured between the buttons, wherever the text is now. Otherwise a text that fits on
+        // one line only above the buttons would keep moving up and down.
+        let buttonsWidth = floatingButtonSize + writingButtonsWidth
+        let width = topBarWidth - buttonsWidth - 2 * (topBarSpacing + MessageComposer.floatingHorizontalPadding)
+        return context.plainComposerText.needsSeveralLines(width: width)
+    }
+    
+    /// Leveragers: the voice message button stays next to the send button, except while editing as recording drops the edit.
+    private var showsVoiceMessageButtonWhileWriting: Bool {
+        guard isFloating, voiceCallState != .duringCall else { return false }
+        
+        return switch context.viewState.composerMode {
+        case .default, .reply: true
+        case .edit, .recordVoiceMessage, .previewVoiceMessage: false
+        }
+    }
+    
+    private var writingButtonsWidth: CGFloat {
+        showsVoiceMessageButtonWhileWriting ? floatingButtonSize * 2 + voiceButtonsSpacing : floatingButtonSize
+    }
+    
+    private var trailingButtonsWidth: CGFloat {
+        if context.viewState.isUploading || context.viewState.showSendButton {
+            return writingButtonsWidth
+        }
+        
+        return switch voiceCallState {
+        case .hidden: floatingButtonSize
+        case .available: floatingButtonSize * 2 + voiceButtonsSpacing
+        case .duringCall: 0
+        }
+    }
+    
     private func cancelComposerMode() {
         switch context.viewState.composerMode {
         case .edit:
@@ -170,7 +227,7 @@ struct ComposerToolbar: View {
     }
     
     private var topBarLayout: some Layout {
-        HStackLayout(alignment: .bottom, spacing: 12)
+        HStackLayout(alignment: .bottom, spacing: topBarSpacing)
     }
     
     private var mainTopBarContent: some View {
@@ -181,6 +238,12 @@ struct ComposerToolbar: View {
                         .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                 }
                 messageComposer
+                    // Moved above the buttons by its padding, as another container would take the keyboard away.
+                    .padding(.leading, isTextAboveButtons ? 8 - floatingButtonSize - topBarSpacing : 0)
+                    .padding(.trailing, isTextAboveButtons ? 8 - trailingButtonsWidth - topBarSpacing : 0)
+                    .padding(.bottom, isTextAboveButtons ? floatingButtonSize + 6 : 0)
+                    // The text waiting behind a voice message doesn't make the composer higher.
+                    .frame(height: isFloating && context.viewState.isVoiceMessageModeActivated ? floatingButtonSize : nil, alignment: .top)
             }
             .opacity(context.viewState.isVoiceMessageModeActivated ? 0 : 1)
             
@@ -345,7 +408,7 @@ struct ComposerToolbar: View {
             case .hidden:
                 voiceMessageRecordingButton(mode: .idle)
             case .available:
-                HStack(spacing: 8) {
+                HStack(spacing: voiceButtonsSpacing) {
                     voiceMessageRecordingButton(mode: .idle)
                     voiceCallButton
                 }

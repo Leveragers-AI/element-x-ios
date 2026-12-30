@@ -377,14 +377,10 @@ final class ComposerToolbarViewModelTests {
         #expect(!draftServiceMock.loadDraftCalled)
     }
     
-    @Test
-    func clearDraftForNonTextMode() async {
+    @Test("Leaving the room during a voice message without any text clears the draft")
+    func saveDraftDuringVoiceMessageWithoutText() async {
         viewModel.context.composerFormattingEnabled = false
-        let waveformData: [Float] = Array(repeating: 1.0, count: 1000)
-        viewModel.context.plainComposerText = .init(string: "Hello world!")
-        viewModel.process(timelineAction: .setMode(mode: .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview, title: "", duration: 10.0),
-                                                                              waveform: .data(waveformData),
-                                                                              isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
         
         await waitForConfirmation("Clear draft") { confirmation in
             draftServiceMock.clearDraftClosure = {
@@ -397,6 +393,28 @@ final class ComposerToolbarViewModelTests {
         #expect(!draftServiceMock.saveDraftCalled)
         #expect(draftServiceMock.clearDraftCallsCount == 1)
         #expect(!draftServiceMock.loadDraftCalled)
+    }
+    
+    @Test("Leaving the room during a voice message keeps the text being written")
+    func saveDraftDuringVoiceMessage() async throws {
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.context.plainComposerText = .init(string: "Hello world!")
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        
+        var capturedDraft: ComposerDraftProxy?
+        await waitForConfirmation("Save draft") { confirmation in
+            draftServiceMock.saveDraftClosure = { draft in
+                capturedDraft = draft
+                confirmation()
+                return .success(())
+            }
+            viewModel.saveDraft()
+        }
+        
+        let draft = try #require(capturedDraft)
+        #expect(draft.plainText == "Hello world!")
+        #expect(draft.draftType == .newMessage)
+        #expect(!draftServiceMock.clearDraftCalled)
     }
     
     @Test
@@ -991,6 +1009,22 @@ final class ComposerToolbarViewModelTests {
         #expect(viewModel.state.voiceMessageReply == nil)
     }
     
+    @Test("Sending a voice message keeps the text being written, and sending the text then clears it")
+    func sendVoiceMessageWhileWriting() {
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.context.plainComposerText = .init(string: "Hello")
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        #expect(viewModel.state.isVoiceMessageModeActivated)
+        
+        viewModel.process(timelineAction: .clear)
+        #expect(viewModel.state.composerMode == .default)
+        #expect(viewModel.context.plainComposerText.string == "Hello")
+        
+        viewModel.process(timelineAction: .clear)
+        #expect(viewModel.context.plainComposerText.string.isEmpty)
+    }
+    
     @Test
     func cancellingReplyKeepsVoiceMessage() {
         viewModel.process(timelineAction: .setMode(mode: replyMode))
@@ -1022,6 +1056,26 @@ final class ComposerToolbarViewModelTests {
         
         viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("editID"), type: .default)))
         #expect(viewModel.state.voiceMessageReply == nil)
+    }
+    
+    @Test("Cancelling an edit started during a voice message brings back the text being written and its reply")
+    func cancelEditStartedDuringVoiceMessage() throws {
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.context.plainComposerText = .init(string: "Hello")
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        
+        viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("editID"), type: .default)))
+        viewModel.process(timelineAction: .setText(plainText: "Old message", htmlText: nil))
+        #expect(viewModel.context.plainComposerText.string == "Old message")
+        
+        let draft = try #require(draftServiceMock.saveVolatileDraftReceivedDraft)
+        draftServiceMock.loadVolatileDraftReturnValue = draft
+        draftServiceMock.getReplyEventIDReturnValue = .failure(.failedToLoadReply)
+        viewModel.process(viewAction: .cancelEdit)
+        #expect(viewModel.context.plainComposerText.string == "Hello")
+        #expect(viewModel.state.composerMode.replyEventID == "testID")
     }
     
     @Test
