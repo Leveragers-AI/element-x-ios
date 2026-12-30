@@ -241,6 +241,11 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         timelineViewModel.clearMessageSelection()
     }
     
+    /// Leveragers: whether something covers the conversation.
+    var isCovered: Bool {
+        timelineViewModel.isCovered
+    }
+    
     func stop() {
         composerViewModel.stop()
         roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !timelineViewModel.hasUnseenItems)

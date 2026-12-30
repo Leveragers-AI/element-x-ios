@@ -57,8 +57,8 @@ enum TimelineViewAction {
     case toggleReaction(key: String, itemID: TimelineItemIdentifier)
     case playReactionEffect(origin: CGPoint?)
     case sendReadReceiptIfNeeded(TimelineItemIdentifier)
-    /// Leveragers: the rooms cover the conversation, or no longer do.
-    case sidePanelChanged(isOpen: Bool)
+    /// Leveragers: something covers the conversation (the rooms, another screen, a document, a call), or no longer does.
+    case coveredChanged(isCovered: Bool)
     case paginateBackwards
     case paginateForwards
     case scrollToBottom
@@ -131,6 +131,8 @@ struct TimelineViewState: BindableState {
     /// The gallery attachments the timeline includes, or `nil` when it isn't filtered.
     let allowedGalleryItemTypes: [TimelineAllowedGalleryItemType]?
     var roomID: String
+    /// Leveragers: whether something covers the conversation.
+    var isCovered = false
     var members: [String: RoomMemberState] = [:]
     var typingMembers: [String] = []
     var showLoading = false

@@ -18,6 +18,13 @@ struct RoomScreen: View {
     let composerToolbar: ComposerToolbar
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     @Environment(\.sidePanel) private var sidePanel // Leveragers
+    @Environment(\.isCovered) private var isCovered // Leveragers
+    
+    /// Leveragers: what may hide the conversation. There's no panel beside it on iPad.
+    private struct Cover: Equatable {
+        let isPanelOver: Bool?
+        let isScreenOver: Bool
+    }
     
     enum MarkAsReadSource {
         case up
@@ -55,10 +62,10 @@ struct RoomScreen: View {
     var body: some View {
         TimelineView(timelineContext: timelineContext)
             .opensSidePanelOnSwipe(isMessageSelectionActive ? nil : sidePanel)
-            .onChange(of: sidePanel?.isCoveringConversation, initial: true) { oldValue, isCovered in
-                // Losing its panel, the screen is leaving. Starting without one, as after a rotation, nothing covers it.
-                guard isCovered != nil || oldValue == nil else { return }
-                timelineContext.send(viewAction: .sidePanelChanged(isOpen: isCovered ?? false))
+            .onChange(of: Cover(isPanelOver: sidePanel?.isCoveringConversation, isScreenOver: isCovered || context.mediaPreviewViewModel != nil), initial: true) { oldValue, cover in
+                // Losing its panel, the screen is leaving. Starting without one, as after a rotation, the panel doesn't cover it.
+                guard cover.isPanelOver != nil || oldValue.isPanelOver == nil else { return }
+                timelineContext.send(viewAction: .coveredChanged(isCovered: cover.isPanelOver == true || cover.isScreenOver))
             }
             .overlay {
                 // Sits below the bottom-trailing overlay in z-order, so taps on the pill or

@@ -15,7 +15,9 @@ protocol TimelineViewModelProtocol {
     var context: TimelineViewModel.Context { get }
     /// Leveragers: the user marked the room as unread from a message during this visit.
     var isMarkedAsUnreadFromHere: Bool { get }
-    /// Leveragers: something arrived while the side panel covered the conversation, and it's still open.
+    /// Leveragers: whether something covers the conversation.
+    var isCovered: Bool { get }
+    /// Leveragers: a message arrived while something covered the conversation, which still does.
     var hasUnseenItems: Bool { get }
     
     func process(composerAction: ComposerToolbarViewModelAction)

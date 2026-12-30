@@ -366,6 +366,7 @@ private struct NavigationSplitCoordinatorView: View {
                 navigationSplitView
             }
         }
+        .covered { navigationSplitCoordinator.sheetModule != nil || navigationSplitCoordinator.fullScreenCoverModule != nil }
         // This needs to be handled on the top level otherwise sheets
         // will be automatically dismissed on hierarchy changes.
         // Embedded NavigationStackCoordinators will present their sheets
@@ -400,6 +401,7 @@ private struct NavigationSplitCoordinatorView: View {
                     module.coordinator?.toPresentable()
                         .id(module.id)
                         .environment(\.sidePanel, navigationSplitCoordinator.sidePanel(for: module))
+                        .covered { navigationSplitCoordinator.compactLayoutStackModules.last != module }
                 }
         }
     }
@@ -764,11 +766,14 @@ private struct NavigationStackCoordinatorView: View {
         NavigationStack(path: $navigationStackCoordinator.stackModules) {
             navigationStackCoordinator.rootModule?.coordinator?.toPresentable()
                 .id(navigationStackCoordinator.rootModule?.id) // Is a nil ID ok?
+                .covered { !navigationStackCoordinator.stackModules.isEmpty }
                 .navigationDestination(for: NavigationModule.self) { module in
                     module.coordinator?.toPresentable()
                         .id(module.id)
+                        .covered { navigationStackCoordinator.stackModules.last != module }
                 }
         }
+        .covered { navigationStackCoordinator.sheetModule != nil || navigationStackCoordinator.fullScreenCoverModule != nil }
         .sheet(item: $navigationStackCoordinator.sheetModule) { module in
             module.coordinator?.toPresentable()
                 .id(module.id)
