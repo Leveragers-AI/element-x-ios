@@ -31,6 +31,12 @@ final class SpokenTextTests: XCTestCase {
         XCTAssertEqual(text.shown, "Je voudrais. Merci")
     }
     
+    func testTheLastWordIsNotSettled() {
+        XCTAssertEqual(SpokenText.settled("Je voudrais partir sam"), "Je voudrais partir")
+        XCTAssertEqual(SpokenText.settled(" Samedi "), "")
+        XCTAssertEqual(SpokenText.settled(""), "")
+    }
+    
     func testNoWordIsNoSentence() {
         var text = SpokenText()
         let segment = text.restart()

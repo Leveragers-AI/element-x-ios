@@ -158,6 +158,11 @@ public final class CallModel {
     
     @ObservationIgnored private var turnStarted = false
     @ObservationIgnored private var liveUserMessageID: UUID?
+    /// Tout ce qui est reconnu de la phrase en cours ; sa bulle attend, elle, que le dernier mot soit sûr.
+    @ObservationIgnored private var heardWords: String?
+    @ObservationIgnored private var lastWordTask: Task<Void, Never>?
+    /// Les mots arrivent par paquets, un par seconde environ : un dernier mot sans suite après ce délai ne changera plus.
+    @ObservationIgnored var lastWordWait = Duration.milliseconds(1200)
     @ObservationIgnored private var captions = Captions()
     /// La bulle que l'agent est en train de dire.
     @ObservationIgnored private var spokenBubble: (block: Captions.Block, id: UUID)?
@@ -220,6 +225,7 @@ public final class CallModel {
         quietBeforeSending = nil
         messages.removeAll()
         liveUserMessageID = nil
+        forgetHeardWords()
         socketEverOpen = false
         sessionEverReady = false
         beginLinkAttempt()
@@ -448,13 +454,23 @@ public final class CallModel {
     
     private func applyPartialTranscript(_ text: String?) {
         guard !introInProgress, let text, !text.isEmpty, callPresented, !serverClosing else { removeLiveUserBubble(); return }
+        guard text != heardWords else { return }
+        heardWords = text
+        lastWordAt = clock.now
+        showLiveWords(SpokenText.settled(text))
+        lastWordTask?.cancel()
+        lastWordTask = Task { [weak self, lastWordWait] in
+            try? await Task.sleep(for: lastWordWait)
+            guard !Task.isCancelled else { return }
+            self?.showLiveWords(text)
+        }
+    }
+    
+    private func showLiveWords(_ text: String) {
+        guard !text.isEmpty else { return }
         if let id = liveUserMessageID, let idx = messages.firstIndex(where: { $0.id == id }) {
-            if messages[idx].text != text {
-                lastWordAt = clock.now
-            }
             messages[idx].text = text
         } else {
-            lastWordAt = clock.now
             let msg = ChatMessage(role: .user, text: text)
             liveUserMessageID = msg.id
             messages.append(msg)
@@ -463,19 +479,25 @@ public final class CallModel {
     
     private func commitUserMessage(_ text: String) {
         guard !text.isEmpty else { return }
+        forgetHeardWords()
         if let id = liveUserMessageID, let idx = messages.firstIndex(where: { $0.id == id }) {
             messages[idx].text = text
             liveUserMessageID = nil
-            lastWordAt = nil
         } else {
             appendUserMessage(text)
         }
     }
     
+    private func forgetHeardWords() {
+        lastWordTask?.cancel(); lastWordTask = nil
+        heardWords = nil
+        lastWordAt = nil
+    }
+    
     private func removeLiveUserBubble() {
+        forgetHeardWords()
         guard let id = liveUserMessageID else { return }
         liveUserMessageID = nil
-        lastWordAt = nil
         messages.removeAll { $0.id == id }
     }
     
@@ -1251,7 +1273,7 @@ public final class CallModel {
             try? await client.send(.discard)
             return
         }
-        let dropped = takeTheFloor(words: liveUserMessageID != nil)
+        let dropped = takeTheFloor(words: heardWords != nil)
         awaitingReply = true
         notice = nil
         tSend = clock.now

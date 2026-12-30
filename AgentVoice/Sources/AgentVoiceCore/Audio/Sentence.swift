@@ -43,6 +43,11 @@ struct SpokenText {
         finalized + volatile
     }
     
+    /// Le dernier mot entendu est celui que la suite corrige : sans lui, ce qui reste ne bouge presque plus.
+    static func settled(_ heard: String) -> String {
+        heard.split(whereSeparator: \.isWhitespace).dropLast().joined(separator: " ")
+    }
+    
     /// Rien de ce qui a été montré ne se perd : l'hypothèse compte tant que son texte définitif n'est pas arrivé.
     var outcome: Transcription {
         let text = shown.trimmingCharacters(in: .whitespacesAndNewlines)
