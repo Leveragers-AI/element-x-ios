@@ -25,6 +25,22 @@ nonisolated struct PlatformNotice: Hashable {
         case messageHeld(reason: HeldReason, url: URL?)
         case messageUnread
         case messageFailed
+        case secret(Secret)
+    }
+    
+    /// A secret to show for a while. Its value stays out of whatever prints it (a log, a crash report).
+    struct Secret: Hashable, CustomStringConvertible, CustomReflectable {
+        let title: String
+        let value: String
+        let expiresAt: Date
+        
+        var description: String {
+            "Secret"
+        }
+        
+        var customMirror: Mirror {
+            Mirror(self, children: [:])
+        }
     }
     
     enum HeldReason: String {
@@ -110,9 +126,24 @@ nonisolated struct PlatformNotice: Hashable {
             return .messageUnread
         case "message_failed":
             return .messageFailed
+        case "secret":
+            // Always for the reader: with someone else's name, the message shows as its text.
+            guard facts["for"] == nil, let secret = Self.secret(from: facts) else { return nil }
+            return .secret(secret)
         default:
             return nil
         }
+    }
+    
+    private static func secret(from facts: [String: Any]) -> Secret? {
+        // Read as it is, unlike the other texts: a space or a line break may be part of it.
+        guard let title = text(facts["title"]), let value = facts["value"] as? String, !value.isEmpty,
+              // The limits of the web, which counts UTF-16 units.
+              title.utf16.count <= 120, value.utf16.count <= 4096,
+              let expiresAt = positive(facts["expires_at"]).flatMap(Int.init(exactly:)) else {
+            return nil
+        }
+        return Secret(title: title, value: value, expiresAt: Date(timeIntervalSince1970: Double(expiresAt) / 1000))
     }
     
     /// A card looks like it comes from the platform: its button only ever leads to ours.

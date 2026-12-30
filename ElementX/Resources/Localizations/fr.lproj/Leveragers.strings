@@ -256,6 +256,18 @@
 "platform_notice_of_name_vowel" = "d'%1$@";
 /* Platform card: reconnect. */
 "platform_notice_reconnect" = "Reconnecter";
+/* Platform card: secret copied. */
+"platform_notice_secret_copied" = "Copié";
+/* Platform card: secret copy. */
+"platform_notice_secret_copy" = "Copier";
+/* Platform card: secret disappears; %1$@ = time. */
+"platform_notice_secret_disappears" = "Disparaît à %1$@";
+/* Platform card: secret expired. */
+"platform_notice_secret_expired" = "Ce secret n'est plus affiché.";
+/* Platform card: secret hide. */
+"platform_notice_secret_hide" = "Masquer";
+/* Platform card: secret show. */
+"platform_notice_secret_show" = "Afficher";
 /* Platform card: skill detail. */
 "platform_notice_skill_detail" = "Choisis les agents qui vont l'utiliser";
 /* Platform card: skill open. */

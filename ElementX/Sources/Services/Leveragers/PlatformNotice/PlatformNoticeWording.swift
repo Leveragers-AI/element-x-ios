@@ -123,6 +123,8 @@ nonisolated struct PlatformNoticeWording: Equatable {
             return .init(title: Strings.platformNoticeMessageUnread(agent: agent), detail: Strings.platformNoticeMessageUnreadDetail)
         case .messageFailed:
             return .init(title: Strings.platformNoticeMessageFailed, detail: Strings.platformNoticeMessageFailedDetail)
+        case .secret(let secret):
+            return .init(title: secret.title)
         }
     }
     
@@ -173,6 +175,8 @@ nonisolated struct PlatformNoticeWording: Equatable {
             return .init(title: Strings.platformNoticeMessageUnreadMember(agent: agent, of: whose))
         case .messageFailed:
             return .init(title: opening(Strings.platformNoticeMessageFailedMember(of: whose)))
+        case .secret(let secret):
+            return .init(title: secret.title)
         }
     }
     

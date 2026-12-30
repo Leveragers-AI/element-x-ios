@@ -88,6 +88,7 @@ struct RoomTimelineItemView: View {
             }
         case .platformNotice(let item):
             PlatformNoticeRoomTimelineView(timelineItem: item)
+                .id(item.notice) // Leveragers: an edited secret is hidden again.
         }
     }
     

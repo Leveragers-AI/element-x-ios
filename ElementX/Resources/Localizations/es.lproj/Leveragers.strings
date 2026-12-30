@@ -21,3 +21,15 @@
 "voice_call_button" = "Llamar a %1$@";
 /* Voice: the call button while a call is open in another room. */
 "voice_call_button_busy" = "Ya hay una llamada abierta con %1$@.";
+/* Platform card: secret copied. */
+"platform_notice_secret_copied" = "Copiado";
+/* Platform card: secret copy. */
+"platform_notice_secret_copy" = "Copiar";
+/* Platform card: secret disappears; %1$@ = time. */
+"platform_notice_secret_disappears" = "Desaparece a las %1$@";
+/* Platform card: secret expired. */
+"platform_notice_secret_expired" = "Este secreto ya no se muestra.";
+/* Platform card: secret hide. */
+"platform_notice_secret_hide" = "Ocultar";
+/* Platform card: secret show. */
+"platform_notice_secret_show" = "Mostrar";
