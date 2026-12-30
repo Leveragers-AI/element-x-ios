@@ -162,6 +162,11 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
         composerViewModel.start()
     }
     
+    /// Leveragers: whether something covers the conversation.
+    var isCovered: Bool {
+        timelineViewModel.isCovered
+    }
+    
     func stop() {
         composerViewModel.stop()
         viewModel.stop()

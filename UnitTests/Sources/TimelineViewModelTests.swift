@@ -1012,7 +1012,7 @@ final class TimelineViewModelTests {
         
         await waitForConfirmation("No receipt is sent", expectedCount: 0, timeout: .seconds(1)) { confirmation in
             timelineController.sendReadReceiptForClosure = { _ in confirmation() }
-            timelineController.timelineItems = items
+            receive(items, in: timelineController)
             viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[1].id))
         }
         #expect(viewModel.hasUnseenItems)
@@ -1023,8 +1023,31 @@ final class TimelineViewModelTests {
                 confirmation()
             }
             viewModel.process(viewAction: .coveredChanged(isCovered: false))
+            #expect(viewModel.hasUnseenItems, "Closing the room right away leaves it unread.")
         }
         #expect(!viewModel.hasUnseenItems)
+        
+        let itemIDs = Array(viewModel.context.viewState.timelineState.itemsDictionary.keys)
+        #expect(itemIDs == [items[0].id.uniqueID, UnreadFrom.lineID, items[1].id.uniqueID], "The new messages line is above what arrived.")
+    }
+    
+    @Test("A room change isn't a message to read")
+    func roomChangeWhileCovered() async throws {
+        let message = TextRoomTimelineItem(text: "First", sender: "alice")
+        let change = StateRoomTimelineItem(id: .randomEvent, body: "Bob joined", timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: .init(id: "@bob:server.com"))
+        let timelineController = TimelineControllerMock(.init(timelineItems: [message]))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        viewModel.process(viewAction: .coveredChanged(isCovered: true))
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.itemsDictionary.count == 2 }
+        receive([message, change], in: timelineController)
+        try await deferred.fulfill()
+        #expect(!viewModel.hasUnseenItems)
+    }
+    
+    private func receive(_ items: [RoomTimelineItemProtocol], in timelineController: TimelineControllerMock) {
+        timelineController.timelineItems = items
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: false))
     }
     
     @Test("Failing to mark as unread shows an error and leaves the room as it was")

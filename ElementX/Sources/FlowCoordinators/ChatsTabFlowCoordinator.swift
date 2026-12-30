@@ -73,7 +73,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     func isDisplayingRoomScreen(withRoomID roomID: String) -> Bool {
-        stateMachine.isDisplayingRoomScreen(withRoomID: roomID)
+        // Leveragers: not when something covers it, as if the room was closed.
+        stateMachine.isDisplayingRoomScreen(withRoomID: roomID) && roomFlowCoordinator?.isConversationCovered != true
     }
     
     // MARK: - FlowCoordinatorProtocol

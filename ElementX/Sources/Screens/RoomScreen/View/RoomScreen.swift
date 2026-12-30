@@ -17,6 +17,7 @@ struct RoomScreen: View {
     @ObservedObject private var timelineContext: TimelineViewModelType.Context
     let composerToolbar: ComposerToolbar
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
+    @Environment(\.isCovered) private var isCovered // Leveragers
     
     enum MarkAsReadSource {
         case up
@@ -53,6 +54,9 @@ struct RoomScreen: View {
     
     var body: some View {
         TimelineView(timelineContext: timelineContext)
+            .onChange(of: isCovered || context.mediaPreviewViewModel != nil, initial: true) { _, isCovered in
+                timelineContext.send(viewAction: .coveredChanged(isCovered: isCovered))
+            }
             .overlay {
                 // Sits below the bottom-trailing overlay in z-order, so taps on the pill or
                 // buttons still go to them; taps anywhere else dismiss the pill.
