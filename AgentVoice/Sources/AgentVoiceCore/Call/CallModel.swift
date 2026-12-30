@@ -157,11 +157,13 @@ public final class CallModel {
     @ObservationIgnored private var keepaliveTask: Task<Void, Never>?
     
     @ObservationIgnored private var turnStarted = false
-    @ObservationIgnored private var assistantMessageID: UUID?
     @ObservationIgnored private var liveUserMessageID: UUID?
-    @ObservationIgnored private var displayStreaming = false
-    @ObservationIgnored private var streamedText = ""
-    @ObservationIgnored private var everStreamedThisTurn = false
+    @ObservationIgnored private var captions = Captions()
+    /// La bulle que l'agent est en train de dire.
+    @ObservationIgnored private var spokenBubble: (block: Captions.Block, id: UUID)?
+    @ObservationIgnored private var captionTask: Task<Void, Never>?
+    /// Le son de l'agent reçu depuis que le haut-parleur est reparti de zéro, en ms.
+    @ObservationIgnored private var receivedMs = 0.0
     
     @ObservationIgnored private var toolingShownAt: ContinuousClock.Instant?
     @ObservationIgnored private var deferredResponding: Task<Void, Never>?
@@ -175,8 +177,6 @@ public final class CallModel {
     @ObservationIgnored private var lastWordAt: ContinuousClock.Instant?
     /// La voix qui retenait une réponse et n'était qu'un bruit : sa fin ne coupera pas l'agent.
     @ObservationIgnored private var noiseRank: Int?
-    /// Les bulles de la réponse en cours, à retirer si personne ne l'entend.
-    @ObservationIgnored private var replyBubbles: Set<UUID> = []
     /// Le serveur répond aux pings dans l'ordre : ce qu'il envoie d'une réponse jetée précède le pong demandé avec elle.
     @ObservationIgnored private var pings = (sent: 0, answered: 0, afterDroppedReply: 0)
     /// Les pings sans réponse, et le temps qu'a pris le dernier.
@@ -428,7 +428,6 @@ public final class CallModel {
         // Le modèle sert à l'appel suivant : rien de l'accueil ni de la réponse coupés ne doit y passer.
         introShieldReleaseTask?.cancel(); introShieldReleaseTask = nil
         introShield = false
-        replyBubbles = []
         resetTurnState()
         cancelPendingHangup()
     }
@@ -478,21 +477,44 @@ public final class CallModel {
         messages.removeAll { $0.id == id }
     }
     
-    private func setAssistantMessage(_ text: String) {
-        guard !text.isEmpty else { return }
-        if let id = assistantMessageID,
-           let idx = messages.firstIndex(where: { $0.id == id }) {
-            messages[idx].text = text
-        } else {
-            let msg = ChatMessage(role: .assistant, text: text)
-            assistantMessageID = msg.id
-            replyBubbles.insert(msg.id)
-            messages.append(msg)
+    // MARK: - Le texte de l'agent, au rythme de sa voix
+    
+    private func show(_ said: [Captions.Caption]) {
+        for caption in said {
+            if let spokenBubble, spokenBubble.block == caption.block, let idx = messages.firstIndex(where: { $0.id == spokenBubble.id }) {
+                messages[idx].text += caption.text
+            } else {
+                let bubble = ChatMessage(role: .assistant, text: caption.text)
+                messages.insert(bubble, at: place(of: caption.block))
+                spokenBubble = (caption.block, bubble.id)
+            }
         }
     }
     
-    private func finalizeAssistantMessage() {
-        assistantMessageID = nil
+    /// Un outil se montre dès qu'il part, souvent avant que l'agent ait dit la phrase qui l'annonce : elle passe devant.
+    private func place(of block: Captions.Block) -> Int {
+        if let tool = block.after, let idx = messages.lastIndex(where: { $0.role == .tool && $0.toolID == tool }) {
+            return idx + 1
+        }
+        // Ce que la personne est en train de dire reste en bas.
+        let last = messages.lastIndex { $0.id != liveUserMessageID && (block.after != nil || $0.role != .tool) }
+        return last.map { $0 + 1 } ?? 0
+    }
+    
+    /// Tant que du texte attend, il suit ce que le haut-parleur a vraiment joué. Une réponse retenue n'a rien joué.
+    private func followTheVoice() {
+        guard captionTask == nil, !captions.isEmpty else { return }
+        captionTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled, let self, !self.captions.isEmpty {
+                self.showCaptions(heard: self.audio?.heardMs ?? 0)
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            self?.captionTask = nil
+        }
+    }
+    
+    func showCaptions(heard: Double) {
+        show(captions.take(heard: heard))
     }
     
     private static let isoParsers: [ISO8601DateFormatter] = {
@@ -534,9 +556,6 @@ public final class CallModel {
     
     private func handleToolEvent(id: String, name: String?, phase: String?, summary: String?, durationMs: Int?) {
         if phase == "start" {
-            finalizeAssistantMessage()
-            displayStreaming = false
-            streamedText = ""
             messages.append(ChatMessage(role: .tool, text: "", toolID: id, toolName: name ?? "", toolRunning: true))
             return
         }
@@ -650,6 +669,7 @@ public final class CallModel {
         case .audio(let frame):
             guard !isFromDroppedReply else { return }
             let pcm = decoder.decode(frame)
+            receivedMs += Double(pcm.count) / 48
             if !holds(pcm) {
                 play(pcm)
             }
@@ -675,7 +695,6 @@ public final class CallModel {
         return true
     }
     
-    // swiftlint:disable:next function_body_length
     private func handle(_ msg: ServerMessage) {
         switch msg {
         case .ready(_, let intro):
@@ -705,39 +724,26 @@ public final class CallModel {
             }
             // Le serveur passe à cette phrase : ce qu'il avait écrit pour répondre à la précédente ne se dira pas.
             if awaitingReply {
-                removeReplyBubbles()
                 resetTurnState()
             }
             commitUserMessage(text)
         case .state(let s):
             handleAgentState(s)
-        case .textDelta(let text):
-            if !displayStreaming {
-                displayStreaming = true
-                streamedText = ""
-            }
-            everStreamedThisTurn = true
-            streamedText += text
-            setAssistantMessage(streamedText)
-        case .replyStart(let text, _, let turn):
+        case .replyStart(_, _, let turn):
             guard isCurrentTurn(turn) else { return }
             if !turnStarted {
-                beginAssistantTurn(initialText: everStreamedThisTurn ? "" : text)
+                beginAssistantTurn()
             }
-            if !everStreamedThisTurn, !text.isEmpty {
-                setAssistantMessage(text)
-            }
-        case .replyEnd(let text, let turn):
+            captions.begin(turn: turn, after: receivedMs)
+        case .captions(let pieces, let turn):
+            show(captions.receive(pieces, turn: turn))
+            followTheVoice()
+        case .replyEnd(_, let turn):
             let now = clock.now
             guard isCurrentTurn(turn) else { return }
             if let s = tSend {
                 perf.info("⏱️ TOTAL envoi→reply_end: \(String(format: "%.0f", ms(s.duration(to: now))), privacy: .public) ms")
             }
-            if !everStreamedThisTurn, !text.isEmpty {
-                setAssistantMessage(text)
-            }
-            finalizeAssistantMessage()
-            displayStreaming = false; streamedText = ""; everStreamedThisTurn = false
             if heldReply != nil {
                 heldReply?.complete = true
             } else {
@@ -796,7 +802,7 @@ public final class CallModel {
     
     @ObservationIgnored var serverCloseMaxWait = Duration.seconds(10)
     
-    private func beginAssistantTurn(initialText: String) {
+    private func beginAssistantTurn() {
         turnStarted = true
         awaitingReply = false
         notice = nil
@@ -806,11 +812,9 @@ public final class CallModel {
         tReplyStart = clock.now
         gotFirstAudio = false
         assistantAudible = false
-        if !initialText.isEmpty, !everStreamedThisTurn {
-            setAssistantMessage(initialText)
-        }
         assistantSpeaking = true
         replyCount += 1
+        receivedMs = 0
         audio?.beginPlayback()
         if !echoSettled, audio?.knowsLoudspeaker != true {
             log.info("barge-in désarmé (chauffe AEC sans mesure de l'écho, réponse \(self.replyCount)/\(self.bargeInWarmupTurns))")
@@ -831,11 +835,8 @@ public final class CallModel {
         }
         awaitingReply = false
         forgetHeldReply()
-        replyBubbles = []
         audio?.setAssistantSpeaking(false)
         turnStarted = false
-        displayStreaming = false; streamedText = ""; everStreamedThisTurn = false
-        finalizeAssistantMessage()
         setActivity(.idle)
         // Un au revoir qui n'ira pas au bout : l'appel se termine quand même.
         if hangupPending {
@@ -845,13 +846,7 @@ public final class CallModel {
     
     private func resetTurnState() {
         turnStarted = false
-        displayStreaming = false; streamedText = ""; everStreamedThisTurn = false
-        finalizeAssistantMessage()
-    }
-    
-    private func removeReplyBubbles() {
-        messages.removeAll { replyBubbles.contains($0.id) }
-        replyBubbles = []
+        captions.drop()
     }
     
     // MARK: - Activité de l'agent (state: tooling / responding)
@@ -907,6 +902,7 @@ public final class CallModel {
     }
     
     func handlePlaybackFinished() {
+        show(captions.finish())
         guard assistantSpeaking else { return }
         endAssistantTurn()
         if hangupPending {
@@ -983,6 +979,7 @@ public final class CallModel {
     
     private func silenceAssistant() {
         forgetHeldReply()
+        captions.drop()
         assistantSpeaking = false
         assistantAudible = false
         setActivity(.idle)
@@ -1099,6 +1096,8 @@ public final class CallModel {
         listening = false
         micFailure = .interrupted
         micLevel = 0; outputLevel = 0; bargeInArmed = false
+        // Le son qui restait est perdu : son texte se lit.
+        show(captions.finish())
         if assistantSpeaking {
             endAssistantTurn()
         }
@@ -1300,6 +1299,9 @@ public final class CallModel {
     
     private func teardownAudio(keepingSession: Bool = false) {
         forgetHeldReply()
+        captions.drop()
+        // Les tours repartent de zéro avec la connexion : le prochain n'est pas la suite de cette bulle.
+        spokenBubble = nil
         noiseRank = nil
         if let audio {
             measures = audio.finishMeasures()
@@ -1437,22 +1439,24 @@ extension CallModel {
     
     /// Le serveur ne dira plus rien de cette réponse. Retenue, ce qui en est arrivé attend encore son tour.
     private func replyCutShort() {
-        guard heldReply != nil else { endAssistantTurn(); return }
+        guard heldReply != nil else {
+            // Une fois joué ce qui en est arrivé, le reste se lit : sa voix a pu lâcher.
+            audio?.endOfStream()
+            endAssistantTurn()
+            return
+        }
         heldReply?.complete = true
         setActivity(.idle)
     }
     
-    /// Une phrase part : l'agent se tait. Vrai si rien ne s'est entendu de sa réponse ; elle disparaît, texte compris.
+    /// Une phrase part : l'agent se tait. Vrai si rien ne s'est entendu de sa réponse.
     /// `words` : des mots ont été reconnus. Sans eux, une réponse encore attendue peut n'avoir été couverte que d'un
     /// bruit : au serveur de le dire.
     private func takeTheFloor(words: Bool) -> Bool {
         let dropped = replyUnheard || (words && awaitingReply)
         if dropped {
-            removeReplyBubbles()
             pings.sent += 1
             pings.afterDroppedReply = pings.sent
-        } else if !awaitingReply {
-            replyBubbles = []
         }
         if assistantSpeaking {
             silenceAssistant()

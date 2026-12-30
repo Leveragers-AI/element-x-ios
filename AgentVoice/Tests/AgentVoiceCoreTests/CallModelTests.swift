@@ -89,8 +89,6 @@ final class CallModelTests: XCTestCase {
     func testTheNextCallKeepsNothingOfALostOne() async throws {
         await connect(intro: false)
         await model.sendUtterance(text: "Tu es là ?", audioFallback: Data(), saidBy: .init(rank: 1, speech: 1, quiet: 0.5))
-        transport.yield(.textDelta(text: "Oui, je"))
-        await waitUntil { self.model.messages.last?.text == "Oui, je" }
         transport.yield(.error(code: "no_slot", turn: nil))
         transport.finish()
         await waitUntil { self.model.connection == .disconnected }
@@ -102,8 +100,10 @@ final class CallModelTests: XCTestCase {
         transport.yield(.ready(chatID: "2", intro: true))
         await waitUntil { self.model.sessionReady }
         transport.yield(.replyStart(text: "Salut, je t'écoute.", audio: .pcm, turn: 0))
+        transport.yield(.captions([.init(at: 0, text: "Salut, je t'écoute.")], turn: 0))
         transport.yield(.audio(Data(count: 480)))
         await waitUntil { self.model.assistantAudible }
+        model.showCaptions(heard: 10)
         
         XCTAssertEqual(model.messages.map(\.text), ["Salut, je t'écoute."])
         try await Task.sleep(for: .milliseconds(50))
@@ -139,9 +139,12 @@ final class CallModelTests: XCTestCase {
         XCTAssertFalse(model.assistantAudible, "not audible before the first PCM")
         transport.yield(.audio(Data(count: 480)))
         await waitUntil { self.model.assistantAudible }
+        transport.yield(.captions([.init(at: 0, text: "Salut Jane, je t'écoute.")], turn: 1))
         transport.yield(.replyEnd(text: "Salut Jane, je t'écoute.", turn: 1))
         try await Task.sleep(for: .milliseconds(100))
-        await waitUntil { self.model.messages.count == 1 }
+        XCTAssertTrue(model.messages.isEmpty, "nothing came out of the loudspeaker yet")
+        model.showCaptions(heard: 10)
+        XCTAssertEqual(model.messages.count, 1)
         XCTAssertEqual(model.messages.last?.role, .assistant)
         XCTAssertEqual(model.messages.last?.text, "Salut Jane, je t'écoute.")
         model.handlePlaybackFinished()
@@ -163,17 +166,19 @@ final class CallModelTests: XCTestCase {
         XCTAssertTrue(model.messages.last?.toolRunning ?? false)
         transport.yield(.tool(id: "t1", name: nil, phase: "end", summary: nil, durationMs: 420))
         transport.yield(.state(state: "responding"))
-        transport.yield(.textDelta(text: "Il fait "))
-        transport.yield(.textDelta(text: "beau."))
-        await waitUntil { self.model.messages.last?.text == "Il fait beau." }
-        XCTAssertEqual(model.messages.first { $0.role == .tool }?.toolDurationMs, 420)
+        await waitUntil { self.model.messages.first { $0.role == .tool }?.toolDurationMs == 420 }
         XCTAssertTrue(model.awaitingReply, "still thinking until the voice starts")
         transport.yield(.replyStart(text: "Il fait beau.", audio: .init(format: "pcm_s16le", rate: 24000, channels: 1), turn: 2))
         await waitUntil { self.model.assistantSpeaking }
         XCTAssertFalse(model.awaitingReply)
         await waitUntil { self.model.activity == .responding }
+        transport.yield(.captions([.init(at: 0, text: "Il fait"), .init(at: 200, text: " beau.")], turn: 2))
         transport.yield(.replyEnd(text: "Il fait beau.", turn: 2))
-        await waitUntil { self.model.messages.filter { $0.role == .assistant }.count == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        model.showCaptions(heard: 150)
+        XCTAssertEqual(model.messages.last?.text, "Il fait")
+        model.showCaptions(heard: 250)
+        XCTAssertEqual(model.messages.last?.text, "Il fait beau.")
         
         transport.yield(.hangup)
         try await Task.sleep(for: .milliseconds(100))
@@ -529,7 +534,6 @@ final class CallModelTests: XCTestCase {
     
     func testHangingUpDuringTheGreetingLeavesNothingToTheNextCall() async {
         await connect(intro: true)
-        transport.yield(.textDelta(text: "Salut Jane"))
         transport.yield(.replyStart(text: "Salut Jane", audio: .init(format: "pcm_s16le", rate: 24000, channels: 1), turn: 1))
         await waitUntil { self.model.assistantSpeaking }
         XCTAssertTrue(model.introInProgress)
@@ -542,8 +546,11 @@ final class CallModelTests: XCTestCase {
         transport.yield(.ready(chatID: "2", intro: false))
         await waitUntil { self.model.sessionReady }
         XCTAssertTrue(model.acceptsSpeech)
-        transport.yield(.textDelta(text: "Bonjour"))
-        await waitUntil { !self.model.messages.isEmpty }
+        transport.yield(.replyStart(text: "Bonjour", audio: .pcm, turn: 1))
+        transport.yield(.captions([.init(at: 0, text: "Bonjour")], turn: 1))
+        await waitUntil { self.model.assistantSpeaking }
+        try? await Task.sleep(for: .milliseconds(50))
+        model.showCaptions(heard: 10)
         XCTAssertEqual(model.messages.map(\.text), ["Bonjour"])
     }
     

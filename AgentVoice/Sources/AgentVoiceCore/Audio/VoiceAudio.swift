@@ -126,6 +126,9 @@ final class VoiceAudio: @unchecked Sendable {
     private var _streamEnded = false
     private var _playedFrames: AVAudioFramePosition = 0
     private var _countingPlayback = false
+    private var _clock = PlaybackClock()
+    /// Une lecture arrêtée rend encore ses tampons, après coup : ils ne comptent pas dans la suivante.
+    private var _playback = 0
     private var _bargeInReadyAt: Double?
     private var _bargeInArmedNotified = false
     private var _awaitingFirstSound = false
@@ -447,7 +450,7 @@ final class VoiceAudio: @unchecked Sendable {
         acceptingAudio = false
         lock.withLock { _countingPlayback = false }
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
+        lock.withLock { _pendingPlayback = 0; _clock = PlaybackClock(); _playback += 1; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
         cancelTranscriptionSegment()
         resetUtterance()
@@ -569,11 +572,17 @@ final class VoiceAudio: @unchecked Sendable {
         }
         notifyOutputLevel(0, audibleAt: playCursor, now: now, gen: gen, onlyIfLastAt: playCursor)
         
-        lock.withLock { _pendingPlayback += 1 }
+        let playback = lock.withLock {
+            _pendingPlayback += 1
+            _clock.schedule(Double(frames) / outSR * 1000, at: start)
+            return _playback
+        }
         agentPlays(levels, from: start)
         player.scheduleBuffer(buf, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             guard let self else { return }
             let finished = self.lock.withLock { () -> Bool in
+                guard playback == self._playback else { return false }
+                self._clock.firstEnded(at: self.now())
                 if self._pendingPlayback > 0 {
                     self._pendingPlayback -= 1
                 }
@@ -605,6 +614,11 @@ final class VoiceAudio: @unchecked Sendable {
     
     var playedMs: Double {
         lock.withLock { Double(_playedFrames) / playFormat.sampleRate * 1000 }
+    }
+    
+    /// Ce qui s'est entendu de l'agent depuis le début de sa réponse, tampon en cours compris.
+    var heardMs: Double {
+        lock.withLock { _clock.heard(at: now()) }
     }
     
     private func notifyOutputLevel(_ level: Float, audibleAt when: Double,
@@ -642,7 +656,7 @@ final class VoiceAudio: @unchecked Sendable {
         acceptingAudio = true
         resetPlaybackLevel()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _playedFrames = 0; _countingPlayback = true; _assistantHeard = false; _cut.agentStops() }
+        lock.withLock { _pendingPlayback = 0; _clock = PlaybackClock(); _playback += 1; _streamEnded = false; _playedFrames = 0; _countingPlayback = true; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
         guard running else { return }
         startPlayer()
@@ -667,7 +681,7 @@ final class VoiceAudio: @unchecked Sendable {
         lock.withLock { _countingPlayback = false }
         resetPlaybackLevel()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
+        lock.withLock { _pendingPlayback = 0; _clock = PlaybackClock(); _playback += 1; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
     }
     
