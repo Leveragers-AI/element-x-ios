@@ -1031,6 +1031,36 @@ final class TimelineViewModelTests {
         #expect(itemIDs == [items[0].id.uniqueID, UnreadFrom.lineID, items[1].id.uniqueID], "The new messages line is above what arrived.")
     }
     
+    @Test("Messages the screen never showed stay unread when leaving", arguments: [(0, true), (1, true), (2, false), (3, false)])
+    func messagesNeverShown(lastVisibleIndex: Int, expected: Bool) async {
+        let change = StateRoomTimelineItem(id: .randomEvent, body: "Bob joined", timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: .init(id: "@bob:server.com"))
+        let items: [RoomTimelineItemProtocol] = [TextRoomTimelineItem(text: "First", sender: "alice"),
+                                                 TextRoomTimelineItem(text: "Second", sender: "alice"),
+                                                 TextRoomTimelineItem(text: "Third", sender: "alice"),
+                                                 change,
+                                                 TextRoomTimelineItem(text: "Mine", sender: "bob")]
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        
+        for index in [lastVisibleIndex, 0] {
+            await waitForConfirmation("The receipt is sent") { confirmation in
+                timelineController.sendReadReceiptForClosure = { _ in confirmation() }
+                viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[index].id))
+            }
+        }
+        #expect(viewModel.hasMessagesNeverShown == expected, "Scrolling back up doesn't change what was shown.")
+    }
+    
+    @Test("Leaving before anything is shown depends on what the room has to read", arguments: [0, 2])
+    func nothingShown(unreadMessagesCount: Int) {
+        let roomInfo = RoomInfoProxyMock(JoinedRoomProxyMockConfiguration())
+        roomInfo.unreadMessagesCount = UInt(unreadMessagesCount)
+        let roomProxy = JoinedRoomProxyMock(.init())
+        roomProxy.infoPublisher = CurrentValueSubject<RoomInfoProxyProtocol, Never>(roomInfo).asCurrentValuePublisher()
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: TimelineControllerMock(.init()))
+        #expect(viewModel.hasMessagesNeverShown == (unreadMessagesCount > 0))
+    }
+    
     @Test("A room change isn't a message to read")
     func roomChangeWhileCovered() async throws {
         let message = TextRoomTimelineItem(text: "First", sender: "alice")

@@ -19,6 +19,8 @@ protocol TimelineViewModelProtocol {
     var isCovered: Bool { get }
     /// Leveragers: a message arrived while something covered the conversation, which still does.
     var hasUnseenItems: Bool { get }
+    /// Leveragers: the conversation has messages the screen never showed, not even in part.
+    var hasMessagesNeverShown: Bool { get }
     
     func process(composerAction: ComposerToolbarViewModelAction)
     /// Updates the timeline to show and highlight the item with the corresponding event ID.
@@ -27,6 +29,8 @@ protocol TimelineViewModelProtocol {
     func stopLiveLocationSharing() async
     /// Handles getting the contents to forward the given items, keeping the order of the given IDs.
     func makeForwardingPayload(for itemIDs: [TimelineItemIdentifier]) async -> MessageForwardingPayload?
+    /// Leveragers: moves the room's fully read marker to the newest message shown, for the new messages line of the next visit.
+    func markShownMessagesAsFullyRead()
     /// Ends the message selection, e.g. once the selected messages have been forwarded.
     func clearMessageSelection()
 }

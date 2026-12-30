@@ -248,7 +248,13 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         composerViewModel.stop()
-        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !timelineViewModel.hasUnseenItems)
+        
+        // Leveragers: Element marks everything as read, even what the screen never showed.
+        let hasUnseenMessages = timelineViewModel.hasUnseenItems || timelineViewModel.hasMessagesNeverShown
+        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !hasUnseenMessages)
+        if hasUnseenMessages, !timelineViewModel.isMarkedAsUnreadFromHere {
+            timelineViewModel.markShownMessagesAsFullyRead()
+        }
     }
     
     func toPresentable() -> AnyView {
