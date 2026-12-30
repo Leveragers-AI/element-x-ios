@@ -673,6 +673,34 @@ final class CallModelTests: XCTestCase {
         XCTAssertEqual(model.messages.map(\.text), ["C'est fait.", "Je voudrais partir samedi.", "Autre chose."])
     }
     
+    func testTheLastWordWaitsForTheNextOneBeforeItShows() async {
+        await connect(intro: false)
+        model.lastWordWait = .seconds(60)
+        transport.yield(.transcriptPartial(text: "Je"))
+        transport.yield(.transcriptPartial(text: "Je voudrez"))
+        await waitUntil { !self.model.messages.isEmpty }
+        XCTAssertEqual(model.messages.map(\.text), ["Je"])
+        transport.yield(.transcriptPartial(text: "Je voudrais partir"))
+        await waitUntil { self.model.messages.last?.text == "Je voudrais" }
+        transport.yield(.transcript(text: "Je voudrais partir."))
+        await waitUntil { self.model.messages.last?.text == "Je voudrais partir." }
+        XCTAssertEqual(model.messages.count, 1)
+    }
+    
+    func testALastWordWithNothingAfterItShows() async {
+        await connect(intro: false)
+        model.lastWordWait = .milliseconds(50)
+        transport.yield(.transcriptPartial(text: "Samedi"))
+        await waitUntil { self.model.messages.last?.text == "Samedi" }
+        // Partie avant ce délai, la phrase garde son texte définitif.
+        model.lastWordWait = .milliseconds(200)
+        transport.yield(.transcriptPartial(text: "Samedi matin"))
+        transport.yield(.transcript(text: "Samedi matin."))
+        await waitUntil { self.model.messages.last?.text == "Samedi matin." }
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(model.messages.map(\.text), ["Samedi matin."])
+    }
+    
     func testAttachmentFilesAreKeyedByRoomAndPath() {
         let a = CallModel.attachmentFile(roomID: "!a:x", path: "/out/rapport.pdf", name: "rapport.pdf")
         XCTAssertEqual(a, CallModel.attachmentFile(roomID: "!a:x", path: "/out/rapport.pdf", name: "rapport.pdf"))

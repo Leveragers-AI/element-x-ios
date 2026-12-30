@@ -119,7 +119,7 @@ final class CaptionsTests: XCTestCase {
     
     func testWhatThePersonIsSayingStaysAtTheBottom() async {
         await reply("Un deux trois", turn: 1)
-        transport.yield(.transcriptPartial(text: "Attends"))
+        transport.yield(.transcriptPartial(text: "Attends une"))
         await settle()
         model.showCaptions(heard: 150)
         XCTAssertEqual(bubbles, ["Un deux", "Attends"])
