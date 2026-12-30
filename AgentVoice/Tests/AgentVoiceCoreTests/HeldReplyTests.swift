@@ -202,6 +202,7 @@ final class HeldReplyTests: XCTestCase {
         mic.speak(0.17)
         await reply()
         mic.close()
+        await transcriber.finish(nil)
         await expectPlayed(within: .milliseconds(250))
     }
     
