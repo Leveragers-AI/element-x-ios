@@ -278,7 +278,7 @@ struct CallPresenceTests {
         
         let header = presence(threadHeight: 470)
         #expect(header.isHeader)
-        #expect(header.diameter == 44)
+        #expect(header.diameter == 32, "the same as the room's header")
         #expect(presence(threadHeight: 5000) == header)
     }
     
@@ -291,5 +291,60 @@ struct CallPresenceTests {
     
     private func presence(threadHeight: CGFloat?) -> CallPresence {
         CallPresence(height: 800, threadHeight: threadHeight, reservedHeight: 200)
+    }
+}
+
+struct ThreadFollowingTests {
+    @Test("The thread keeps up with the reply being written")
+    func replyGrows() {
+        var following = ThreadFollowing()
+        following.positionChanged(from: position(offset: 600, contentHeight: 1000), to: position(offset: 600, contentHeight: 1100), byPerson: false)
+        #expect(following.isFollowing)
+        #expect(!following.offersReturn)
+    }
+    
+    @Test("Moving up to read stops it, even by a little, and what follows does not take the person back down")
+    func scrollUp() {
+        var following = ThreadFollowing()
+        #expect(following.isFollowing)
+        
+        following.positionChanged(from: position(offset: 600), to: position(offset: 590), byPerson: true)
+        #expect(!following.isFollowing)
+        #expect(!following.offersReturn, "the end is still in sight")
+        
+        following.positionChanged(from: position(offset: 590), to: position(offset: 590, contentHeight: 1100), byPerson: false)
+        #expect(!following.isFollowing)
+        #expect(following.offersReturn)
+    }
+    
+    @Test("Back at the end, by hand or with the button, it keeps up again")
+    func returnToEnd() {
+        var following = ThreadFollowing()
+        following.positionChanged(from: position(offset: 600), to: position(offset: 200), byPerson: true)
+        #expect(following.offersReturn)
+        following.positionChanged(from: position(offset: 200), to: position(offset: 400), byPerson: true)
+        #expect(!following.isFollowing, "not there yet")
+        following.positionChanged(from: position(offset: 400), to: position(offset: 580), byPerson: true)
+        #expect(following.isFollowing)
+        #expect(!following.offersReturn)
+        
+        following.positionChanged(from: position(offset: 580), to: position(offset: 200), byPerson: true)
+        #expect(!following.isFollowing)
+        following.returnToEnd()
+        #expect(following.isFollowing)
+        #expect(!following.offersReturn)
+    }
+    
+    @Test("The bounce at the end and a thread moving by itself are not someone moving up")
+    func notTheirMove() {
+        var following = ThreadFollowing()
+        following.positionChanged(from: position(offset: 640), to: position(offset: 600), byPerson: true)
+        #expect(following.isFollowing)
+        following.positionChanged(from: position(offset: 600), to: ThreadPosition(offset: 500, contentHeight: 1000, visibleHeight: 450), byPerson: false)
+        #expect(following.isFollowing)
+    }
+    
+    private func position(offset: CGFloat, contentHeight: CGFloat = 1000) -> ThreadPosition {
+        ThreadPosition(offset: offset, contentHeight: contentHeight, visibleHeight: 400)
     }
 }
