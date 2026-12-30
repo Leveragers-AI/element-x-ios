@@ -257,6 +257,9 @@ struct HomeScreenRoom: Identifiable, Equatable {
     
     var isLowPriority = false
     
+    /// Leveragers: the agent of the person that is working in the room, its dots in place of the last message.
+    var workingAgentName: String?
+    
     var displayedLastMessage: AttributedString? {
         if isTombstoned {
             AttributedString(L10n.screenRoomlistTombstonedRoomDescription)

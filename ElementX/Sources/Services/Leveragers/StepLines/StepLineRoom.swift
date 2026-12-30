@@ -19,6 +19,8 @@ import SwiftUI
     /// Whether the agent is working, kept for a reader who comes back: the timeline opened again knows nobody who types until the
     /// next typing signal, up to 20 s later.
     private(set) var isAgentWorking = false
+    /// Whether the agent has just written: nothing says yet if it goes on.
+    private(set) var mayBeDone = false
     
     @ObservationIgnored private let roomID: String
     @ObservationIgnored private let userID: String
@@ -27,6 +29,7 @@ import SwiftUI
     @ObservationIgnored private let mainAgent: () async -> AgentAccount?
     /// Off the screen, the agent is still followed for that long.
     @ObservationIgnored private let awayInterval: Duration
+    @ObservationIgnored private let backInterval: Duration
     @ObservationIgnored private let key = SymmetricKey(size: .bits256)
     
     @ObservationIgnored private var memberIDs: Set<String> = []
@@ -49,6 +52,7 @@ import SwiftUI
     @ObservationIgnored private var nextLine: Task<Void, Never>?
     @ObservationIgnored private var lease: Task<Void, Never>?
     @ObservationIgnored private var workingLease: Task<Void, Never>?
+    @ObservationIgnored private var comingBack: Task<Void, Never>?
     @ObservationIgnored private var membersObservation: AnyCancellable?
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     
@@ -73,12 +77,14 @@ import SwiftUI
          userID: String,
          link: StepLineLinkProtocol,
          awayInterval: Duration = .seconds(300),
+         backInterval: Duration = StepLineContract.backInterval,
          notificationCenter: NotificationCenter = .default,
          mainAgent: @escaping () async -> AgentAccount?) {
         self.roomID = roomID
         self.userID = userID
         self.link = link
         self.awayInterval = awayInterval
+        self.backInterval = backInterval
         self.mainAgent = mainAgent
         
         notificationCenter.publisher(for: UIApplication.didEnterBackgroundNotification)
@@ -122,17 +128,27 @@ import SwiftUI
     func agentHasWritten() {
         answeredNumber = lastNumber
         say(nil)
+        mayBeDone = true
+        comingBack?.cancel()
+        comingBack = Task { [weak self, backInterval] in
+            try? await Task.sleep(for: backInterval)
+            guard !Task.isCancelled else { return }
+            self?.mayBeDone = false
+        }
     }
     
     /// Said by the typing signal while the room is open, and by our server each time this device says that it looks.
     func setAgentWorking(_ isWorking: Bool) {
         workingLease?.cancel()
+        if isWorking, !isAgentWorking {
+            mayBeDone = false
+        }
         isAgentWorking = isWorking
         guard isWorking else { return }
         workingLease = Task { [weak self] in
             try? await Task.sleep(for: StepLineContract.leaseInterval)
             guard !Task.isCancelled else { return }
-            self?.isAgentWorking = false
+            self?.setAgentWorking(false)
         }
     }
     

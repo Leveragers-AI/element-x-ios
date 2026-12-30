@@ -23,6 +23,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "AgentChoiceSection_Previews")
     }
 
+    func testAgentStepView() async throws {
+        try await performAccessibilityAudit(named: "AgentStepView_Previews")
+    }
+
     func testAnalyticsPromptScreen() async throws {
         try await performAccessibilityAudit(named: "AnalyticsPromptScreen_Previews")
     }

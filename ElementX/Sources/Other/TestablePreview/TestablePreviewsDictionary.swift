@@ -14,6 +14,7 @@ enum TestablePreviewsDictionary {
             "AccountPicker_Previews" : AccountPicker_Previews.self,
             "ActiveCallTimelineItemView_Previews" : ActiveCallTimelineItemView_Previews.self,
             "AgentChoiceSection_Previews" : AgentChoiceSection_Previews.self,
+            "AgentStepView_Previews" : AgentStepView_Previews.self,
             "AnalyticsPromptScreen_Previews" : AnalyticsPromptScreen_Previews.self,
             "AnalyticsSettingsScreen_Previews" : AnalyticsSettingsScreen_Previews.self,
             "AnnouncementView_Previews" : AnnouncementView_Previews.self,
