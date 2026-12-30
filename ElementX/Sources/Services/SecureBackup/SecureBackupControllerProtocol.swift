@@ -67,6 +67,8 @@ protocol SecureBackupControllerProtocol {
     func finishRecoverySetup() async -> Result<Void, SecureBackupControllerError>
     /// Leveragers: sends the sealed copy of a recovery key that an earlier run of the app couldn't, if there is one.
     func sendPendingRecoveryKeyCopy() async
+    /// Leveragers: sends what only the phone holds before signing out, the messages' keys and the copy of the recovery key.
+    func sendPendingBackup() async
     
     func confirmRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError>
     

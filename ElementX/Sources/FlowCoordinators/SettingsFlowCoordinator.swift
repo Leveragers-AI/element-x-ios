@@ -16,6 +16,8 @@ enum SettingsFlowCoordinatorAction {
     case dismiss
     case clearCache
     case runLogoutFlow(hasOtherVerifiedDevice: Bool)
+    /// Leveragers: logout without a confirmation. The user has just given it.
+    case signOut
     /// Logout without a confirmation. The account was deactivated.
     case accountDeactivated
     /// Logout without a confirmation. The user forgot their PIN.
@@ -68,6 +70,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         case .settings:
             presentSettingsScreen(animated: animated)
         case .chatBackupSettings:
+            guard !userSettings.app.hidesRecoveryKey else { return }
             startEncryptionSettingsFlow()
         default:
             break
@@ -124,6 +127,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     
                 case .logout(let hasOtherVerifiedDevice):
                     actionsSubject.send(.runLogoutFlow(hasOtherVerifiedDevice: hasOtherVerifiedDevice))
+                case .signOut:
+                    actionsSubject.send(.signOut)
                 case .deactivateAccount:
                     presentDeactivateAccount()
                     

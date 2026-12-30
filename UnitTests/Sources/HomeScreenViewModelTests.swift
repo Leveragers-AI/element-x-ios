@@ -263,8 +263,19 @@ final class HomeScreenViewModelTests {
         #expect(!context.viewState.shouldShowEmptyFilterState)
     }
     
+    @Test("Leveragers: no recovery banner, whatever the state of the recovery", arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete])
+    func noRecoveryBanner(recoveryState: SecureBackupRecoveryState) async throws {
+        let securityStateSubject = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .unknown))
+        setupViewModel(securityStatePublisher: securityStateSubject.asCurrentValuePublisher())
+        
+        let shown = deferFailure(context.$viewState, timeout: .milliseconds(300)) { $0.securityBannerMode != .none }
+        securityStateSubject.send(.init(verificationState: .verified, recoveryState: recoveryState))
+        try await shown.fulfill()
+    }
+    
     @Test("The set up recovery banner shows while recovery is disabled and hides once it's enabled")
     func setUpRecoveryBannerState() async throws {
+        userSettings.app.disableLeveragersFlows()
         // Given a view model without a visible security banner.
         let securityStateStateSubject = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .unknown))
         setupViewModel(securityStatePublisher: securityStateStateSubject.asCurrentValuePublisher())
@@ -287,6 +298,7 @@ final class HomeScreenViewModelTests {
     
     @Test("A dismissed set up recovery banner stays hidden when recovery is reported as disabled again")
     func dismissSetUpRecoveryBannerState() async throws {
+        userSettings.app.disableLeveragersFlows()
         // Given a view model with the setup recovery banner shown.
         let securityStateStateSubject = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .unknown))
         setupViewModel(securityStatePublisher: securityStateStateSubject.asCurrentValuePublisher())
@@ -309,6 +321,7 @@ final class HomeScreenViewModelTests {
     
     @Test("The out of sync recovery banner shows while recovery is incomplete and hides once it's enabled")
     func outOfSyncRecoveryBannerState() async throws {
+        userSettings.app.disableLeveragersFlows()
         // Given a view model without a visible security banner.
         let securityStateStateSubject = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .unknown))
         setupViewModel(securityStatePublisher: securityStateStateSubject.asCurrentValuePublisher())

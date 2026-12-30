@@ -86,6 +86,15 @@ struct UserSessionFlowCoordinatorTests {
         #expect((tabCoordinator?.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SettingsScreenCoordinator)
     }
     
+    @Test("Leveragers: the chat backup route stops at the settings, the page about the recovery key isn't shown")
+    mutating func chatBackupSettingsRoute() async throws {
+        try await process(route: .chatBackupSettings, expectedUserSessionState: .settingsScreen)
+        let settingsStack = try #require(tabCoordinator?.sheetCoordinator as? NavigationStackCoordinator)
+        #expect(settingsStack.rootCoordinator is SettingsScreenCoordinator)
+        #expect(settingsStack.stackCoordinators.isEmpty)
+        #expect(settingsStack.sheetCoordinator == nil)
+    }
+    
     @Test("The room route presents the room")
     mutating func roomPresentation() async throws {
         try await process(route: .room(roomID: "1", via: []), expectedChatsState: .roomList(detailState: .room(roomID: "1")))

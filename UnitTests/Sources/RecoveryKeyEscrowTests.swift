@@ -257,6 +257,31 @@ struct RecoveryKeyEscrowTests {
         #expect(EscrowURLProtocol.requests.isEmpty)
     }
     
+    @Test("Signing out sends the waiting copy at once, and waits for the messages' keys")
+    func signOutSendsWaitingCopy() async {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.networkError])
+        await escrowUntilKilled()
+        #expect(accountSettings.pendingRecoveryKeyCopy != nil)
+        
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
+        let encryption = makeEncryption()
+        await SecureBackupController(encryption: encryption, recoveryKeyEscrow: makeEscrow()).sendPendingBackup()
+        
+        #expect(accountSettings.pendingRecoveryKeyCopy == nil)
+        #expect(encryption.waitForBackupUploadSteadyStateProgressListenerCallsCount == 1)
+    }
+    
+    @Test("Signing out waits for the copy of a key that has just been made")
+    func signOutWaitsForNewCopy() async {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
+        let controller = makeController()
+        _ = await controller.generateRecoveryKey(withPassphrase: nil)
+        await controller.sendPendingBackup()
+        
+        #expect(EscrowURLProtocol.requests.map(\.method).contains("POST"))
+        #expect(accountSettings.pendingRecoveryKeyCopy == nil)
+    }
+    
     // MARK: - Helpers
     
     private func makeEscrow(tokens: TokenSource = TokenSource(), sleeps: SleepRecorder = SleepRecorder()) -> RecoveryKeyEscrow {
@@ -282,9 +307,7 @@ struct RecoveryKeyEscrowTests {
     }
     
     private func makeController(enableRecoveryFails: Bool = false) -> SecureBackupController {
-        let encryption = EncryptionSDKMock()
-        encryption.backupStateListenerListenerReturnValue = TaskHandleSDKMock()
-        encryption.recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
+        let encryption = makeEncryption()
         encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, _, _ in
             if enableRecoveryFails {
                 throw EnableRecoveryError()
@@ -292,6 +315,13 @@ struct RecoveryKeyEscrowTests {
             return Vector.recoveryKey
         }
         return SecureBackupController(encryption: encryption, recoveryKeyEscrow: makeEscrow())
+    }
+    
+    private func makeEncryption() -> EncryptionSDKMock {
+        let encryption = EncryptionSDKMock()
+        encryption.backupStateListenerListenerReturnValue = TaskHandleSDKMock()
+        encryption.recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
+        return encryption
     }
     
     /// The controller sends the copy in the background: waits for it, then checks that it holds the key.

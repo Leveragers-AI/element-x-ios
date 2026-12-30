@@ -418,6 +418,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             case .runLogoutFlow(let hasOtherVerifiedDevice):
                 navigationTabCoordinator.setSheetCoordinator(nil)
                 startSecureBackupLogoutFlow(hasOtherVerifiedDevice: hasOtherVerifiedDevice)
+            case .signOut:
+                actionsSubject.send(.logout)
             case .accountDeactivated:
                 actionsSubject.send(.accountDeactivated)
             case .forceLogout:

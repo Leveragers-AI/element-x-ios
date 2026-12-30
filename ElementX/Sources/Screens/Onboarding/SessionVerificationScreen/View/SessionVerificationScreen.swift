@@ -318,6 +318,19 @@ struct SessionVerification_Previews: PreviewProvider, TestablePreview {
         
         unansweredRequestScreen
             .previewDisplayName("Unanswered request")
+        
+        unansweredConfirmationScreen
+            .previewDisplayName("Unanswered confirmation")
+    }
+    
+    /// Leveragers: the symbols were confirmed here, not on the other device.
+    static var unansweredConfirmationScreen: some View {
+        let viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: SessionVerificationControllerProxyMock.configureMock(),
+                                                           flow: .deviceInitiator,
+                                                           userSession: UserSessionMock(.init()),
+                                                           verificationState: .acceptingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+        viewModel.state.isConfirmationUnanswered = true
+        return SessionVerificationScreen(context: viewModel.context)
     }
     
     /// Leveragers: the other device hasn't answered the request.

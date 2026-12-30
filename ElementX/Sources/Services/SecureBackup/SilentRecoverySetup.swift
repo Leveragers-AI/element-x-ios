@@ -114,6 +114,28 @@ final class SilentRecoverySetup {
         setUpRecovery()
     }
     
+    /// Before signing out: finishes the setup and sends what is still on the phone, the messages' keys included, within `timeout`.
+    func finishBeforeSignOut(timeout: Duration = .seconds(5)) async {
+        let work = Task {
+            let state = securityStates.value
+            if isEnabled, !isSettled, !isSettingUp, state.verificationState == .verified, state.recoveryState == .disabled {
+                endSignInWatch()
+                runSetup { await self.finishInterruptedSetup() }
+            }
+            for await _ in isPendingSubject.values where !isSettingUp {
+                break
+            }
+            await secureBackupController.sendPendingBackup()
+        }
+        
+        do {
+            try await ExpiringTaskRunner { await work.value }.run(timeout: timeout)
+        } catch {
+            MXLog.warning("Leveragers: signing out before everything was sent.")
+        }
+        work.cancel()
+    }
+    
     /// Element's session security state for the home screen banner, with recovery shown as being set up (no "Set up
     /// recovery" banner) while a silent setup is pending or running.
     func securityStateForBanner(_ securityStates: CurrentValuePublisher<SessionSecurityState, Never>) -> AnyPublisher<SessionSecurityState, Never> {
@@ -127,6 +149,10 @@ final class SilentRecoverySetup {
     }
     
     // MARK: - Private
+    
+    private var isSettingUp: Bool {
+        signInWatch == .checkingOtherDevices || runningSetups > 0
+    }
     
     /// Sends the copy still on the phone and, once this device is "verified" with recovery off, finishes the setup.
     private func finishWhatWasInterrupted() {
@@ -255,6 +281,11 @@ extension SilentRecoverySetup {
     /// When "Reset identity" has completed (`EncryptionResetFlowCoordinator`).
     static func startAfterIdentityReset(userSession: UserSessionProtocol) {
         of(userSession).startAfterIdentityReset()
+    }
+    
+    /// Before signing out (`SettingsScreenViewModel`).
+    static func finishBeforeSignOut(userSession: UserSessionProtocol) async {
+        await of(userSession).finishBeforeSignOut()
     }
     
     /// The session security state for the home screen banner (`HomeScreenViewModel`).

@@ -278,6 +278,40 @@ struct SilentRecoverySetupTests {
         try await deferFulfillment(SilentRecoverySetup.securityStateForBanner(of: otherUserSession).map(\.recoveryState)) { $0 == .disabled }.fulfill()
     }
     
+    // MARK: - Signing out
+    
+    @Test("Signing out first finishes an interrupted setup, then sends what is still on the phone")
+    func signOutFinishesSetup() async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        var steps = [String]()
+        secureBackupController.finishRecoverySetupClosure = {
+            try? await Task.sleep(for: .milliseconds(50))
+            steps.append("setup")
+            return .success(())
+        }
+        secureBackupController.sendPendingBackupClosure = { steps.append("send") }
+        
+        await makeSetup().finishBeforeSignOut()
+        #expect(steps == ["setup", "send"])
+    }
+    
+    @Test("Signing out with nothing to finish only sends what is still on the phone", arguments: [SecureBackupRecoveryState.enabled, .incomplete, .unknown])
+    func signOutWithoutSetup(recoveryState: SecureBackupRecoveryState) async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: recoveryState))
+        await makeSetup().finishBeforeSignOut()
+        
+        #expect(!secureBackupController.finishRecoverySetupCalled)
+        #expect(secureBackupController.sendPendingBackupCallsCount == 1)
+    }
+    
+    @Test("Signing out doesn't wait longer than its limit")
+    func signOutTimeout() async {
+        secureBackupController.sendPendingBackupClosure = { try? await Task.sleep(for: .seconds(60)) }
+        
+        let duration = await ContinuousClock().measure { await makeSetup().finishBeforeSignOut(timeout: .milliseconds(200)) }
+        #expect(duration < .seconds(30))
+    }
+    
     // MARK: - Helpers
     
     private func makeSetup(isEnabled: Bool = true, decisionTimeout: Duration = .seconds(120)) -> SilentRecoverySetup {

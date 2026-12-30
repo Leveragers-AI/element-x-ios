@@ -166,7 +166,7 @@ struct SettingsScreenViewModelTests {
     
     @Test("Logging out sends the logout action with whether there is another verified device", arguments: [true, false])
     mutating func logout(hasOtherVerifiedDevice: Bool) async throws {
-        setupViewModel()
+        setupViewModel(userSettings: .elementFlows)
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(hasOtherVerifiedDevice)
         
         let deferred = deferFulfillment(viewModel.actions) { $0.isLogout }
@@ -182,7 +182,7 @@ struct SettingsScreenViewModelTests {
     
     @Test("Failing to check for other devices shows an error instead of logging out")
     mutating func logoutFailure() async throws {
-        setupViewModel()
+        setupViewModel(userSettings: .elementFlows)
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         
         let deferred = deferFailure(viewModel.actions, timeout: .seconds(1)) { $0.isLogout }
@@ -191,6 +191,39 @@ struct SettingsScreenViewModelTests {
         
         #expect(userIndicatorController.submitIndicatorDelayReceivedInvocations.last?.indicator.title == L10n.errorUnknown)
         #expect(userIndicatorController.retractIndicatorWithIdCallsCount == 1)
+    }
+    
+    @Test("Leveragers: signing out only asks for a confirmation, then sends what is still on the phone")
+    mutating func signOut() async throws {
+        setupViewModel()
+        let secureBackupController = SecureBackupControllerMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        
+        context.send(viewAction: .logout)
+        let alertInfo = try #require(context.alertInfo)
+        #expect(alertInfo.title == "Sign out of this device?")
+        #expect(alertInfo.message == nil)
+        #expect(!secureBackupController.sendPendingBackupCalled)
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0.isSignOut }
+        alertInfo.primaryButton.action?()
+        try await deferred.fulfill()
+        
+        #expect(secureBackupController.sendPendingBackupCallsCount == 1)
+        #expect(!clientProxy.hasDevicesToVerifyAgainstCalled, "Not a word about the other devices.")
+        #expect(userIndicatorController.submitIndicatorDelayReceivedInvocations.map(\.indicator.title) == ["Signing out…"])
+    }
+    
+    @Test("Leveragers: no Encryption row nor badge, whatever the state of the recovery", arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete])
+    mutating func encryptionRow(recoveryState: SecureBackupRecoveryState) async throws {
+        let securityState = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: recoveryState))
+        setupViewModel(userSettings: .elementFlows, securityStatePublisher: securityState)
+        try await deferFulfillment(context.observe(\.viewState.securitySectionMode)) { $0 == .secureBackup }.fulfill()
+        #expect(context.viewState.showSecuritySectionBadge == (recoveryState != .enabled))
+        
+        setupViewModel(securityStatePublisher: securityState)
+        try await deferFailure(context.observe(\.viewState.securitySectionMode), timeout: .milliseconds(200)) { $0 != .none }.fulfill()
+        #expect(!context.viewState.showSecuritySectionBadge)
     }
     
     // MARK: - Add account
@@ -249,10 +282,15 @@ struct SettingsScreenViewModelTests {
     
     private mutating func setupViewModel(status: UserStatus = .init(),
                                          userSettings: UserSettings = .mock(),
-                                         availableSessionsPublisher: CurrentValuePublisher<[UserSessionDetails], Never> = .init([])) {
+                                         availableSessionsPublisher: CurrentValuePublisher<[UserSessionDetails], Never> = .init([]),
+                                         securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil) {
         clientProxy = ClientProxyMock(.init(userID: "@me:matrix.org", status: status))
         userIndicatorController = UserIndicatorControllerMock()
-        viewModel = SettingsScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings)),
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
+        if let securityStatePublisher {
+            userSession.sessionSecurityStatePublisher = securityStatePublisher
+        }
+        viewModel = SettingsScreenViewModel(userSession: userSession,
                                             availableSessionsPublisher: availableSessionsPublisher,
                                             isInSecondaryWindow: false,
                                             userIndicatorController: userIndicatorController)
@@ -295,6 +333,13 @@ private extension SettingsScreenViewModelAction {
         }
     }
     
+    var isSignOut: Bool {
+        switch self {
+        case .signOut: true
+        default: false
+        }
+    }
+    
     var isLogout: Bool {
         switch self {
         case .logout: true
@@ -313,5 +358,14 @@ private extension SettingsScreenViewModelAction {
 private extension UserSessionDetails {
     init(userID: String) {
         self.init(userProfile: .init(userID: userID), unreadCount: 0, mediaProvider: MediaProviderMock(.init()))
+    }
+}
+
+private extension UserSettings {
+    /// With the recovery key shown, as in Element.
+    static var elementFlows: UserSettings {
+        let userSettings = UserSettings.mock()
+        userSettings.app.disableLeveragersFlows()
+        return userSettings
     }
 }
