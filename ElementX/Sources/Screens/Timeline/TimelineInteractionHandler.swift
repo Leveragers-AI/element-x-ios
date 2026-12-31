@@ -66,8 +66,6 @@ class TimelineInteractionHandler {
     /// Leveragers: set while the screen shows the conversation's voice message.
     private var voiceMessageDraftObserver: AnyCancellable?
     
-    private var resumeVoiceMessagePlaybackAfterScrubbing = false
-    
     /// The voice message playback that was last asked for, and whether the player has begun it.
     private enum VoiceMessagePlayback {
         case requested(TimelineItemIdentifier)
@@ -373,10 +371,10 @@ class TimelineInteractionHandler {
     }
     
     private func showVoiceMessagePreview() {
-        guard let audioPlayerState = voiceMessageRecorder.previewAudioPlayerState, let recordingURL = voiceMessageRecorder.recordingURL else { return }
+        guard let audioPlayerState = voiceMessageRecorder.previewAudioPlayerState, voiceMessageRecorder.recordingURL != nil else { return }
         actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState,
-                                                                                  waveform: .url(recordingURL),
-                                                                                  isUploading: voiceMessageDraft.isSending))))
+                                                                                  levels: voiceMessageRecorder.levels,
+                                                                                  phase: voiceMessageDraft.phase))))
     }
     
     private func handleVoiceMessageRecorderAction(_ action: VoiceMessageRecorderAction) {
@@ -386,22 +384,29 @@ class TimelineInteractionHandler {
             let audioRecordState = AudioRecorderState()
             audioRecordState.attachAudioRecorder(audioRecorder)
             actionsSubject.send(.composer(action: .setMode(mode: .recordVoiceMessage(state: audioRecordState))))
-        case .didStopRecording(let previewAudioPlayerState, let url):
-            actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: previewAudioPlayerState, waveform: .url(url), isUploading: false))))
+        case .didStopRecording:
+            showVoiceMessagePreview()
             voiceMessageRecorderObserver = nil
         case .didFailWithError(let error):
+            voiceMessageRecorderObserver = nil
             switch error {
             case .audioRecorderError(.recordPermissionNotGranted):
                 MXLog.info("permission to record audio has not been granted.")
                 actionsSubject.send(.displayAudioRecorderPermissionError)
             default:
                 MXLog.error("failed to start voice message recording. \(error)")
+                guard voiceMessageRecorder.previewAudioPlayerState == nil else {
+                    // The recording couldn't be resumed, what was recorded before is still there.
+                    actionsSubject.send(.displayErrorToast(L10n.errorUnknown))
+                    return
+                }
                 actionsSubject.send(.composer(action: .setMode(mode: .default)))
             }
         }
     }
     
-    func startRecordingVoiceMessage() async {
+    /// - Parameter isResuming: Whether to go on with the recording that was paused, instead of starting a new one.
+    func startRecordingVoiceMessage(isResuming: Bool = false) async {
         enterVoiceMessage()
         voiceMessageRecorderObserver = voiceMessageRecorder.actions
             .receive(on: DispatchQueue.main)
@@ -409,7 +414,7 @@ class TimelineInteractionHandler {
                 self?.handleVoiceMessageRecorderAction(action)
             }
         
-        await voiceMessageDraft.startRecording()
+        await voiceMessageDraft.startRecording(isResuming: isResuming)
     }
     
     func stopRecordingVoiceMessage() async {
@@ -441,7 +446,7 @@ class TimelineInteractionHandler {
     
     func sendCurrentVoiceMessage(inReplyToEventID: String?) async {
         guard !voiceMessageDraft.isSending else { return }
-        guard voiceMessageRecorder.previewAudioPlayerState != nil, voiceMessageRecorder.recordingURL != nil else {
+        guard voiceMessageRecorder.isRecording || voiceMessageRecorder.previewAudioPlayerState != nil, voiceMessageRecorder.recordingURL != nil else {
             actionsSubject.send(.displayErrorToast(L10n.errorFailedUploadingVoiceMessage))
             return
         }
@@ -472,6 +477,8 @@ class TimelineInteractionHandler {
     }
     
     func startPlayingRecordedVoiceMessage() async {
+        // The microphone would record it.
+        guard !voiceMessageDraft.isStarting, !voiceMessageRecorder.isRecording else { return }
         await mediaPlayerProvider.detachAllStates(except: voiceMessageRecorder.previewAudioPlayerState)
         if case .failure(let error) = await voiceMessageRecorder.startPlayback() {
             MXLog.error("failed to play recorded voice message. \(error)")
@@ -493,11 +500,10 @@ class TimelineInteractionHandler {
         }
         if scrubbing {
             if audioPlayerState.playbackState == .playing {
-                resumeVoiceMessagePlaybackAfterScrubbing = true
                 pausePlayingRecordedVoiceMessage()
             }
-        } else if resumeVoiceMessagePlaybackAfterScrubbing {
-            resumeVoiceMessagePlaybackAfterScrubbing = false
+        } else {
+            // Leveragers: touching the waveform plays from there, even when it wasn't playing.
             await startPlayingRecordedVoiceMessage()
         }
     }

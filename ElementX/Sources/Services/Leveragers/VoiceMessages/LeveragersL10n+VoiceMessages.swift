@@ -23,4 +23,32 @@ nonisolated extension LeveragersL10n {
     static var voiceMessageUnsentLater: String {
         L10n.tr("Leveragers", "voice_message_unsent_later")
     }
+    
+    static var voiceMessageRecording: String {
+        L10n.tr("Leveragers", "voice_message_recording")
+    }
+    
+    static var voiceMessagePause: String {
+        L10n.tr("Leveragers", "voice_message_pause")
+    }
+    
+    static var voiceMessageResume: String {
+        L10n.tr("Leveragers", "voice_message_resume")
+    }
+    
+    static var voiceMessageListen: String {
+        L10n.tr("Leveragers", "voice_message_listen")
+    }
+    
+    static var voiceMessageStopListening: String {
+        L10n.tr("Leveragers", "voice_message_stop_listening")
+    }
+    
+    static var voiceMessageSending: String {
+        L10n.tr("Leveragers", "voice_message_sending")
+    }
+    
+    static var voiceMessageNotSent: String {
+        L10n.tr("Leveragers", "voice_message_not_sent")
+    }
 }

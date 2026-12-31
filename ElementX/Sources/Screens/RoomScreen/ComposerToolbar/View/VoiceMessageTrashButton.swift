@@ -12,44 +12,13 @@ struct VoiceMessageTrashButton: View {
     let action: () -> Void
     
     var body: some View {
-        if #available(iOS 26, *) {
-            Button(role: .destructive, action: action) {
-                // Leveragers: the same 32pt as the other buttons of the floating composer.
-                CompoundIcon(\.delete, size: LeveragersTheme.hasFloatingComposer ? .small : .medium, relativeTo: .compound.headingLG)
-                    .modifier(GlassStyle())
-                    .compositingGroup()
-            }
-        } else {
-            Button(role: .destructive, action: action) {
-                CompoundIcon(\.delete)
-                    .scaledToFit()
-                    .scaledFrame(size: 30, relativeTo: .compound.headingLG)
-            }
-            .buttonStyle(.compound(.textLink))
+        Button(role: .destructive, action: action) {
+            CompoundIcon(\.delete,
+                         size: Compound.supportsGlass && !LeveragersTheme.hasFloatingComposer ? .medium : .small,
+                         relativeTo: .compound.headingLG)
         }
-    }
-    
-    @available(iOS 26, *)
-    private struct GlassStyle: ViewModifier {
-        @Environment(\.isEnabled) private var isEnabled
-        
-        func body(content: Content) -> some View {
-            if isEnabled {
-                label(content: content)
-                    .snapshotableGlassEffect(.regular.tint(.compound.bgCriticalPrimary).interactive(),
-                                             snapshotBackground: .compound.bgCriticalPrimary,
-                                             in: .circle)
-            } else {
-                label(content: content)
-                    .background(.compound.bgSubtlePrimary, in: .circle)
-            }
-        }
-        
-        private func label(content: Content) -> some View {
-            content
-                .foregroundStyle(isEnabled ? .compound.iconOnSolidPrimary : .compound.iconDisabled)
-                .scaledPadding(LeveragersTheme.hasFloatingComposer ? 6 : 10, relativeTo: .compound.headingLG)
-        }
+        // Leveragers: as the attachment button it replaces. Red only says that the microphone is on.
+        .buttonStyle(ComposerToolbarButtonStyle())
     }
 }
 

@@ -22,6 +22,14 @@
 "voice_message_unsent_message" = "Se guarda en «%1$@». Abre la conversación para volver a enviarlo.";
 "voice_message_unsent_open" = "Abrir";
 "voice_message_unsent_later" = "Más tarde";
+/* A voice message in the composer: being recorded, paused, played, sent, or not sent. */
+"voice_message_recording" = "Grabando";
+"voice_message_pause" = "Pausar";
+"voice_message_resume" = "Reanudar la grabación";
+"voice_message_listen" = "Escuchar";
+"voice_message_stop_listening" = "Dejar de escuchar";
+"voice_message_sending" = "Enviando";
+"voice_message_not_sent" = "No enviado. Inténtalo de nuevo.";
 /* Voice: the call button of an agent room, in the composer. */
 "voice_call_button" = "Llamar a %1$@";
 /* Voice: the call button while a call is open in another room. */

@@ -14,7 +14,7 @@ nonisolated enum AudioRecorderError: Error, Equatable {
     case audioSessionFailure
     case audioEngineFailure
     case audioFileCreationFailure
-    case interrupted
+    case missingRecording
     case recordingCancelled
     case recordPermissionNotGranted
 }
@@ -29,12 +29,18 @@ nonisolated protocol AudioRecorderProtocol: AnyObject, Sendable {
     var actions: AnyPublisher<AudioRecorderAction, Never> { get }
     var currentTime: TimeInterval { get }
     var isRecording: Bool { get }
+    /// Where the recording starts. Use ``joinedRecording()`` to read all of it.
     var audioFileURL: URL? { get }
+    /// How loud the recording is over time, see ``VoiceLevels``.
+    var levels: [Float] { get }
     
     func record(audioFileURL: URL) async
+    /// Closes the microphone. The recording can then be resumed.
     func stopRecording() async
+    func resumeRecording() async
     func deleteRecording() async
-    func averagePower() -> Float
+    /// The file with the whole recording, whose parts are put together if it was resumed.
+    func joinedRecording() async throws -> URL
 }
 
 // sourcery: AutoMockable

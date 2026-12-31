@@ -77,7 +77,19 @@ final class VoiceMessageDraft {
     private(set) var isSending = false
     /// Whether the message couldn't be sent while no screen showed the conversation.
     private(set) var hasFailedUnseen = false
-    private var isStarting = false
+    /// Whether the last attempt to send the message failed.
+    private var hasFailed = false
+    var phase: VoiceMessagePreviewPhase {
+        if isSending {
+            .sending
+        } else if hasFailed {
+            .failed
+        } else {
+            .paused
+        }
+    }
+    
+    private(set) var isStarting = false
     /// How many screens show the conversation.
     private var screenCount = 0
     
@@ -117,21 +129,31 @@ final class VoiceMessageDraft {
     }
     
     /// Does nothing when a recording is in progress, or already starting.
-    func startRecording() async {
+    /// - Parameter isResuming: Whether to go on with the recording that was paused, instead of starting a new one.
+    func startRecording(isResuming: Bool = false) async {
         guard !isStarting, !recorder.isRecording, !isSending else { return }
         isStarting = true
         defer { isStarting = false }
-        await recorder.startRecording()
+        hasFailed = false
+        if isResuming {
+            await recorder.resumeRecording()
+        } else {
+            await recorder.startRecording()
+        }
     }
     
-    /// Does nothing when the message is already being sent.
+    /// Does nothing when the message is already being sent. Stops the recording first when it's in progress.
     /// - Returns: Whether this call sent the message.
     func send(timelineController: TimelineControllerProtocol,
               audioConverter: AudioConverterProtocol,
               inReplyToEventID: String?) async -> Bool {
         guard !isSending else { return false }
         isSending = true
+        hasFailed = false
         hasFailedUnseen = false
+        if recorder.isRecording {
+            await recorder.stopRecording()
+        }
         actionsSubject.send(.sending)
         await recorder.stopPlayback()
         
@@ -146,6 +168,7 @@ final class VoiceMessageDraft {
         }
         
         isSending = false
+        hasFailed = !isSent
         hasFailedUnseen = !isSent && screenCount == 0
         actionsSubject.send(isSent ? .sent : .failed)
         if screenCount == 0 {

@@ -381,7 +381,7 @@ final class ComposerToolbarViewModelTests {
     @Test("Leaving the room during a voice message without any text clears the draft")
     func saveDraftDuringVoiceMessageWithoutText() async {
         viewModel.context.composerFormattingEnabled = false
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         
         await waitForConfirmation("Clear draft") { confirmation in
             draftServiceMock.clearDraftClosure = {
@@ -400,7 +400,7 @@ final class ComposerToolbarViewModelTests {
     func saveDraftDuringVoiceMessage() async throws {
         viewModel.context.composerFormattingEnabled = false
         viewModel.context.plainComposerText = .init(string: "Hello world!")
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         
         var capturedDraft: ComposerDraftProxy?
         await waitForConfirmation("Save draft") { confirmation in
@@ -929,16 +929,42 @@ final class ComposerToolbarViewModelTests {
     
     @Test
     func voiceMessageBeingSentCannotBeSentAgain() {
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         #expect(!viewModel.state.sendButtonDisabled)
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.sending)))
         #expect(viewModel.state.sendButtonDisabled)
+    }
+    
+    @Test("A voice message is sent without being paused first")
+    func sendWhileRecordingVoiceMessage() async throws {
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        #expect(viewModel.state.showSendButton)
+        #expect(!viewModel.state.sendButtonDisabled)
+        
+        let deferred = deferFulfillment(viewModel.actions) { action in
+            switch action {
+            case .voiceMessage(.send): true
+            default: false
+            }
+        }
+        viewModel.context.send(viewAction: .sendMessage)
+        try await deferred.fulfill()
+    }
+    
+    @Test("Resuming a paused voice message keeps the message it replies to")
+    func resumeVoiceMessage() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
+        let recordMode = ComposerMode.recordVoiceMessage(state: AudioRecorderState())
+        viewModel.process(timelineAction: .setMode(mode: recordMode))
+        #expect(viewModel.state.composerMode == recordMode)
+        #expect(viewModel.state.voiceMessageReply == replyMode.reply)
     }
     
     @Test
     func voiceMessageComesBackWithItsReply() {
         viewModel.process(timelineAction: .setMode(mode: replyMode))
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         #expect(viewModel.state.voiceMessageReply?.eventID == "testID")
     }
     
@@ -946,7 +972,7 @@ final class ComposerToolbarViewModelTests {
     func voiceMessageDoesNotReplaceAnEdit() {
         let mode = ComposerMode.edit(originalEventOrTransactionID: .eventID("mock"), type: .default)
         viewModel.process(timelineAction: .setMode(mode: mode))
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         #expect(viewModel.state.composerMode == mode)
     }
     
@@ -1070,7 +1096,7 @@ final class ComposerToolbarViewModelTests {
     func voiceMessageIsSentAsReply() {
         viewModel.process(timelineAction: .setMode(mode: replyMode))
         viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         
         var sentReplyEventID: String?
         viewModel.actions
@@ -1100,7 +1126,7 @@ final class ComposerToolbarViewModelTests {
     func sendingVoiceMessageClearsReply() {
         viewModel.process(timelineAction: .setMode(mode: replyMode))
         viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.sending)))
         
         viewModel.process(timelineAction: .setMode(mode: .default))
         #expect(viewModel.state.composerMode == .default)
@@ -1112,7 +1138,7 @@ final class ComposerToolbarViewModelTests {
         viewModel.context.composerFormattingEnabled = false
         viewModel.context.plainComposerText = .init(string: "Hello")
         viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.sending)))
         #expect(viewModel.state.isVoiceMessageModeActivated)
         
         viewModel.process(timelineAction: .clear)
@@ -1138,7 +1164,7 @@ final class ComposerToolbarViewModelTests {
     func replyingToAnotherMessageKeepsVoiceMessage() {
         viewModel.process(timelineAction: .setMode(mode: replyMode))
         viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
-        let previewMode = voicePreviewMode(isUploading: false)
+        let previewMode = voicePreviewMode(.paused)
         viewModel.process(timelineAction: .setMode(mode: previewMode))
         
         let otherReplyMode = ComposerMode.reply(eventID: "otherID", replyDetails: .loading(eventID: "otherID"), isThread: false)
@@ -1162,7 +1188,7 @@ final class ComposerToolbarViewModelTests {
         viewModel.process(timelineAction: .setMode(mode: replyMode))
         viewModel.context.plainComposerText = .init(string: "Hello")
         viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
-        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(.paused)))
         
         viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("editID"), type: .default)))
         viewModel.process(timelineAction: .setText(plainText: "Old message", htmlText: nil))
@@ -1252,10 +1278,10 @@ final class ComposerToolbarViewModelTests {
         }
     }
     
-    private func voicePreviewMode(isUploading: Bool) -> ComposerMode {
+    private func voicePreviewMode(_ phase: VoiceMessagePreviewPhase) -> ComposerMode {
         .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview, title: L10n.commonVoiceMessage, duration: 10.0),
-                             waveform: .data([1.0]),
-                             isUploading: isUploading)
+                             levels: [],
+                             phase: phase)
     }
     
     private func collectSentMessages() -> CurrentValueSubject<[ComposerToolbarViewModelAction], Never> {

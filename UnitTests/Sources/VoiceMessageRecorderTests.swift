@@ -36,7 +36,7 @@ struct VoiceMessageRecorderTests {
     init() async throws {
         audioRecorder = AudioRecorderMock()
         audioRecorder.currentTime = 0
-        audioRecorder.averagePowerReturnValue = 0
+        audioRecorder.joinedRecordingClosure = { [audioRecorder] in try #require(audioRecorder?.audioFileURL) }
         audioRecorder.actions = audioRecorderActions
         
         audioPlayer = AudioPlayerMock()
@@ -93,6 +93,49 @@ struct VoiceMessageRecorderTests {
         _ = await voiceMessageRecorder.stopRecording()
         // Internal audio recorder must have been stopped
         #expect(audioRecorder.stopRecordingCalled)
+    }
+    
+    @Test("Resuming stops the playback, then the former preview makes way for the new one")
+    func resumeRecording() async throws {
+        try await setRecordingComplete()
+        _ = await voiceMessageRecorder.startPlayback()
+        #expect(voiceMessageRecorder.previewAudioPlayerState?.isAttached == true)
+        #expect(!audioPlayer.stopCalled)
+        
+        await voiceMessageRecorder.resumeRecording()
+        #expect(audioPlayer.stopCalled)
+        #expect(audioRecorder.resumeRecordingCalled)
+        #expect(!audioRecorder.recordAudioFileURLCalled)
+        #expect(voiceMessageRecorder.previewAudioPlayerState?.duration == 5)
+        
+        let deferred = deferFulfillment(voiceMessageRecorder.actions) { action in
+            switch action {
+            case .didStartRecording: true
+            default: false
+            }
+        }
+        audioRecorderActionsSubject.send(.didStartRecording)
+        try await deferred.fulfill()
+        #expect(voiceMessageRecorder.previewAudioPlayerState == nil)
+        
+        audioRecorder.currentTime = 8
+        await voiceMessageRecorder.stopRecording()
+        #expect(voiceMessageRecorder.previewAudioPlayerState?.duration == 8)
+    }
+    
+    @Test("A recording that can't be resumed is still there")
+    func resumeFailure() async throws {
+        try await setRecordingComplete()
+        let deferred = deferFulfillment(voiceMessageRecorder.actions) { action in
+            switch action {
+            case .didFailWithError: true
+            default: false
+            }
+        }
+        await voiceMessageRecorder.resumeRecording()
+        audioRecorderActionsSubject.send(.didFailWithError(error: .audioEngineFailure))
+        try await deferred.fulfill()
+        #expect(voiceMessageRecorder.previewAudioPlayerState?.duration == 5)
     }
     
     @Test
