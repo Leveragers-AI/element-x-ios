@@ -227,7 +227,7 @@ class RootFlowCoordinatorUITests: XCTestCase {
         app.swipeUp() // Make sure the sign out button is visible.
         app.buttons[A11yIdentifiers.settingsScreen.logout].tap()
         
-        let confirmLogoutButton = app.buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout]
+        let confirmLogoutButton = app.buttons[A11yIdentifiers.alertInfo.primaryButton]
         XCTAssertTrue(confirmLogoutButton.waitForExistence(timeout: 2.0))
         confirmLogoutButton.tap()
     }

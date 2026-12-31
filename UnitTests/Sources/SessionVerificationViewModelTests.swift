@@ -269,6 +269,47 @@ struct SessionVerificationViewModelTests {
         #expect(sessionVerificationController.requestDeviceVerificationCallsCount == 2)
     }
     
+    @Test("Leveragers: when the other device goes to sleep before confirming, the screen says so and still ends by itself")
+    mutating func unansweredConfirmation() async throws {
+        try await setupUnansweredConfirmation()
+        #expect(context.viewState.verificationState == .acceptingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+        
+        let verified = deferFulfillment(context.$viewState) { $0.verificationState == .verified && !$0.isConfirmationUnanswered }
+        sessionVerificationController.actions.send(.finished)
+        try await verified.fulfill()
+    }
+    
+    @Test("Leveragers: sending again while the symbols wait for the other device starts over, even if confirming them fails later")
+    mutating func resendRequestAfterUnansweredConfirmation() async throws {
+        let (approval, endApproval) = AsyncStream<Void>.makeStream()
+        try await setupUnansweredConfirmation {
+            for await _ in approval { }
+            return .failure(.failedApprovingVerification)
+        }
+        
+        let requesting = deferFulfillment(context.$viewState) { $0.verificationState == .requestingVerification }
+        sessionVerificationController.requestDeviceVerificationClosure = { .success(()) }
+        context.send(viewAction: .resendRequest)
+        try await requesting.fulfill()
+        #expect(sessionVerificationController.cancelVerificationCallsCount == 1)
+        #expect(!context.viewState.isConfirmationUnanswered)
+        
+        endApproval.finish()
+        try await expectStays(.requestingVerification)
+        #expect(!context.viewState.hasRequestFailed)
+        #expect(sessionVerificationController.requestDeviceVerificationCallsCount == 2)
+    }
+    
+    @Test("Leveragers: going back while the symbols wait for the other device cancels the request")
+    mutating func stopDuringUnansweredConfirmation() async throws {
+        try await setupUnansweredConfirmation()
+        
+        let cancelled = deferFulfillment(context.$viewState) { $0.verificationState == .cancelled }
+        viewModel.stop()
+        try await cancelled.fulfill()
+        #expect(sessionVerificationController.cancelVerificationCallsCount == 1)
+    }
+    
     // MARK: - Private
     
     private mutating func setupViewModel(requestDelay: Duration = .milliseconds(500), unansweredRequestDelay: Duration = .seconds(45)) {
@@ -276,13 +317,24 @@ struct SessionVerificationViewModelTests {
         viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: sessionVerificationController,
                                                        flow: .deviceInitiator,
                                                        userSession: UserSessionMock(.init()),
-                                                       unansweredRequestDelay: unansweredRequestDelay)
+                                                       unansweredRequestDelay: unansweredRequestDelay,
+                                                       unansweredConfirmationDelay: .milliseconds(100))
         context = viewModel.context
     }
     
     private mutating func setupUnansweredRequest() async throws {
         setupViewModel(requestDelay: .seconds(10), unansweredRequestDelay: .milliseconds(100))
         let unanswered = deferFulfillment(context.$viewState) { $0.isRequestUnanswered }
+        try await unanswered.fulfill()
+    }
+    
+    /// The symbols are confirmed here, and the other device says nothing.
+    private mutating func setupUnansweredConfirmation(approval: @escaping () async -> Result<Void, SessionVerificationControllerProxyError> = { .success(()) }) async throws {
+        try await setupChallengeReceived()
+        sessionVerificationController.approveVerificationClosure = approval
+        
+        let unanswered = deferFulfillment(context.$viewState) { $0.isConfirmationUnanswered }
+        context.send(viewAction: .accept)
         try await unanswered.fulfill()
     }
     

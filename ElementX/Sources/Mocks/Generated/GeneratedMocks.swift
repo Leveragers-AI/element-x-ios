@@ -12688,6 +12688,34 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
         sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount += 1 }
         await sendPendingRecoveryKeyCopyClosure?()
     }
+    //MARK: - sendPendingBackup
+
+    private let sendPendingBackupCallsCountLock = NSLock()
+    private nonisolated(unsafe) var sendPendingBackupUnderlyingCallsCount = 0
+    var sendPendingBackupCallsCount: Int {
+        get { sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount } }
+        set { sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount = newValue } }
+    }
+    var sendPendingBackupCalled: Bool {
+        return sendPendingBackupCallsCount > 0
+    }
+
+    private let sendPendingBackupReturnValueLock = NSLock()
+    private nonisolated(unsafe) var sendPendingBackupUnderlyingReturnValue: Bool!
+    var sendPendingBackupReturnValue: Bool! {
+        get { sendPendingBackupReturnValueLock.withLock { sendPendingBackupUnderlyingReturnValue } }
+        set { sendPendingBackupReturnValueLock.withLock { sendPendingBackupUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var sendPendingBackupClosure: (() async -> Bool)?
+
+    @concurrent func sendPendingBackup() async -> Bool {
+        sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount += 1 }
+        if let sendPendingBackupClosure = sendPendingBackupClosure {
+            return await sendPendingBackupClosure()
+        } else {
+            return sendPendingBackupReturnValue
+        }
+    }
     //MARK: - confirmRecoveryKey
 
     private let confirmRecoveryKeyCallsCountLock = NSLock()

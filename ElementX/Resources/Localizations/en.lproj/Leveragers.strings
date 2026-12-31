@@ -5,6 +5,17 @@
 "screen_create_room_error_adding_to_space" = "The room couldn't be added to its space, so it wasn't created. Try again.";
 "screen_create_room_error_leaving_room_outside_space" = "The room couldn't be added to its space, nor removed. Contact us so that we remove it.";
 
+/* Sign-out: title of the confirmation, read through LeveragersL10n. */
+"sign_out_confirmation_title" = "Sign out of this device?";
+/* Sign-out: button of the confirmation. */
+"sign_out_confirmation_submit" = "Sign out";
+/* Sign-out: while it goes on. */
+"sign_out_in_progress" = "Signing out…";
+/* Sign-out: when not everything could be saved, title and text of the warning, then its two buttons. */
+"sign_out_unsaved_title" = "Your old messages may be lost";
+"sign_out_unsaved_message" = "We couldn't check that everything is saved. If you sign out now, you may no longer be able to read your old messages. Check your internet connection, then try again in a few minutes.";
+"sign_out_unsaved_stay" = "Stay signed in";
+"sign_out_unsaved_submit" = "Sign out anyway";
 /* Sign-in: email screen, read through LeveragersL10n. */
 "screen_sign_in_email_label" = "Email";
 "screen_sign_in_email_placeholder" = "Email address";
@@ -126,6 +137,10 @@
 "screen_session_verification_leveragers_match" = "Yes, they match";
 /* Identity confirmation with another device: the symbols don't match. */
 "screen_session_verification_leveragers_no_match" = "No, they're different";
+/* Identity confirmation with another device: title when it hasn't confirmed the symbols for a while. */
+"screen_session_verification_leveragers_unconfirmed_title" = "Keep Agents open on your other device";
+/* Identity confirmation with another device: under the title when it hasn't confirmed the symbols. */
+"screen_session_verification_leveragers_unconfirmed_subtitle" = "Unlock it if it went to sleep, then confirm these same symbols there.";
 /* Identity confirmation with the recovery key: title. */
 "screen_recovery_key_confirm_leveragers_title" = "Enter your recovery key";
 /* Identity confirmation with the recovery key: under the title. */
@@ -135,7 +150,7 @@
 /* Identity confirmation with the recovery key: under the field when the key is wrong. */
 "screen_recovery_key_confirm_leveragers_wrong" = "This key doesn't match. Check each group of characters.";
 /* Identity confirmation with the recovery key: below the button. */
-"screen_recovery_key_confirm_leveragers_help" = "Don't have your key? Ask the Leveragers team for it.";
+"screen_recovery_key_confirm_leveragers_help" = "Don't have your key? Contact the Leveragers team.";
 /* Room creation with a choice of agent: label of the name field. */
 "room_agent_room_name" = "Room name";
 /* Room creation with a choice of agent: example in the name field. */

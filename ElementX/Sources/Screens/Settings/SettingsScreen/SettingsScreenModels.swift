@@ -25,6 +25,8 @@ enum SettingsScreenViewModelAction {
     case reportBug
     
     case logout(hasOtherVerifiedDevice: Bool)
+    /// Leveragers: already confirmed.
+    case signOut
     case deactivateAccount
     
     case mediaUploadQuality
@@ -102,8 +104,14 @@ struct SettingsScreenViewState: BindableState {
     }
 }
 
+enum SettingsScreenAlertType {
+    case signOut
+}
+
 struct SettingsScreenViewStateBindings {
     private let userSettings: UserSettings
+    
+    var alertInfo: AlertInfo<SettingsScreenAlertType>?
     
     var isPresentingStatusPicker = false
     var customStatusEmoji: Character = "😄"

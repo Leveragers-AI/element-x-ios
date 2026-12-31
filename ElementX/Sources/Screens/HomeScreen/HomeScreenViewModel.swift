@@ -87,6 +87,14 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .sink { [weak self] securityState in
                 guard let self else { return }
                 
+                // Leveragers: nothing is asked. Turned off, recovery is set up silently.
+                guard !userSettings.app.hidesRecoveryKey else {
+                    if securityState.recoveryState == .incomplete {
+                        MXLog.warning("Leveragers: this device doesn't hold all the secrets of the account's recovery.")
+                    }
+                    return
+                }
+                
                 switch securityState.recoveryState {
                 case .disabled:
                     if !state.securityBannerMode.isDismissed {

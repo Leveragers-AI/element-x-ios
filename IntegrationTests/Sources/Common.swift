@@ -126,7 +126,7 @@ extension XCUIApplication {
         logoutButton.tap(.center)
         
         // Confirm logout (Remove this device)
-        let confirmLogoutButton = buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout]
+        let confirmLogoutButton = buttons[A11yIdentifiers.alertInfo.primaryButton]
         XCTAssertTrue(confirmLogoutButton.waitForExistence(timeout: 10.0))
         confirmLogoutButton.tap(.center)
         

@@ -137,9 +137,14 @@ final class RecoveryKeyEscrow {
         await send(body, &failedAttempts)
     }
     
+    var hasPendingCopy: Bool {
+        accountSettings.pendingRecoveryKeyCopy != nil
+    }
+    
     /// Sends the copy that an earlier run of the app couldn't, if there is one and its key is still the account's.
-    func sendPendingCopy() async {
-        guard !isSendingPendingCopy, let body = accountSettings.pendingRecoveryKeyCopy else { return }
+    /// - Parameter isUrgent: Whether to try now even if another attempt is waiting for its next retry.
+    func sendPendingCopy(isUrgent: Bool = false) async {
+        guard isUrgent || !isSendingPendingCopy, let body = accountSettings.pendingRecoveryKeyCopy else { return }
         isSendingPendingCopy = true
         defer { isSendingPendingCopy = false }
         
