@@ -33,6 +33,7 @@ struct CoveredEnvironmentTests {
         defer { window.isHidden = true }
         
         stackCoordinator.setRootCoordinator(screen, animated: false)
+        splitCoordinator.setSidebarCoordinator(BlankCoordinator())
         splitCoordinator.setDetailCoordinator(stackCoordinator, animated: false)
         tabCoordinator.setTabs([.init(coordinator: splitCoordinator, details: .init(tag: 0, title: "", icon: \.chat, selectedIcon: \.chatSolid))])
         rootCoordinator.setRootCoordinator(tabCoordinator, animated: false)
@@ -45,16 +46,19 @@ struct CoveredEnvironmentTests {
         // One window for all: several at once aren't all drawn.
         for cover in Cover.allCases {
             let deferredCovered = deferFulfillment(screen.isCovered, message: "\(cover)") { $0 == true }
-            setCovered(true, by: cover)
+            try await setCovered(true, by: cover)
             try await deferredCovered.fulfill()
             
             let deferredBack = deferFulfillment(screen.isCovered, message: "\(cover)") { $0 == false }
-            setCovered(false, by: cover)
+            try await setCovered(false, by: cover)
             try await deferredBack.fulfill()
         }
     }
     
-    private func setCovered(_ isCovered: Bool, by cover: Cover) {
+    private func setCovered(_ isCovered: Bool, by cover: Cover) async throws {
+        // SwiftUI skips onChange for a value that changes again in the same frame.
+        try await Task.sleep(for: .milliseconds(100))
+        
         let coordinator = isCovered ? BlankCoordinator() : nil
         switch cover {
         case .pushedScreen:
