@@ -137,6 +137,7 @@ extension JoinedRoomProxyMock {
         eventPermalinkReturnValue = .success(.homeDirectory)
         loadDraftThreadRootEventIDReturnValue = .success(nil)
         clearDraftThreadRootEventIDReturnValue = .success(())
+        saveDraftThreadRootEventIDReturnValue = .success(())
         sendTypingNotificationIsTypingReturnValue = .success(())
         isVisibleInRoomDirectoryReturnValue = .success(configuration.isVisibleInPublicDirectory)
         
