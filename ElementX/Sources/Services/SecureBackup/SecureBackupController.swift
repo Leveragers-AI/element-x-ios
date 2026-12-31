@@ -15,6 +15,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private let encryption: Encryption
     /// Leveragers: sends a sealed copy of every new recovery key to the chat server (RecoveryKeyEscrow.swift).
     private let recoveryKeyEscrow: RecoveryKeyEscrow?
+    /// Leveragers: tells whether the account's first setup stopped halfway (RecoverySetupCheck.swift).
+    private let recoverySetupCheck: RecoverySetupCheck?
     
     private let recoveryStateSubject = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
     private let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.unknown)
@@ -38,9 +40,10 @@ class SecureBackupController: SecureBackupControllerProtocol {
         keyBackupStateSubject.asCurrentValuePublisher()
     }
     
-    init(encryption: Encryption, recoveryKeyEscrow: RecoveryKeyEscrow? = nil) {
+    init(encryption: Encryption, recoveryKeyEscrow: RecoveryKeyEscrow? = nil, recoverySetupCheck: RecoverySetupCheck? = nil) {
         self.encryption = encryption
         self.recoveryKeyEscrow = recoveryKeyEscrow
+        self.recoverySetupCheck = recoverySetupCheck
         
         backupStateListenerTaskHandle = encryption.backupStateListener(listener: SDKListener.onMainActor { [weak self] state in
             guard let self else { return }
@@ -142,6 +145,37 @@ class SecureBackupController: SecureBackupControllerProtocol {
         return await enableRecovery(with: key)
     }
     
+    func finishRecoverySetup() async -> Result<Void, SecureBackupControllerError> {
+        guard let recoverySetupCheck else { return .success(()) }
+        
+        // The SDK creates a missing backup by itself when it starts. Its requests also refresh the access token.
+        await encryption.waitForE2eeInitializationTasks()
+        
+        do {
+            switch try await recoverySetupCheck.status(backupState: encryption.backupState()) {
+            case .finished:
+                MXLog.info("Leveragers: no recovery setup to finish.")
+                return .success(())
+            case .unfinished(let emptyBackupVersion):
+                MXLog.info("Leveragers: finishing an interrupted recovery setup.")
+                if let emptyBackupVersion {
+                    try await recoverySetupCheck.deleteEmptyBackup(version: emptyBackupVersion)
+                }
+            }
+        } catch {
+            MXLog.warning("Leveragers: couldn't tell whether the recovery setup is finished, asking again at the next opening: \(error)")
+            return .failure(.failedFinishingRecoverySetup)
+        }
+        
+        return await generateRecoveryKey(withPassphrase: nil).map { _ in () }
+    }
+    
+    func sendPendingRecoveryKeyCopy() async {
+        guard let recoveryKeyEscrow else { return }
+        await encryption.waitForE2eeInitializationTasks()
+        await recoveryKeyEscrow.sendPendingCopy()
+    }
+    
     func confirmRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError> {
         do {
             MXLog.info("Confirming recovery key")
@@ -198,8 +232,10 @@ class SecureBackupController: SecureBackupControllerProtocol {
     // MARK: - Private
     
     private func enableRecovery(with key: SecretStorageKey) async -> Result<String, SecureBackupControllerError> {
+        let previousState = recoveryState.value
+        
         do {
-            if recoveryState.value == .disabled {
+            if previousState == .disabled {
                 MXLog.info("Enabling recovery")
             } else {
                 MXLog.info("Resetting recovery key")
@@ -231,6 +267,11 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return keyUploadErrored.withLock { $0 } ? .failure(.failedGeneratingRecoveryKey) : .success(recoveryKey)
         } catch {
             MXLog.error("Failed enabling recovery with error: \(error)")
+            
+            // The SDK only publishes the changes, and nothing has changed for it.
+            if recoveryState.value == .settingUp {
+                recoveryStateSubject.send(previousState)
+            }
             
             return .failure(.failedGeneratingRecoveryKey)
         }

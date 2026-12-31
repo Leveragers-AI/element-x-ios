@@ -12643,6 +12643,51 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
             return generateRecoveryKeyWithPassphraseReturnValue
         }
     }
+    //MARK: - finishRecoverySetup
+
+    private let finishRecoverySetupCallsCountLock = NSLock()
+    private nonisolated(unsafe) var finishRecoverySetupUnderlyingCallsCount = 0
+    var finishRecoverySetupCallsCount: Int {
+        get { finishRecoverySetupCallsCountLock.withLock { finishRecoverySetupUnderlyingCallsCount } }
+        set { finishRecoverySetupCallsCountLock.withLock { finishRecoverySetupUnderlyingCallsCount = newValue } }
+    }
+    var finishRecoverySetupCalled: Bool {
+        return finishRecoverySetupCallsCount > 0
+    }
+
+    private let finishRecoverySetupReturnValueLock = NSLock()
+    private nonisolated(unsafe) var finishRecoverySetupUnderlyingReturnValue: Result<Void, SecureBackupControllerError>!
+    var finishRecoverySetupReturnValue: Result<Void, SecureBackupControllerError>! {
+        get { finishRecoverySetupReturnValueLock.withLock { finishRecoverySetupUnderlyingReturnValue } }
+        set { finishRecoverySetupReturnValueLock.withLock { finishRecoverySetupUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var finishRecoverySetupClosure: (() async -> Result<Void, SecureBackupControllerError>)?
+
+    @concurrent func finishRecoverySetup() async -> Result<Void, SecureBackupControllerError> {
+        finishRecoverySetupCallsCountLock.withLock { finishRecoverySetupUnderlyingCallsCount += 1 }
+        if let finishRecoverySetupClosure = finishRecoverySetupClosure {
+            return await finishRecoverySetupClosure()
+        } else {
+            return finishRecoverySetupReturnValue
+        }
+    }
+    //MARK: - sendPendingRecoveryKeyCopy
+
+    private let sendPendingRecoveryKeyCopyCallsCountLock = NSLock()
+    private nonisolated(unsafe) var sendPendingRecoveryKeyCopyUnderlyingCallsCount = 0
+    var sendPendingRecoveryKeyCopyCallsCount: Int {
+        get { sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount } }
+        set { sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount = newValue } }
+    }
+    var sendPendingRecoveryKeyCopyCalled: Bool {
+        return sendPendingRecoveryKeyCopyCallsCount > 0
+    }
+    nonisolated(unsafe) var sendPendingRecoveryKeyCopyClosure: (() async -> Void)?
+
+    @concurrent func sendPendingRecoveryKeyCopy() async {
+        sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount += 1 }
+        await sendPendingRecoveryKeyCopyClosure?()
+    }
     //MARK: - confirmRecoveryKey
 
     private let confirmRecoveryKeyCallsCountLock = NSLock()
