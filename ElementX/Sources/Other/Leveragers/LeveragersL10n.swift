@@ -280,6 +280,11 @@ nonisolated enum LeveragersL10n {
         tr("screen_recovery_key_confirm_leveragers_help")
     }
     
+    /// Show rooms
+    static var sidePanelOpen: String {
+        tr("side_panel_open")
+    }
+    
     /// Search messages
     static var roomSearchTitle: String {
         tr("screen_room_search_title")

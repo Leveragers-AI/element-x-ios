@@ -575,7 +575,7 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
 
 /// Leveragers: draws the composer as a single white capsule floating above the timeline.
 /// The layout stays the same when inactive so the text field keeps its focus when toggling formatting.
-private struct FloatingComposerModifier: ViewModifier {
+struct FloatingComposerModifier: ViewModifier {
     let isActive: Bool
     
     // Fully rounded at the height of a single line, like the search field of the home screen.

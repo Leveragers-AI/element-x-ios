@@ -165,6 +165,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             Task {
                 if roomProxy == nil {
                     guard case let .joined(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID) else {
+                        // Leveragers: back to the rooms, which the side panel would leave behind an empty conversation.
+                        stateMachine.tryEvent(.dismissFlow, userInfo: EventUserInfo(animated: animated))
                         return
                     }
                     

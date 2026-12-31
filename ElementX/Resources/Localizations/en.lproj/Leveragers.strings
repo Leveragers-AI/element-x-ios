@@ -332,3 +332,4 @@
 "screen_room_search_empty_state_message" = "Search the messages and files of this room";
 "screen_room_search_nothing_yet" = "Nothing found yet in the latest messages.";
 "screen_room_search_further" = "Search further";
+"side_panel_open" = "Show rooms";

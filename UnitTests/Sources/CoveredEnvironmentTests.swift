@@ -89,6 +89,41 @@ struct CoveredEnvironmentTests {
         try await deferredBeside.fulfill()
     }
     
+    @Test("The side panel covers the conversation while it's open, also when the screen leaves for another room")
+    func sidePanel() async throws {
+        let sidePanel = NavigationSidePanel()
+        let timelineViewModel = TimelineViewModel.mock(timelineController: TimelineControllerMock(.init()))
+        let roomViewModel = RoomScreenViewModel.mock(roomProxyMock: JoinedRoomProxyMock(.init(id: "!room:server.com")))
+        let composerViewModel = ComposerToolbarViewModel.mock()
+        let screen = { (sidePanel: NavigationSidePanel?) in
+            ElementNavigationStack {
+                RoomScreen(context: roomViewModel.context, timelineContext: timelineViewModel.context, composerToolbar: ComposerToolbar(context: composerViewModel.context))
+                    .environment(\.sidePanel, sidePanel)
+            }
+        }
+        
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        defer { window.isHidden = true }
+        let controller = UIHostingController(rootView: screen(sidePanel))
+        let deferredCovered = deferFulfillment(timelineViewModel.context.$viewState, message: "Open") { $0.isCovered }
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        try await deferredCovered.fulfill()
+        
+        let deferredBack = deferFulfillment(timelineViewModel.context.$viewState, message: "Closed") { !$0.isCovered }
+        sidePanel.close()
+        try await deferredBack.fulfill()
+        
+        let deferredCoveredAgain = deferFulfillment(timelineViewModel.context.$viewState, message: "Open again") { $0.isCovered }
+        sidePanel.open()
+        try await deferredCoveredAgain.fulfill()
+        
+        // Only the detail's current screen has the panel.
+        let deferredLeft = deferFailure(timelineViewModel.context.$viewState, timeout: .seconds(1), message: "Leaving") { !$0.isCovered }
+        controller.rootView = screen(nil)
+        try await deferredLeft.fulfill()
+    }
+    
     private func setCovered(_ isCovered: Bool, by cover: Cover) async throws {
         // SwiftUI skips onChange for a value that changes again in the same frame.
         try await Task.sleep(for: .milliseconds(100))

@@ -130,6 +130,7 @@ enum A11yIdentifiers {
         let startChat = "home_screen-start_chat"
         let spaceFilters = "home_screen-space_filters"
         
+        let roomSettings = "home_screen-room_settings"
         let roomNamePrefix = "home_screen-room_name"
         func roomName(_ name: String) -> String {
             "\(roomNamePrefix):\(name)"
@@ -177,6 +178,7 @@ enum A11yIdentifiers {
     
     struct RoomScreen {
         let name = "room-name"
+        let openSidePanel = "room-open_side_panel"
         let avatar = "room-avatar"
         let attachmentPickerPhotoLibrary = "room-attachment_picker_photo_library"
         let attachmentPickerDocuments = "room-attachment_picker_documents"
