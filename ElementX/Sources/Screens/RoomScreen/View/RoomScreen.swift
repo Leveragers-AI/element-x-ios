@@ -18,6 +18,7 @@ struct RoomScreen: View {
     let composerToolbar: ComposerToolbar
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     @Environment(\.isCovered) private var isCovered // Leveragers
+    @State private var isCoveredByPreview = false // Leveragers
     
     enum MarkAsReadSource {
         case up
@@ -54,7 +55,7 @@ struct RoomScreen: View {
     
     var body: some View {
         TimelineView(timelineContext: timelineContext)
-            .onChange(of: isCovered || context.mediaPreviewViewModel != nil, initial: true) { _, isCovered in
+            .onChange(of: isCovered || isCoveredByPreview, initial: true) { _, isCovered in
                 timelineContext.send(viewAction: .coveredChanged(isCovered: isCovered))
             }
             .overlay {
@@ -151,7 +152,7 @@ struct RoomScreen: View {
             .toolbarBackground(Compound.supportsGlass ? .automatic : .visible, for: .navigationBar)
             .overlay { loadingIndicator }
             .alert(item: $context.alertInfo)
-            .timelineMediaPreviewOrDocumentMode(viewModel: $context.mediaPreviewViewModel) // Leveragers: document mode on iPad.
+            .timelineMediaPreviewOrDocumentMode(viewModel: $context.mediaPreviewViewModel, isCoveringConversation: $isCoveredByPreview) // Leveragers: document mode on iPad.
             .onChange(of: pillSourceButtonIsVisible) { _, isVisible in
                 if !isVisible {
                     dismissMarkAsReadPill()

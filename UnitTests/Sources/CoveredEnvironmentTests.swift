@@ -10,6 +10,7 @@ import Combine
 import SwiftUI
 import Testing
 
+@Suite(.serialized) // One window at a time: several at once aren't all drawn.
 @MainActor
 struct CoveredEnvironmentTests {
     enum Cover: CaseIterable {
@@ -53,6 +54,39 @@ struct CoveredEnvironmentTests {
             try await setCovered(false, by: cover)
             try await deferredBack.fulfill()
         }
+    }
+    
+    @Test("On iPad, a document covers the conversation only when it isn't beside it")
+    func documentMode() async throws {
+        let item = FileRoomTimelineItem(id: .randomEvent, timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: "@alice:server.com"),
+                                        content: .init(filename: "File.pdf", source: try? .init(url: .mockMXCFile, mimeType: "document/pdf"), fileSize: 1, thumbnailSource: nil, contentType: .pdf))
+        let timelineViewModel = TimelineViewModel.mock(timelineController: TimelineControllerMock(.init(timelineItems: [item])))
+        let roomViewModel = RoomScreenViewModel.mock(roomProxyMock: JoinedRoomProxyMock(.init(id: "!room:server.com")))
+        let composerViewModel = ComposerToolbarViewModel.mock()
+        roomViewModel.displayMediaPreview(TimelineMediaPreviewViewModel(initialItem: item,
+                                                                        timelineViewModel: timelineViewModel,
+                                                                        mediaProvider: MediaProviderMock(.init()),
+                                                                        photoLibraryManager: PhotoLibraryManagerMock(.init()),
+                                                                        userIndicatorController: UserIndicatorControllerMock(),
+                                                                        appMediator: AppMediatorMock(.init())))
+        
+        let windowScene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: windowScene)
+        defer { window.isHidden = true }
+        window.rootViewController = UIHostingController(rootView: ElementNavigationStack {
+            RoomScreen(context: roomViewModel.context, timelineContext: timelineViewModel.context, composerToolbar: ComposerToolbar(context: composerViewModel.context))
+        }
+        .environment(\.hidesSidebar) { _ in })
+        
+        // Too narrow for both, the document takes the whole width.
+        let deferredCovered = deferFulfillment(timelineViewModel.context.$viewState, message: "Whole width") { $0.isCovered }
+        window.frame = CGRect(x: 0, y: 0, width: 600, height: 768)
+        window.makeKeyAndVisible()
+        try await deferredCovered.fulfill()
+        
+        let deferredBeside = deferFulfillment(timelineViewModel.context.$viewState, message: "Beside") { !$0.isCovered }
+        window.frame.size.width = 1024
+        try await deferredBeside.fulfill()
     }
     
     private func setCovered(_ isCovered: Bool, by cover: Cover) async throws {

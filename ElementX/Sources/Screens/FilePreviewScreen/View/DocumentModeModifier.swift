@@ -12,13 +12,15 @@ import SwiftUI
 extension View {
     /// Leveragers: previews a media file like `timelineMediaPreview`, except a file opened on iPad, which shows beside
     /// the conversation as in Element Web's document mode, the room list hidden.
-    func timelineMediaPreviewOrDocumentMode(viewModel: Binding<TimelineMediaPreviewViewModel?>) -> some View {
-        modifier(DocumentModeModifier(viewModel: viewModel))
+    /// - Parameter isCoveringConversation: Set to whether the preview hides the conversation, rather than showing beside it.
+    func timelineMediaPreviewOrDocumentMode(viewModel: Binding<TimelineMediaPreviewViewModel?>, isCoveringConversation: Binding<Bool>) -> some View {
+        modifier(DocumentModeModifier(viewModel: viewModel, isCoveringConversation: isCoveringConversation))
     }
 }
 
 private struct DocumentModeModifier: ViewModifier {
     @Binding var viewModel: TimelineMediaPreviewViewModel?
+    @Binding var isCoveringConversation: Bool
     
     @Environment(\.hidesSidebar) private var hidesSidebar
     
@@ -50,6 +52,7 @@ private struct DocumentModeModifier: ViewModifier {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Covered by the document, the conversation is left out of VoiceOver.
                 .accessibilityHidden(documentViewModel != nil && !showsConversation)
+                .onChange(of: viewModel != nil && (documentViewModel == nil || !showsConversation), initial: true) { isCoveringConversation = $1 }
                 .overlay(alignment: .trailing) {
                     if let documentViewModel {
                         HStack(spacing: 0) {
