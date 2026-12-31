@@ -244,10 +244,21 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         timelineViewModel.clearMessageSelection()
     }
     
+    /// Leveragers: whether something covers the conversation.
+    var isCovered: Bool {
+        timelineViewModel.isCovered
+    }
+    
     func stop() {
         composerViewModel.stop()
         timelineViewModel.leaveVoiceMessage()
-        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere)
+        
+        // Leveragers: Element marks everything as read, even what the screen never showed.
+        let hasUnseenMessages = timelineViewModel.hasUnseenItems || timelineViewModel.hasMessagesNeverShown
+        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !hasUnseenMessages)
+        if hasUnseenMessages, !timelineViewModel.isMarkedAsUnreadFromHere {
+            timelineViewModel.markShownMessagesAsFullyRead()
+        }
     }
     
     func toPresentable() -> AnyView {

@@ -123,6 +123,12 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         setupStateMachine()
     }
     
+    /// Leveragers: whether neither the conversation nor one of its threads can be seen, so that notifications show.
+    var isConversationCovered: Bool {
+        guard let roomScreenCoordinator else { return false }
+        return roomScreenCoordinator.isCovered && childThreadScreenCoordinators.last?.isCovered != false
+    }
+    
     // MARK: - FlowCoordinatorProtocol
     
     func start(animated: Bool) {

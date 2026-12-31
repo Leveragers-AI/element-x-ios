@@ -50,6 +50,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     /// Leveragers: the last event asked for that the timeline doesn't show.
     private var lastMissingEventID: String?
     private(set) var isMarkedAsUnreadFromHere = false
+    private var coveredTimeline: CoveredTimeline?
+    private var returnTask: Task<Void, Never>?
+    /// Leveragers: the first message that arrived while the conversation was covered, for its new messages line.
+    private var firstUnseenEventID: String?
+    /// Leveragers: the newest message that was on screen, even in part.
+    private var newestShownMessage: ReplyStart.Message?
     
     private var currentUserProxy: RoomMemberProxyProtocol?
     
@@ -206,6 +212,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             playReactionEffect(at: origin)
         case .sendReadReceiptIfNeeded(let lastVisibleItemID):
             Task { await sendReadReceiptIfNeeded(for: lastVisibleItemID) }
+        case .coveredChanged(let isCovered):
+            setCovered(isCovered)
         case .paginateBackwards:
             paginateBackwards()
         case .paginateForwards:
@@ -958,7 +966,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     // MARK: - Timeline Item Building
     
     private func buildTimelineViews(timelineItems: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool = false) {
-        let timelineItems = UnreadFrom.movingLine(above: unreadFromEventID, in: timelineItems)
+        let timelineItems = UnreadFrom.movingLine(above: unreadFromEventID ?? firstUnseenEventID, in: timelineItems)
         var timelineItemsDictionary = OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState>()
         
         timelineItems.filter { $0 is RedactedRoomTimelineItem }.forEach { timelineItem in
@@ -1228,6 +1236,114 @@ extension TimelineViewModel {
 
 // MARK: - Read receipts and unread mark
 
+/// Leveragers: what the timeline was at when it got covered.
+private struct CoveredTimeline {
+    let newestMessage: ReplyStart.Message?
+    let date = Date.now
+    /// The item to send a receipt for once the conversation is back.
+    var lastVisibleItemID: TimelineItemIdentifier?
+}
+
+extension TimelineViewModel {
+    var isCovered: Bool {
+        state.isCovered
+    }
+    
+    var hasUnseenItems: Bool {
+        firstMessageSinceCovered != nil
+    }
+    
+    /// Room changes don't count, nobody waits for them.
+    private var messages: [ReplyStart.Message] {
+        state.timelineState.itemsDictionary.values.compactMap(ReplyStart.Message.init)
+    }
+    
+    private var firstMessageSinceCovered: ReplyStart.Message? {
+        guard let coveredTimeline else { return nil }
+        let messages = messages
+        if let newestMessage = coveredTimeline.newestMessage,
+           let index = messages.lastIndex(of: newestMessage) {
+            return messages.suffix(from: index + 1).first { !$0.isOwn }
+        }
+        // The timeline was empty or has been reset since.
+        return messages.first { !$0.isOwn && $0.date > coveredTimeline.date }
+    }
+    
+    var hasMessagesNeverShown: Bool {
+        // Nothing shown yet, or a part of the conversation without its end: the messages don't tell.
+        guard state.timelineState.isLive, let newestShownMessage else {
+            return roomProxy.infoPublisher.value.unreadMessagesCount > 0
+        }
+        
+        let messages = messages
+        if let index = messages.lastIndex(of: newestShownMessage) {
+            return messages.suffix(from: index + 1).contains { !$0.isOwn }
+        }
+        return messages.contains { !$0.isOwn && $0.date > newestShownMessage.date }
+    }
+    
+    func markShownMessagesAsFullyRead() {
+        guard let eventID = newestShownMessage?.eventID else { return }
+        Task { [roomProxy] in
+            _ = await roomProxy.timeline.sendReadReceipt(for: eventID, type: .fullyRead)
+        }
+    }
+    
+    private func updateNewestShownMessage(for lastVisibleItemID: TimelineItemIdentifier) {
+        let items = state.timelineState.itemsDictionary
+        guard let itemIndex = items.index(forKey: lastVisibleItemID.uniqueID),
+              let message = items.values.prefix(through: itemIndex).reversed().lazy.compactMap(ReplyStart.Message.init).first else {
+            return
+        }
+        
+        if let newestShownMessage {
+            let messages = messages
+            let isNewer = if let shownIndex = messages.lastIndex(of: newestShownMessage), let index = messages.lastIndex(of: message) {
+                index > shownIndex
+            } else {
+                message.date > newestShownMessage.date
+            }
+            guard isNewer else { return }
+        }
+        newestShownMessage = message
+    }
+    
+    private func setCovered(_ isCovered: Bool) {
+        guard isCovered != state.isCovered else { return }
+        state.isCovered = isCovered
+        returnTask?.cancel()
+        
+        guard !isCovered else {
+            coveredTimeline = coveredTimeline ?? .init(newestMessage: messages.last)
+            return
+        }
+        
+        if let eventID = firstMessageSinceCovered?.eventID {
+            firstUnseenEventID = eventID
+            buildTimelineViews(timelineItems: timelineController.timelineItems)
+        }
+        
+        returnTask = Task { [weak self] in
+            // Opening another room closes the sheets first: the conversation only flashes by, nobody reads it.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            
+            let lastVisibleItemID = coveredTimeline?.lastVisibleItemID
+            coveredTimeline = nil
+            if let lastVisibleItemID {
+                await sendReadReceiptIfNeeded(for: lastVisibleItemID)
+            }
+        }
+    }
+}
+
+private extension [ReplyStart.Message] {
+    /// Finds a message even when it was sent, or the timeline reset, in the meantime.
+    func lastIndex(of message: ReplyStart.Message) -> Int? {
+        lastIndex { $0.id == message.id || ($0.eventID != nil && $0.eventID == message.eventID) }
+    }
+}
+
 private extension TimelineViewModel {
     func displayReadReceipts(for itemID: TimelineItemIdentifier) {
         guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
@@ -1242,6 +1358,12 @@ private extension TimelineViewModel {
         // Leveragers: the SDK clears the room's unread mark along with each receipt.
         guard appMediator.appState == .active, !isMarkedAsUnreadFromHere else { return }
         
+        guard coveredTimeline == nil else {
+            coveredTimeline?.lastVisibleItemID = lastVisibleItemID
+            return
+        }
+        
+        updateNewestShownMessage(for: lastVisibleItemID)
         await timelineController.sendReadReceipt(for: lastVisibleItemID)
     }
     
