@@ -14,8 +14,14 @@ struct VoiceCallToolbarButton: View {
     let agentName: String
     let action: () -> Void
     
+    @State private var appearanceDate = Date.distantPast
+    
     var body: some View {
-        Button(action: action) {
+        Button {
+            // It takes the place of the send button, whose second tap must not call the agent.
+            guard Date.now.timeIntervalSince(appearanceDate) > 1 else { return }
+            action()
+        } label: {
             Image(systemName: "phone.fill")
                 .font(.compound.bodyMDSemibold)
                 .foregroundStyle(VoiceBrand.canvas)
@@ -24,6 +30,7 @@ struct VoiceCallToolbarButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .onAppear { appearanceDate = .now }
         .accessibilityLabel(LeveragersL10n.voiceCallButton(agentName))
     }
 }

@@ -57,8 +57,8 @@ enum TimelineViewAction {
     case toggleReaction(key: String, itemID: TimelineItemIdentifier)
     case playReactionEffect(origin: CGPoint?)
     case sendReadReceiptIfNeeded(TimelineItemIdentifier)
-    /// Leveragers: the rooms cover the conversation, or no longer do.
-    case sidePanelChanged(isOpen: Bool)
+    /// Leveragers: something covers the conversation (another screen, a document, a call), or no longer does.
+    case coveredChanged(isCovered: Bool)
     case paginateBackwards
     case paginateForwards
     case scrollToBottom
@@ -121,6 +121,12 @@ enum TimelineViewRoomAgentAction {
 enum TimelineComposerAction {
     case setMode(mode: ComposerMode)
     case setText(plainText: String, htmlText: String?)
+    /// Leveragers: adds a text after what is already written.
+    case appendText(String)
+    /// Leveragers: gives back the caption of files that weren't sent, `original` being the text it started from.
+    case restoreCaption(NSAttributedString, original: NSAttributedString?)
+    /// Leveragers: whether what is sent next doesn't come from the composer, whose text then stays.
+    case keepTextOnNextClear(Bool)
     case setFocus
     case removeFocus
     case clear
@@ -131,6 +137,8 @@ struct TimelineViewState: BindableState {
     /// The gallery attachments the timeline includes, or `nil` when it isn't filtered.
     let allowedGalleryItemTypes: [TimelineAllowedGalleryItemType]?
     var roomID: String
+    /// Leveragers: whether something covers the conversation.
+    var isCovered = false
     var members: [String: RoomMemberState] = [:]
     var typingMembers: [String] = []
     var showLoading = false

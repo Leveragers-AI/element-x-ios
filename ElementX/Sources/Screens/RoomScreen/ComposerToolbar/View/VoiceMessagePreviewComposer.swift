@@ -65,8 +65,7 @@ struct VoiceMessagePreviewComposer: View {
                                                           verticalScalingFactor: 1.0)
         switch waveform {
         case .url(let url):
-            WaveformView(audioURL: url,
-                         configuration: configuration)
+            RecordingWaveformView(url: url, configuration: configuration)
                 .progressMask(progress: playerState.progress)
         case .data(let array):
             WaveformLiveCanvas(samples: array,
@@ -81,6 +80,62 @@ struct VoiceMessagePreviewComposer: View {
             onPause()
         } else {
             onPlay()
+        }
+    }
+}
+
+/// Leveragers: the waveform of a recording that may be deleted while it's still on screen.
+private struct RecordingWaveformView: View {
+    let url: URL
+    let configuration: Waveform.Configuration
+    
+    @State private var samples: [Float] = []
+    @State private var samplesWidth: CGFloat = .zero
+    
+    private struct Request: Equatable {
+        let url: URL
+        let width: CGFloat
+    }
+    
+    var body: some View {
+        GeometryReader { geometry in
+            waveform
+                // Stretched until it's drawn again for the new width.
+                .scaleEffect(x: samplesWidth > 0 ? geometry.size.width / samplesWidth : 1, anchor: .trailing)
+                .task(id: Request(url: url, width: geometry.size.width)) {
+                    await loadSamples(width: geometry.size.width)
+                }
+        }
+    }
+    
+    @ViewBuilder
+    private var waveform: some View {
+        let shape = WaveformShape(samples: samples, configuration: configuration)
+        if case .striped(let stripes) = configuration.style {
+            shape.stroke(Color(stripes.color), style: .init(lineWidth: stripes.width, lineCap: stripes.lineCap))
+        } else {
+            shape
+        }
+    }
+    
+    /// The package's `WaveformView` traps in debug builds when it can't read the file. That happens once a voice message
+    /// is sent: its file is deleted, and the buttons coming back resize the waveform while it fades out.
+    private func loadSamples(width: CGFloat) async {
+        guard width > 0 else { return }
+        
+        do {
+            if !samples.isEmpty {
+                // Only once the resize has settled.
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let samples = try await WaveformAnalyzer().samples(fromAudioAt: url, count: Int(width * configuration.scale))
+            guard !Task.isCancelled else { return }
+            self.samples = samples
+            samplesWidth = width
+        } catch is CancellationError {
+            // The waveform was resized again or is gone.
+        } catch {
+            MXLog.warning("Failed drawing the recording's waveform: \(error)")
         }
     }
 }

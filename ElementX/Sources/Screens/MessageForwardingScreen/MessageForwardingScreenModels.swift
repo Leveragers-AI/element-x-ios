@@ -19,6 +19,8 @@ struct MessageForwardingScreenViewState: BindableState {
     var suggestedRooms: [MessageForwardingRoom] = []
     var rooms: [MessageForwardingRoom] = []
     var selectedRoomIDs: Set<String> = []
+    /// Leveragers: the rooms that can't be picked, their agent hasn't joined yet.
+    var awaitedAgents: [String: RoomAgentArrival] = [:]
     let maxRoomSelectionCount = 5
     var bindings = MessageForwardingScreenViewStateBindings()
     

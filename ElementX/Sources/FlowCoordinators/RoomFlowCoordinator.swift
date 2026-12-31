@@ -123,6 +123,12 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         setupStateMachine()
     }
     
+    /// Leveragers: whether neither the conversation nor one of its threads can be seen, so that notifications show.
+    var isConversationCovered: Bool {
+        guard let roomScreenCoordinator else { return false }
+        return roomScreenCoordinator.isCovered && childThreadScreenCoordinators.last?.isCovered != false
+    }
+    
     // MARK: - FlowCoordinatorProtocol
     
     func start(animated: Bool) {
@@ -328,6 +334,13 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                             return
                         }
                     }
+                }
+                
+                // Leveragers: the room opens, but the files wait for nobody.
+                if case .share(.mediaFiles) = presentationAction, let agent = await userSession.clientProxy.awaitedAgent(in: roomProxy) {
+                    stateMachine.tryEvent(.presentRoom(presentationAction: nil), userInfo: EventUserInfo(animated: animated))
+                    flowParameters.userIndicatorController.submitIndicator(UserIndicator(title: LeveragersL10n.roomAgentNothingSent(agent.label)))
+                    return
                 }
                 
                 guard case let .eventFocus(focusEvent) = presentationAction else {
@@ -1192,18 +1205,35 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         
         let mediaUploadPreviewScreenCoordinator = MediaUploadPreviewScreenCoordinator(parameters: parameters)
         
+        let isInRoom = (timelineController as AnyObject) === (self.timelineController as AnyObject)
+        let sendToComposer: (TimelineComposerAction) -> Void = { [weak roomScreenCoordinator, weak threadCoordinator = childThreadScreenCoordinators.last] action in
+            if isInRoom {
+                roomScreenCoordinator?.process(composerAction: action)
+            } else {
+                threadCoordinator?.process(composerAction: action)
+            }
+        }
+        // Leveragers: files shared from another app leave the draft of the room alone.
+        sendToComposer(.keepTextOnNextClear(caption == nil))
+        var hasSentFiles = false
+        
         mediaUploadPreviewScreenCoordinator.actions
             .sink { [weak self] action in
                 guard let self else { return }
                 
                 switch action {
-                case .dismiss:
+                case .dismiss(let sentRoomCount):
+                    hasSentFiles = (sentRoomCount ?? 0) > 0
                     navigationStackCoordinator.setSheetCoordinator(nil)
                 }
             }
             .store(in: &cancellables)
         
         navigationStackCoordinator.setSheetCoordinator(mediaUploadPreviewScreenCoordinator, animated: animated) { [weak self] in
+            if !hasSentFiles {
+                sendToComposer(.keepTextOnNextClear(false))
+                sendToComposer(.restoreCaption(mediaUploadPreviewScreenCoordinator.caption, original: caption))
+            }
             self?.stateMachine.tryEvent(.dismissMediaUploadPreview)
         }
     }

@@ -90,6 +90,15 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
+    /// Leveragers: while something covers the conversation, the user is away from it as when they leave the app.
+    var isCovered = false {
+        didSet { updatePresence() }
+    }
+    
+    private var hasLeftApp = false {
+        didSet { updatePresence() }
+    }
+    
     /// There are pending items in `timelineItemsDictionary` that haven't been applied to the data source.
     private var hasPendingItems = false
     
@@ -289,17 +298,11 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in
-                self?.userDidReturn()
-                self?.sendLastVisibleItemReadReceipt()
-            }
+            .sink { [weak self] _ in self?.hasLeftApp = false }
             .store(in: &cancellables)
         
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
-            .sink { [weak self] _ in
-                self?.replyReading.isAway = true
-                self?.replyReading.departureDate = .now
-            }
+            .sink { [weak self] _ in self?.hasLeftApp = true }
             .store(in: &cancellables)
         
         configureDataSource()
@@ -328,7 +331,8 @@ class TimelineTableViewController: UIViewController {
             guard barInsets != oldValue else { return }
             let wasShowingNewest = tableView.contentOffset.y <= newestContentOffset
             // The table is flipped: its top inset sits under the composer, its bottom inset under the navigation bar.
-            let insets = UIEdgeInsets(top: barInsets.bottom, left: 0, bottom: barInsets.top, right: 0)
+            // Rounded as the table rounds its offset to pixels, and wouldn't be seen as showing the newest item otherwise.
+            let insets = UIEdgeInsets(top: barInsets.bottom.rounded(.up), left: 0, bottom: barInsets.top, right: 0)
             tableView.contentInset = insets
             tableView.verticalScrollIndicatorInsets = insets
             layoutTableView()
@@ -874,6 +878,18 @@ private extension TimelineTableViewController {
         replyReading.mayStartEarlier = false
         replyReading.isMovingToReply = false
         replyReading.isReturningToNewest = false
+    }
+    
+    func updatePresence() {
+        if isCovered || hasLeftApp {
+            // Leaving the app from a screen over the conversation: it was already left.
+            guard !replyReading.isAway else { return }
+            replyReading.isAway = true
+            replyReading.departureDate = .now
+        } else {
+            userDidReturn()
+            sendLastVisibleItemReadReceipt()
+        }
     }
     
     func userDidReturn() {

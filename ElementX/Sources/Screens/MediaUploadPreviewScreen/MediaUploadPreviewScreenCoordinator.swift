@@ -37,6 +37,11 @@ final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
+    /// Leveragers: what is written with the files.
+    var caption: NSAttributedString {
+        viewModel.context.viewState.bindings.caption
+    }
+    
     init(parameters: MediaUploadPreviewScreenCoordinatorParameters) {
         viewModel = MediaUploadPreviewScreenViewModel(mediaURLs: parameters.mediaURLs,
                                                       caption: parameters.caption,

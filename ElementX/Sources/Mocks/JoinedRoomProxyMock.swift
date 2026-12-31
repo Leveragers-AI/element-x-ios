@@ -137,6 +137,7 @@ extension JoinedRoomProxyMock {
         eventPermalinkReturnValue = .success(.homeDirectory)
         loadDraftThreadRootEventIDReturnValue = .success(nil)
         clearDraftThreadRootEventIDReturnValue = .success(())
+        saveDraftThreadRootEventIDReturnValue = .success(())
         sendTypingNotificationIsTypingReturnValue = .success(())
         isVisibleInRoomDirectoryReturnValue = .success(configuration.isVisibleInPublicDirectory)
         
@@ -165,6 +166,7 @@ extension RoomInfoProxyMock {
         successor = configuration.successor
         isFavourite = false
         isMarkedUnread = configuration.isMarkedUnread
+        unreadMessagesCount = 0
         canonicalAlias = configuration.canonicalAlias
         alternativeAliases = configuration.alternativeAliases
         membership = configuration.membership

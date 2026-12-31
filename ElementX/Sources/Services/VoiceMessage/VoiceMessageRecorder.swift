@@ -14,7 +14,9 @@ import MatrixRustSDK
 class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     let audioRecorder: AudioRecorderProtocol
     private let voiceMessageCache: VoiceMessageCacheProtocol
-    private let mediaPlayerProvider: MediaPlayerProviderProtocol
+    private var mediaPlayerProvider: MediaPlayerProviderProtocol
+    /// Leveragers: the name of the file, as conversations can each keep a recording. `nil` for Element's.
+    private let recordingName: String?
     
     private let actionsSubject: PassthroughSubject<VoiceMessageRecorderAction, Never> = .init()
     var actions: AnyPublisher<VoiceMessageRecorderAction, Never> {
@@ -41,10 +43,12 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     
     init(audioRecorder: AudioRecorderProtocol = AudioRecorder(),
          mediaPlayerProvider: MediaPlayerProviderProtocol,
-         voiceMessageCache: VoiceMessageCacheProtocol = VoiceMessageCache()) {
+         voiceMessageCache: VoiceMessageCacheProtocol = VoiceMessageCache(),
+         recordingName: String? = nil) {
         self.audioRecorder = audioRecorder
         self.mediaPlayerProvider = mediaPlayerProvider
         self.voiceMessageCache = voiceMessageCache
+        self.recordingName = recordingName
         
         addObservers()
     }
@@ -60,7 +64,7 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
         previewAudioPlayer?.reset()
         recordingCancelled = false
         
-        await audioRecorder.record(audioFileURL: voiceMessageCache.urlForRecording)
+        await audioRecorder.record(audioFileURL: urlForRecording)
     }
     
     func stopRecording() async {
@@ -86,6 +90,13 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     }
     
     // MARK: - Preview
+    
+    func use(_ mediaPlayerProvider: MediaPlayerProviderProtocol) {
+        self.mediaPlayerProvider = mediaPlayerProvider
+        guard let previewAudioPlayerState else { return }
+        previewAudioPlayer = mediaPlayerProvider.player
+        mediaPlayerProvider.register(audioPlayerState: previewAudioPlayerState)
+    }
     
     func startPlayback() async -> Result<Void, VoiceMessageRecorderError> {
         guard let previewAudioPlayerState,
@@ -189,6 +200,12 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     }
     
     // MARK: - Private
+    
+    private var urlForRecording: URL {
+        let url = voiceMessageCache.urlForRecording
+        guard let recordingName else { return url }
+        return url.deletingLastPathComponent().appending(component: recordingName).appendingPathExtension(url.pathExtension)
+    }
     
     private func addObservers() {
         audioRecorder.actions

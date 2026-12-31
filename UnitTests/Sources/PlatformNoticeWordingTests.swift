@@ -95,6 +95,17 @@ final class PlatformNoticeWordingTests {
         ])
     }
     
+    @Test("The texts of a secret's card", arguments: [("fr", ["Afficher", "Masquer", "Copier", "Copié", "Disparaît à 13:24", "Ce secret n'est plus affiché."]),
+                                                      ("en", ["Show", "Hide", "Copy", "Copied", "Disappears at 13:24", "This secret is no longer shown."]),
+                                                      ("es", ["Mostrar", "Ocultar", "Copiar", "Copiado", "Desaparece a las 13:24", "Este secreto ya no se muestra."])])
+    func secret(language: String, texts: [String]) {
+        Bundle.overrideLocalizations = [language]
+        #expect([LeveragersL10n.platformNoticeSecretShow, LeveragersL10n.platformNoticeSecretHide,
+                 LeveragersL10n.platformNoticeSecretCopy, LeveragersL10n.platformNoticeSecretCopied,
+                 LeveragersL10n.platformNoticeSecretDisappears(time: "13:24"), LeveragersL10n.platformNoticeSecretExpired] == texts)
+        #expect(text(.secret(.init(title: "Example key", value: "example", expiresAt: .mock)), reader: .personConcerned) == "Example key")
+    }
+    
     @Test("Someone who isn't in the room is a member, with a capital at the start of a title")
     func unknownMember() {
         #expect(text(.messageFailed, reader: .other(name: nil)) == "A member's message wasn't processed")

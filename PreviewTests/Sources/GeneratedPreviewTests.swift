@@ -40,6 +40,13 @@ extension PreviewTests {
     }
 
     @Test
+    func agentStepView() async throws {
+        for (index, preview) in AgentStepView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func analyticsPromptScreen() async throws {
         for (index, preview) in AnalyticsPromptScreen_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
@@ -1526,6 +1533,13 @@ extension PreviewTests {
     @Test
     func timelineMediaPreviewDetailsView() async throws {
         for (index, preview) in TimelineMediaPreviewDetailsView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func timelineMediaPreviewDownloadErrorView() async throws {
+        for (index, preview) in TimelineMediaPreviewDownloadErrorView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }

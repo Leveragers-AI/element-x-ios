@@ -419,6 +419,10 @@ struct ChatThread: View {
     
     private let bottomID = "chat-bottom-sentinel"
     
+    @State private var following = ThreadFollowing()
+    /// A finger moves the thread, or let it go on its way.
+    @State private var isPersonScrolling = false
+    
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -440,15 +444,97 @@ struct ChatThread: View {
             .defaultScrollAnchor(.bottom)
             .scrollIndicators(.hidden)
             .softTopEdge()
+            .onScrollPhaseChange { _, phase in
+                isPersonScrolling = phase == .interacting || phase == .decelerating
+            }
+            .onScrollGeometryChange(for: ThreadPosition.self) { geometry in
+                ThreadPosition(offset: geometry.visibleRect.minY, contentHeight: geometry.contentSize.height, visibleHeight: geometry.visibleRect.height)
+            } action: { old, new in
+                following.positionChanged(from: old, to: new, byPerson: isPersonScrolling)
+            }
             .onChange(of: messages.count) { _, _ in
+                guard following.isFollowing else { return }
                 withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
             }
-            // The reply being written: the count does not move, the last message grows. A
-            // plain scroll, often, is the smooth motion; an animation per chunk would stutter.
-            .onChange(of: messages.last?.text.count ?? 0) { _, _ in
+            // The reply being said: the count does not move, a message grows, the last one or the one
+            // above a tool. A plain scroll, often, is the smooth motion; an animation per chunk would stutter.
+            .onChange(of: messages.reduce(0) { $0 + $1.text.utf8.count }) { _, _ in
+                guard following.isFollowing else { return }
                 proxy.scrollTo(bottomID, anchor: .bottom)
             }
+            .overlay(alignment: .bottomTrailing) {
+                ScrollToEndButton(isHidden: !following.offersReturn) {
+                    following.returnToEnd()
+                    withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+                }
+                // Above the fade at the thread's end.
+                .padding(.bottom, 16)
+            }
         }
+    }
+}
+
+/// What the scroll view shows of the thread.
+struct ThreadPosition: Equatable {
+    let offset: CGFloat
+    let contentHeight: CGFloat
+    let visibleHeight: CGFloat
+    
+    var distanceToEnd: CGFloat {
+        contentHeight - offset - visibleHeight
+    }
+}
+
+/// Whether the thread keeps up with what is being said: until the person moves up to read, and again
+/// once they are back at the end.
+struct ThreadFollowing: Equatable {
+    private(set) var isFollowing = true
+    /// There is something to come back to.
+    private(set) var offersReturn = false
+    
+    /// Less than two lines: the end is in sight.
+    private static let endMargin: CGFloat = 40
+    
+    /// - Parameter byPerson: the thread also moves by itself, when the header or a message changes size.
+    mutating func positionChanged(from old: ThreadPosition, to new: ThreadPosition, byPerson: Bool) {
+        if byPerson {
+            if new.offset < old.offset, new.distanceToEnd > 1 {
+                isFollowing = false
+            } else if new.offset > old.offset, new.distanceToEnd < Self.endMargin {
+                isFollowing = true
+            }
+        }
+        offersReturn = !isFollowing && new.distanceToEnd >= Self.endMargin
+    }
+    
+    mutating func returnToEnd() {
+        isFollowing = true
+        offersReturn = false
+    }
+}
+
+/// The room's button to its newest message (`TimelineScrollButton`), for the call's thread.
+private struct ScrollToEndButton: View {
+    let isHidden: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(VoiceBrand.ink)
+                .frame(width: 36, height: 36)
+                .background { CallGlass() }
+                .overlay { Circle().strokeBorder(VoiceBrand.border, lineWidth: 1) }
+                .padding(4)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isHidden ? 0 : 1)
+        .allowsHitTesting(!isHidden)
+        .accessibilityHidden(isHidden)
+        .accessibilityLabel(tr("Retourner à la fin de la conversation", "Jump to bottom", "Ir al final"))
+        .animation(.easeInOut(duration: 0.2), value: isHidden)
     }
 }
 

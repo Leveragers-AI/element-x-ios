@@ -23,6 +23,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "AgentChoiceSection_Previews")
     }
 
+    func testAgentStepView() async throws {
+        try await performAccessibilityAudit(named: "AgentStepView_Previews")
+    }
+
     func testAnalyticsPromptScreen() async throws {
         try await performAccessibilityAudit(named: "AnalyticsPromptScreen_Previews")
     }
@@ -873,6 +877,10 @@ extension AccessibilityTests {
 
     func testTimelineMediaPreviewDetailsView() async throws {
         try await performAccessibilityAudit(named: "TimelineMediaPreviewDetailsView_Previews")
+    }
+
+    func testTimelineMediaPreviewDownloadErrorView() async throws {
+        try await performAccessibilityAudit(named: "TimelineMediaPreviewDownloadErrorView_Previews")
     }
 
     func testTimelineMediaPreviewRedactConfirmationView() async throws {

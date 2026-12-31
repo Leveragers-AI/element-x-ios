@@ -58,6 +58,45 @@ struct StepLineRoomTests {
         await wait { room.line == "Je compare les prix" }
     }
     
+    @Test("An old message of the agent, loaded again, leaves its sentence; a new one takes its place")
+    func reloadOldMessage() async throws {
+        let room = makeRoom()
+        room.setOnScreen(true, screen: screen)
+        await wait { !link.requests.isEmpty }
+        try say(1, "Je relis le devis")
+        await wait { room.line != nil }
+        
+        // The room opened again: its messages take the place of the loading indicator.
+        let controller = TimelineControllerMock(.init(timelineItems: [PaginationIndicatorRoomTimelineItem(position: .start)]))
+        let viewModel = TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "")),
+                                          timelineController: controller,
+                                          userSession: UserSessionMock(.init()),
+                                          mediaPlayerProvider: MediaPlayerProviderMock(),
+                                          userIndicatorController: UserIndicatorControllerMock(),
+                                          appMediator: AppMediatorMock(.init()),
+                                          analyticsService: AnalyticsServiceMock(.init()),
+                                          emojiProvider: EmojiProvider(userSettings: .mock()),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
+                                          timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        viewModel.state.stepLines = room
+        let (older, recent, new) = (message(sentAgo: 7200), message(sentAgo: 3600), message(sentAgo: 0))
+        controller.callbacks.send(.updatedTimelineItems(timelineItems: [older, recent], isSwitchingTimelines: false))
+        await wait { viewModel.state.lastMessage?.date == recent.timestamp }
+        #expect(room.line == "Je relis le devis")
+        
+        // An old message opened from a link, then the way back to the last ones.
+        controller.callbacks.send(.isLive(false))
+        controller.callbacks.send(.updatedTimelineItems(timelineItems: [older], isSwitchingTimelines: true))
+        await wait { viewModel.state.lastMessage?.date == older.timestamp }
+        controller.callbacks.send(.isLive(true))
+        controller.callbacks.send(.updatedTimelineItems(timelineItems: [older, recent], isSwitchingTimelines: true))
+        await wait { viewModel.state.lastMessage?.date == recent.timestamp }
+        #expect(room.line == "Je relis le devis")
+        
+        controller.callbacks.send(.updatedTimelineItems(timelineItems: [older, recent, new], isSwitchingTimelines: false))
+        await wait { room.line == nil }
+    }
+    
     @Test
     func thePersonIsAloneWithTheAgentOrNot() async {
         let room = makeRoom()
@@ -218,15 +257,47 @@ struct StepLineRoomTests {
         await wait { room.line == nil }
     }
     
+    @Test("The dots of an agent that has written come back only later, or at once for a new job")
+    func agentGoesOnAfterItsMessage() async {
+        let room = makeRoom(backInterval: .milliseconds(20))
+        room.setAgentWorking(true)
+        #expect(!room.mayBeDone)
+        room.agentHasWritten()
+        #expect(room.mayBeDone)
+        // The typing signal goes on: it isn't a new job.
+        room.setAgentWorking(true)
+        #expect(room.mayBeDone)
+        await wait { !room.mayBeDone }
+        #expect(room.isAgentWorking)
+        
+        room.agentHasWritten()
+        room.setAgentWorking(false)
+        #expect(room.mayBeDone)
+        room.setAgentWorking(true)
+        #expect(!room.mayBeDone)
+    }
+    
     // MARK: - Helpers
     
-    private func makeRoom(awayInterval: Duration = .seconds(300), mainAgent: String? = "@camille.main:example.com") -> StepLineRoom {
-        let room = StepLineRoom(roomID: roomID, userID: personID, link: link, awayInterval: awayInterval, notificationCenter: notificationCenter) {
+    private func makeRoom(awayInterval: Duration = .seconds(300),
+                          backInterval: Duration = .seconds(5),
+                          mainAgent: String? = "@camille.main:example.com") -> StepLineRoom {
+        let room = StepLineRoom(roomID: roomID, userID: personID, link: link, awayInterval: awayInterval, backInterval: backInterval, notificationCenter: notificationCenter) {
             mainAgent.flatMap(AgentAccount.init(userID:))
         }
         members.send([personID, agentID, "@morgane:example.com"])
         room.observeMembers(members.eraseToAnyPublisher())
         return room
+    }
+    
+    private func message(sentAgo age: TimeInterval) -> TextRoomTimelineItem {
+        TextRoomTimelineItem(id: .event(uniqueID: .init("\(age)"), eventOrTransactionID: .eventID("$\(age)")),
+                             timestamp: .now.addingTimeInterval(-age),
+                             isOutgoing: false,
+                             isEditable: false,
+                             canBeRepliedTo: true,
+                             sender: .init(id: agentID),
+                             content: .init(body: "Voici"))
     }
     
     /// What the server sends to this device.

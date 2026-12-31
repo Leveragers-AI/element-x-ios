@@ -74,8 +74,9 @@ enum ServerMessage: Sendable, Equatable {
     case transcript(text: String)
     case transcriptPartial(text: String)
     case state(state: String)
-    case textDelta(text: String)
     case replyStart(text: String, audio: ReplyAudioFormat, turn: Int?)
+    /// Du texte de cette réponse, daté dans son son.
+    case captions([CaptionPiece], turn: Int?)
     case replyEnd(text: String, turn: Int?)
     case replyInterrupted(turn: Int?)
     case tool(id: String, name: String?, phase: String?, summary: String?, durationMs: Int?)
@@ -100,8 +101,6 @@ enum ServerMessage: Sendable, Equatable {
             self = .transcriptPartial(text: obj["text"] as? String ?? "")
         case "state":
             self = .state(state: obj["state"] as? String ?? "responding")
-        case "text_delta":
-            self = .textDelta(text: obj["text"] as? String ?? "")
         case "reply_start":
             let a = obj["audio"] as? [String: Any]
             self = .replyStart(text: obj["text"] as? String ?? "",
@@ -109,6 +108,10 @@ enum ServerMessage: Sendable, Equatable {
                                                        rate: a?["rate"] as? Int ?? ReplyAudioFormat.pcm.rate,
                                                        channels: a?["channels"] as? Int ?? ReplyAudioFormat.pcm.channels),
                                turn: obj["turn"] as? Int)
+        case "captions":
+            struct Payload: Decodable { let turn: Int?; let pieces: [CaptionPiece] }
+            guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
+            self = .captions(payload.pieces, turn: payload.turn)
         case "reply_end": self = .replyEnd(text: obj["text"] as? String ?? "",
                                            turn: obj["turn"] as? Int)
         case "reply_interrupted": self = .replyInterrupted(turn: obj["turn"] as? Int)
@@ -139,7 +142,7 @@ enum ServerMessage: Sendable, Equatable {
     /// Un morceau de ce que dit l'agent, ou son au revoir.
     var isReply: Bool {
         switch self {
-        case .textDelta, .replyStart, .replyEnd, .hangup: return true
+        case .replyStart, .captions, .replyEnd, .hangup: return true
         default: return false
         }
     }
@@ -151,8 +154,8 @@ enum ServerMessage: Sendable, Equatable {
         case .transcript: return "transcript"
         case .transcriptPartial: return "transcript_partial"
         case .state: return "state"
-        case .textDelta: return "text_delta"
         case .replyStart: return "reply_start"
+        case .captions: return "captions"
         case .replyEnd: return "reply_end"
         case .replyInterrupted: return "reply_interrupted"
         case .tool: return "tool"

@@ -34,6 +34,8 @@ struct SessionVerificationScreenViewState: BindableState {
     var verificationState: SessionVerificationScreenStateMachine.State
     /// Leveragers: whether the other device hasn't answered the request for a while.
     var isRequestUnanswered = false
+    /// Leveragers: whether the other device hasn't confirmed the symbols for a while, once confirmed here.
+    var isConfirmationUnanswered = false
     /// Leveragers: whether a new request is about to leave, once the previous one is over.
     var isResendingRequest = false
     /// Leveragers: whether the request couldn't be sent, or the previous one couldn't be cancelled to send it.

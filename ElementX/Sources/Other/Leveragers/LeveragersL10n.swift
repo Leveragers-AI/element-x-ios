@@ -20,6 +20,11 @@ nonisolated enum LeveragersL10n {
         tr("screen_room_mark_as_unread_from_here")
     }
     
+    /// This document couldn't be opened. Check your connection, then try again.
+    static var documentCannotOpen: String {
+        tr("document_cannot_open")
+    }
+    
     /// You don't have a space to create a room in. Contact us.
     static var createRoomNoSpace: String {
         tr("screen_create_room_no_space")
@@ -240,6 +245,16 @@ nonisolated enum LeveragersL10n {
         tr("screen_session_verification_leveragers_no_match")
     }
     
+    /// Keep Agents open on your other device
+    static var sessionVerificationUnconfirmedTitle: String {
+        tr("screen_session_verification_leveragers_unconfirmed_title")
+    }
+    
+    /// Unlock it if it went to sleep, then confirm these same symbols there.
+    static var sessionVerificationUnconfirmedSubtitle: String {
+        tr("screen_session_verification_leveragers_unconfirmed_subtitle")
+    }
+    
     /// Enter your recovery key
     static var recoveryKeyConfirmTitle: String {
         tr("screen_recovery_key_confirm_leveragers_title")
@@ -260,7 +275,7 @@ nonisolated enum LeveragersL10n {
         tr("screen_recovery_key_confirm_leveragers_wrong")
     }
     
-    /// Don't have your key? Ask the Leveragers team for it.
+    /// Don't have your key? Contact the Leveragers team.
     static var recoveryKeyConfirmHelp: String {
         tr("screen_recovery_key_confirm_leveragers_help")
     }

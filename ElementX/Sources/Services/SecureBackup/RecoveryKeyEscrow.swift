@@ -69,112 +69,117 @@ nonisolated enum RecoveryKeySealer {
 }
 
 /// Sends a sealed copy of a new recovery key to the chat server, `POST /_leveragers/keys/v1/recovery-key`, with the id
-/// of the account's default secret storage key read from the server just before.
+/// of the account's default secret storage key read from the server just before. The sealed copy, never the key, stays on
+/// the phone until the server has it: the next opening sends it again.
 final class RecoveryKeyEscrow {
     /// Waits between the attempts, then ``laterRetryDelay`` between all later ones.
     static let retryDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(30)]
     static let laterRetryDelay: Duration = .seconds(60)
-    private static let requestTimeout: TimeInterval = 30
     
     private let recipient: String
-    private let homeserverURL: URL
-    private let userID: String
-    private let accessToken: @MainActor () -> String?
-    private let session: URLSession
+    private let requests: HomeserverRequests
+    private let accountSettings: AccountSettings
     private let sleep: @MainActor (Duration) async -> Void
     
+    private var isSendingPendingCopy = false
+    
     /// - Parameters:
-    ///   - accessToken: Read before each request: the SDK may have refreshed it in the meantime.
+    ///   - recipient: The public key that the copies are sealed to.
+    ///   - requests: The requests to the account's homeserver.
+    ///   - accountSettings: Where a copy waits until it is sent.
     ///   - sleep: Waits between the attempts (the tests don't wait).
     init(recipient: String,
-         homeserverURL: URL,
-         userID: String,
-         accessToken: @escaping @MainActor () -> String?,
-         session: URLSession = .shared,
+         requests: HomeserverRequests,
+         accountSettings: AccountSettings,
          sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.recipient = recipient
-        self.homeserverURL = homeserverURL
-        self.userID = userID
-        self.accessToken = accessToken
-        self.session = session
+        self.requests = requests
+        self.accountSettings = accountSettings
         self.sleep = sleep
     }
     
     /// The escrow of a signed-in client, `nil` when this build has no recipient: the app then behaves as Element X.
-    convenience init?(client: ClientProtocol, recipient: String = AppSettings.leveragersRecoveryKeyRecipient) {
+    convenience init?(client: ClientProtocol, accountSettings: AccountSettings, recipient: String = AppSettings.leveragersRecoveryKeyRecipient) {
         guard !recipient.isEmpty else {
             MXLog.info("Leveragers: no recovery key recipient in this build, new recovery keys aren't copied.")
             return nil
         }
-        guard let session = try? client.session(), let homeserverURL = URL(string: session.homeserverUrl) else {
+        guard let requests = HomeserverRequests(client: client) else {
             MXLog.error("Leveragers: no session, new recovery keys aren't copied.")
             return nil
         }
         
-        self.init(recipient: recipient, homeserverURL: homeserverURL, userID: session.userId) { [client] in
-            try? client.session().accessToken
-        }
+        self.init(recipient: recipient, requests: requests, accountSettings: accountSettings)
     }
     
     /// Seals a recovery key that the SDK has just created and saved, and sends it, retrying on network errors, 429 and
-    /// 5xx (after 2 s, 5 s, 15 s, 30 s, then every 60 s) while the app runs, and giving up on any other answer.
-    /// Does nothing for an empty key (a passphrase-based setup). Never throws.
+    /// 5xx (after 2 s, 5 s, 15 s, 30 s, then every 60 s) while the app runs, and giving up on any other answer until the
+    /// next opening. Does nothing for an empty key (a passphrase-based setup). Never throws.
     func escrow(recoveryKey: String) async {
         guard !recoveryKey.isEmpty else {
             MXLog.info("Leveragers: no recovery key text, no copy to send.")
             return
         }
         
-        var body: Data?
         var failedAttempts = 0
+        guard case .key(let keyID) = await retrying(&failedAttempts, fetchDefaultKeyID) else { return }
         
-        while !Task.isCancelled {
-            let outcome: Outcome
-            if let body {
-                outcome = await send(body)
-            } else {
-                switch await fetchDefaultKeyID() {
-                case .found(let keyID):
-                    do {
-                        let sealed = try RecoveryKeySealer.seal(recoveryKey: recoveryKey, recipient: recipient, userID: userID, keyID: keyID)
-                        body = try JSONEncoder().encode(CopyRequestBody(keyID: keyID, sealed: sealed))
-                    } catch {
-                        MXLog.error("Leveragers: could not seal the recovery key copy (invalid recipient?): giving up.")
-                        return
-                    }
-                    continue // Send it right away.
-                case .unavailable(let failure):
-                    outcome = failure
-                }
-            }
-            
-            switch outcome {
-            case .done:
-                return
-            case .retry(let reason):
-                let delay = failedAttempts < Self.retryDelays.count ? Self.retryDelays[failedAttempts] : Self.laterRetryDelay
-                failedAttempts += 1
-                MXLog.info("Leveragers: recovery key copy not sent (\(reason)), next attempt in \(delay).")
-                await sleep(delay)
-            }
+        let body: Data
+        do {
+            let sealed = try RecoveryKeySealer.seal(recoveryKey: recoveryKey, recipient: recipient, userID: requests.userID, keyID: keyID)
+            body = try JSONEncoder().encode(CopyRequestBody(keyID: keyID, sealed: sealed))
+        } catch {
+            MXLog.error("Leveragers: could not seal the recovery key copy (invalid recipient?): giving up.")
+            return
+        }
+        
+        accountSettings.pendingRecoveryKeyCopy = body
+        await send(body, &failedAttempts)
+    }
+    
+    var hasPendingCopy: Bool {
+        accountSettings.pendingRecoveryKeyCopy != nil
+    }
+    
+    /// Sends the copy that an earlier run of the app couldn't, if there is one and its key is still the account's.
+    /// - Parameter isUrgent: Whether to try now even if another attempt is waiting for its next retry.
+    func sendPendingCopy(isUrgent: Bool = false) async {
+        guard isUrgent || !isSendingPendingCopy, let body = accountSettings.pendingRecoveryKeyCopy else { return }
+        isSendingPendingCopy = true
+        defer { isSendingPendingCopy = false }
+        
+        guard let copy = try? JSONDecoder().decode(CopyRequestBody.self, from: body) else {
+            forget(body)
+            return
+        }
+        
+        var failedAttempts = 0
+        switch await retrying(&failedAttempts, fetchDefaultKeyID) {
+        case .key(copy.keyID):
+            await send(body, &failedAttempts)
+        case .key, .noKey:
+            MXLog.info("Leveragers: the recovery key of the waiting copy is no longer the account's, forgetting the copy.")
+            forget(body)
+        case .refused, nil:
+            break
         }
     }
     
     // MARK: - Private
     
-    private nonisolated enum Outcome {
-        /// Stored, or refused for good: no more attempts.
-        case done
+    private nonisolated enum Attempt<Answer> {
+        case answered(Answer)
         /// A network error, a timeout, 429 or 5xx: try again later.
         case retry(String)
     }
     
-    private nonisolated enum KeyIDLookup {
-        case found(String)
-        case unavailable(Outcome)
+    private nonisolated enum DefaultKey {
+        case key(String)
+        case noKey
+        case refused
     }
     
-    private nonisolated struct CopyRequestBody: Encodable {
+    private nonisolated struct CopyRequestBody: Codable {
         let keyID: String
         let sealed: SealedRecoveryKey
         
@@ -184,92 +189,82 @@ final class RecoveryKeyEscrow {
         }
     }
     
-    private var homeserverBase: String {
-        var base = homeserverURL.absoluteString
-        while base.hasSuffix("/") {
-            base.removeLast()
+    /// The first real answer, `nil` once the task is cancelled.
+    private func retrying<Answer>(_ failedAttempts: inout Int, _ attempt: () async -> Attempt<Answer>) async -> Answer? {
+        while !Task.isCancelled {
+            switch await attempt() {
+            case .answered(let answer):
+                return answer
+            case .retry(let reason):
+                let delay = failedAttempts < Self.retryDelays.count ? Self.retryDelays[failedAttempts] : Self.laterRetryDelay
+                failedAttempts += 1
+                MXLog.info("Leveragers: recovery key copy not sent (\(reason)), next attempt in \(delay).")
+                await sleep(delay)
+            }
         }
-        return base
+        return nil
     }
     
     /// The id of the account's default secret storage key, read from the server rather than from the SDK's cache:
     /// the SDK has saved the new one before returning it, and the server checks that the copy names the current one.
-    private func fetchDefaultKeyID() async -> KeyIDLookup {
-        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        guard let encodedUserID = userID.addingPercentEncoding(withAllowedCharacters: unreserved),
-              let url = URL(string: "\(homeserverBase)/_matrix/client/v3/user/\(encodedUserID)/account_data/m.secret_storage.default_key") else {
-            MXLog.error("Leveragers: invalid account data URL, recovery key copy not sent.")
-            return .unavailable(.done)
-        }
-        
-        var request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
-        guard authorize(&request) else { return .unavailable(.done) }
-        
-        let data: Data
-        let status: Int
+    private func fetchDefaultKeyID() async -> Attempt<DefaultKey> {
         do {
-            let (responseData, response) = try await session.data(for: request)
-            data = responseData
-            status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        } catch {
-            return .unavailable(.retry("network error"))
-        }
-        
-        switch status {
-        case 200:
-            guard let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let keyID = content["key"] as? String, !keyID.isEmpty else {
-                MXLog.warning("Leveragers: the account has no default secret storage key, recovery key copy not sent.")
-                return .unavailable(.done)
+            let (status, data) = try await requests.accountData("m.secret_storage.default_key")
+            switch status {
+            case 200:
+                guard let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let keyID = content["key"] as? String, !keyID.isEmpty else {
+                    MXLog.warning("Leveragers: the account has no default secret storage key, recovery key copy not sent.")
+                    return .answered(.noKey)
+                }
+                return .answered(.key(keyID))
+            case 429, 500...:
+                return .retry("account data HTTP \(status)")
+            default:
+                MXLog.warning("Leveragers: account data refused (HTTP \(status)), recovery key copy not sent.")
+                return .answered(.refused)
             }
-            return .found(keyID)
-        case 429, 500...:
-            return .unavailable(.retry("account data HTTP \(status)"))
-        default:
-            MXLog.warning("Leveragers: account data refused (HTTP \(status)), recovery key copy not sent.")
-            return .unavailable(.done)
-        }
-    }
-    
-    private func send(_ body: Data) async -> Outcome {
-        guard let url = URL(string: "\(homeserverBase)/_leveragers/keys/v1/recovery-key") else {
-            return .done
-        }
-        
-        var request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        guard authorize(&request) else { return .done }
-        
-        let status: Int
-        do {
-            let (_, response) = try await session.data(for: request)
-            status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        } catch {
+        } catch .network {
             return .retry("network error")
-        }
-        
-        switch status {
-        case 200..<300:
-            MXLog.info("Leveragers: recovery key copy stored (HTTP \(status)).")
-            return .done
-        case 429, 500...:
-            return .retry("HTTP \(status)")
-        default:
-            MXLog.warning("Leveragers: recovery key copy refused (HTTP \(status)): giving up.")
-            return .done
+        } catch {
+            MXLog.warning("Leveragers: recovery key copy not sent: \(error)")
+            return .answered(.refused)
         }
     }
     
-    /// Adds the session's current access token, `false` when there is none (signed out).
-    private func authorize(_ request: inout URLRequest) -> Bool {
-        guard let token = accessToken(), !token.isEmpty else {
-            MXLog.warning("Leveragers: no access token, recovery key copy not sent.")
-            return false
+    private func send(_ body: Data, _ failedAttempts: inout Int) async {
+        if await retrying(&failedAttempts, { await post(body) }) == true {
+            forget(body)
         }
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        return true
+    }
+    
+    /// Whether the server has stored the copy.
+    private func post(_ body: Data) async -> Attempt<Bool> {
+        do {
+            let (status, _) = try await requests.send("POST", "/_leveragers/keys/v1/recovery-key", body: body)
+            switch status {
+            case 200..<300:
+                MXLog.info("Leveragers: recovery key copy stored (HTTP \(status)).")
+                return .answered(true)
+            case 429, 500...:
+                return .retry("HTTP \(status)")
+            default:
+                MXLog.warning("Leveragers: recovery key copy refused (HTTP \(status)): giving up until the next opening.")
+                return .answered(false)
+            }
+        } catch .network {
+            return .retry("network error")
+        } catch {
+            MXLog.warning("Leveragers: recovery key copy not sent: \(error)")
+            return .answered(false)
+        }
+    }
+    
+    /// Unless the copy of a newer key has taken its place.
+    private func forget(_ body: Data) {
+        if accountSettings.pendingRecoveryKeyCopy == body {
+            accountSettings.pendingRecoveryKeyCopy = nil
+        }
     }
 }
 

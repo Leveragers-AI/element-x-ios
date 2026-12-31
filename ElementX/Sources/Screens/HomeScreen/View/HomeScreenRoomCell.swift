@@ -123,8 +123,15 @@ struct HomeScreenRoomCell: View {
                         EmptyView()
                     }
                     
-                    lastMessage
+                    if let workingAgentName = room.workingAgentName, room.lastMessageState == nil, !room.isTombstoned {
+                        agentAtWork(workingAgentName)
+                            .transition(.asymmetric(insertion: .init(SentenceTransition()), removal: .identity))
+                    } else {
+                        lastMessage
+                            .transition(.identity)
+                    }
                 }
+                .animation(SentenceTransition.appearing.disabledDuringTests(), value: room.workingAgentName)
             }
             
             Spacer()
@@ -168,6 +175,18 @@ struct HomeScreenRoomCell: View {
     private var mentionIcon: some View {
         CompoundIcon(\.mention, size: .custom(15), relativeTo: .compound.bodyMD)
             .accessibilityLabel(L10n.a11yNotificationsNewMentions)
+    }
+    
+    /// Leveragers: the agent of the person is working, its dots take the place of the last message.
+    private func agentAtWork(_ name: String) -> some View {
+        HStack(spacing: 6) {
+            Text(name + ":")
+                .font(.compound.bodyMD)
+                .lastMessageFormatting(hasFailed: false)
+            TypingDotsView(size: 4, color: .compound.textSecondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name + L10n.screenRoomTypingNotificationSingularIos)
     }
     
     @ViewBuilder
@@ -233,6 +252,12 @@ struct HomeScreenRoomCell_Previews: PreviewProvider, TestablePreview {
     
     static let lastMessageStateRooms = [makeRoom(lastMessageState: .sending), makeRoom(lastMessageState: .failed)]
     
+    static let workingAgentRoom = {
+        var room = makeRoom()
+        room.workingAgentName = "Kimi"
+        return room
+    }()
+    
     static let roomHeroRooms = [makeRoom(heroes: [.mockDan]), makeRoom(heroes: [.mockErin])]
     
     static var previews: some View {
@@ -261,6 +286,10 @@ struct HomeScreenRoomCell_Previews: PreviewProvider, TestablePreview {
         }
         .previewLayout(.sizeThatFits)
         .previewDisplayName("Last Message State")
+        
+        HomeScreenRoomCell(room: workingAgentRoom, isSelected: false, mediaProvider: MediaProviderMock(.init())) { _ in }
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("Agent At Work")
         
         VStack(spacing: 0) {
             ForEach(roomHeroRooms) { room in

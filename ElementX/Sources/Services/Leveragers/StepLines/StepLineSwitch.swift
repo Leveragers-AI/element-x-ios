@@ -25,7 +25,9 @@ final class StepLineSwitch {
     
     static func shared(for userSession: UserSessionProtocol) -> StepLineSwitch {
         let clientProxy = userSession.clientProxy
-        if let current, current.clientProxy === clientProxy { return current.switch }
+        if let current, current.clientProxy === clientProxy {
+            return current.switch
+        }
         let new = StepLineSwitch(userID: clientProxy.userID) { [weak clientProxy] in
             clientProxy?.spaceService.topLevelSpacesPublisher.value.map(\.id) ?? []
         } event: { [weak clientProxy] in
@@ -43,7 +45,9 @@ final class StepLineSwitch {
     
     /// The main agent that says it is on, `nil` when it is off or was never told.
     func mainAgent() async -> AgentAccount? {
-        if let known, Date().timeIntervalSince(known.date) < Self.readingInterval { return known.mainAgent }
+        if let known, Date().timeIntervalSince(known.date) < Self.readingInterval {
+            return known.mainAgent
+        }
         let spaceIDs = spaceIDs()
         var isCertain = !spaceIDs.isEmpty
         for spaceID in spaceIDs {

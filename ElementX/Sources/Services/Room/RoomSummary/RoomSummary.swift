@@ -57,6 +57,8 @@ nonisolated struct RoomSummary {
     let isFavourite: Bool
     let isTombstoned: Bool
     var isLowPriority = false
+    /// Leveragers: to know when an agent at work has written.
+    var lastMessageSenderID: String?
     
     var hasUnreadMessages: Bool {
         unreadMessagesCount > 0

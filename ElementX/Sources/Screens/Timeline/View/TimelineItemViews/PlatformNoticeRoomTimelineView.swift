@@ -14,6 +14,16 @@ struct PlatformNoticeRoomTimelineView: View {
     
     let timelineItem: PlatformNoticeRoomTimelineItem
     
+    /// Kept out of the bubble, which VoiceOver reads from a copy of its content.
+    @State private var secret: PlatformNoticeSecretModel?
+    
+    init(timelineItem: PlatformNoticeRoomTimelineItem) {
+        self.timelineItem = timelineItem
+        if case .secret(let secret) = timelineItem.notice.kind {
+            _secret = State(initialValue: .init(secret: secret))
+        }
+    }
+    
     var body: some View {
         TimelineStyler(timelineItem: timelineItem) {
             PlatformNoticeCard(notice: timelineItem.notice,
@@ -23,8 +33,10 @@ struct PlatformNoticeRoomTimelineView: View {
                                               // The members may load after the messages, the name then shows up.
                                               reader: .init(personID: timelineItem.notice.personID,
                                                             ownUserID: context.viewState.ownUserID,
-                                                            members: context.viewState.members)))
+                                                            members: context.viewState.members)),
+                               secret: secret)
         }
+        .task { await secret?.waitForExpiry() }
     }
 }
 
@@ -34,12 +46,13 @@ struct PlatformNoticeCard: View {
     
     let notice: PlatformNotice
     let wording: PlatformNoticeWording
+    var secret: PlatformNoticeSecretModel?
     
     @ScaledMetric(relativeTo: .subheadline) private var secondaryFontSize: CGFloat = 14
     @ScaledMetric(relativeTo: .subheadline) private var iconScale: CGFloat = 1
     
     private var hasButton: Bool {
-        wording.action != nil
+        wording.action != nil || secret != nil
     }
     
     private var shape: RoundedRectangle {
@@ -60,6 +73,10 @@ struct PlatformNoticeCard: View {
             
             if let action = wording.action {
                 button(action)
+            }
+            
+            if let secret {
+                PlatformNoticeSecretView(model: secret)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -125,7 +142,7 @@ struct PlatformNoticeCard: View {
     }
 }
 
-private struct PlatformNoticeButtonStyle: ButtonStyle {
+struct PlatformNoticeButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
@@ -146,6 +163,7 @@ private struct PlatformNoticeIcon: View {
         case .claudeRestored, .usageRestored: "check"
         case .messageHeld: "hourglass"
         case .messageUnread, .messageFailed: "message"
+        case .secret: "key"
         }
     }
     
@@ -153,7 +171,7 @@ private struct PlatformNoticeIcon: View {
         switch kind {
         case .appShared(_, let app, _, _, _): .app(hue: PlatformNoticeAppStyle.hue(for: app))
         case .skillShared: .blue
-        case .keyRequest, .connectRequest: .neutral
+        case .keyRequest, .connectRequest, .secret: .neutral
         case .integrationBroken, .claudeLogin, .usageLimit, .messageHeld, .messageUnread, .messageFailed: .amber
         case .claudeRestored, .usageRestored: .green
         }

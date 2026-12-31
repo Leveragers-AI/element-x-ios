@@ -8,6 +8,7 @@
 
 import Combine
 @testable import ElementX
+import MatrixRustSDKMocks
 import SwiftUI
 import Testing
 
@@ -15,6 +16,7 @@ import Testing
 struct UserSessionFlowCoordinatorTests {
     private var userSessionFlowCoordinator: UserSessionFlowCoordinator!
     private var rootCoordinator: NavigationRootCoordinator!
+    private let secureBackupController = SecureBackupControllerMock(.init())
     private let userIndicatorController: UserIndicatorControllerMock
     private let stateMachineFactory = PublishedStateMachineFactory()
     
@@ -23,6 +25,8 @@ struct UserSessionFlowCoordinatorTests {
     private let loadingStateSubject: CurrentValueSubject<ClientProxyLoadingState, Never> = .init(.notLoading)
     private let elementCallService = ElementCallServiceMock(.init())
     private let networkMonitor = NetworkMonitorMock(.init())
+    private let voiceMessageRecorder = VoiceMessageRecorderMock()
+    private let voiceMessageDrafts: VoiceMessageDrafts
     private var tabCoordinator: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>? {
         rootCoordinator?.rootCoordinator as? NavigationTabCoordinator
     }
@@ -45,6 +49,7 @@ struct UserSessionFlowCoordinatorTests {
         let clientProxy = ClientProxyMock(.init(userID: "hi@bob", deviceID: "call-device-id", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
         clientProxy.homeserverReachabilityPublisher = homeserverReachabilitySubject.asCurrentValuePublisher()
         clientProxy.loadingStatePublisher = loadingStateSubject.asCurrentValuePublisher()
+        clientProxy.secureBackupController = secureBackupController
         
         networkMonitor.reachabilityPublisher = networkReachabilitySubject.asCurrentValuePublisher()
         let appMediator = AppMediatorMock(.init())
@@ -52,6 +57,9 @@ struct UserSessionFlowCoordinatorTests {
         
         userIndicatorController = UserIndicatorControllerMock()
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, elementCallService: elementCallService))
+        voiceMessageRecorder.isRecording = false
+        voiceMessageDrafts = VoiceMessageDrafts { [voiceMessageRecorder] _, _ in voiceMessageRecorder }
+        userSession.voiceMessageDrafts = voiceMessageDrafts
         
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),
@@ -84,6 +92,15 @@ struct UserSessionFlowCoordinatorTests {
     mutating func settingsPresentation() async throws {
         try await process(route: .settings, expectedUserSessionState: .settingsScreen)
         #expect((tabCoordinator?.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SettingsScreenCoordinator)
+    }
+    
+    @Test("Leveragers: the chat backup route stops at the settings, the page about the recovery key isn't shown")
+    mutating func chatBackupSettingsRoute() async throws {
+        try await process(route: .chatBackupSettings, expectedUserSessionState: .settingsScreen)
+        let settingsStack = try #require(tabCoordinator?.sheetCoordinator as? NavigationStackCoordinator)
+        #expect(settingsStack.rootCoordinator is SettingsScreenCoordinator)
+        #expect(settingsStack.stackCoordinators.isEmpty)
+        #expect(settingsStack.sheetCoordinator == nil)
     }
     
     @Test("The room route presents the room")
@@ -157,6 +174,85 @@ struct UserSessionFlowCoordinatorTests {
         #expect(detailNavigationStack?.rootCoordinator is RoomScreenCoordinator)
         #expect(tabCoordinator?.sheetCoordinator == nil)
         #expect(chatsSplitCoordinator?.sheetCoordinator == nil, "The media upload sheet shouldn't be shown when sharing text.")
+    }
+    
+    // MARK: Signing out
+    
+    @Test("Leveragers: signing out stops when the messages' keys couldn't be sent")
+    mutating func signOutWithoutBackup() async throws {
+        struct Offline: Error { }
+        let encryption = EncryptionSDKMock()
+        encryption.backupStateListenerListenerReturnValue = TaskHandleSDKMock()
+        encryption.recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
+        encryption.waitForBackupUploadSteadyStateProgressListenerThrowableError = Offline()
+        let offlineController = SecureBackupController(encryption: encryption)
+        secureBackupController.sendPendingBackupClosure = { await offlineController.sendPendingBackup() }
+        
+        let signedOut = deferFailure(userSessionFlowCoordinator.actionsPublisher, timeout: .seconds(1)) { $0.isLogout }
+        try await confirmSignOut()
+        try await signedOut.fulfill()
+        #expect(secureBackupController.sendPendingBackupCallsCount == 1)
+        #expect(rootCoordinator.alertInfo?.title == LeveragersL10n.signOutUnsavedTitle)
+    }
+    
+    @Test("Leveragers: signing out goes on by itself once everything is saved")
+    mutating func signOutWhenSaved() async throws {
+        let signedOut = deferFulfillment(userSessionFlowCoordinator.actionsPublisher) { $0.isLogout }
+        try await confirmSignOut()
+        try await signedOut.fulfill()
+        
+        #expect(secureBackupController.sendPendingBackupCallsCount == 1)
+        #expect(rootCoordinator.alertInfo == nil)
+        #expect(signingOutIndicatorIDs.count == 1)
+    }
+    
+    @Test("Leveragers: signing out with something not saved asks first, and obeys", arguments: [true, false])
+    mutating func signOutWhenNotSaved(signsOutAnyway: Bool) async throws {
+        secureBackupController.sendPendingBackupReturnValue = false
+        
+        let warning = deferFulfillment(rootCoordinator.observe(\.alertInfo?.id)) { $0 != nil }
+        try await confirmSignOut()
+        try await warning.fulfill()
+        
+        let alertInfo = try #require(rootCoordinator.alertInfo)
+        #expect(alertInfo.title == LeveragersL10n.signOutUnsavedTitle)
+        #expect(alertInfo.message == LeveragersL10n.signOutUnsavedMessage)
+        #expect(alertInfo.primaryButton.title == LeveragersL10n.signOutUnsavedSubmit)
+        #expect(alertInfo.secondaryButton?.title == LeveragersL10n.signOutUnsavedStay)
+        try expectNoSigningOutIndicator()
+        
+        if signsOutAnyway {
+            let signedOut = deferFulfillment(userSessionFlowCoordinator.actionsPublisher) { $0.isLogout }
+            alertInfo.primaryButton.action?()
+            try await signedOut.fulfill()
+        } else {
+            let signedOut = deferFailure(userSessionFlowCoordinator.actionsPublisher, timeout: .milliseconds(500)) { $0.isLogout }
+            alertInfo.secondaryButton?.action?()
+            try await signedOut.fulfill()
+        }
+        #expect(secureBackupController.sendPendingBackupCallsCount == 1, "Not a second wait.")
+    }
+    
+    @Test("Leveragers: a room opened while signing out doesn't lose the request, nor leaves the indicator on screen")
+    mutating func signOutWhileOpeningRoom() async throws {
+        let (gate, gateContinuation) = AsyncStream<Void>.makeStream()
+        secureBackupController.sendPendingBackupClosure = {
+            for await _ in gate {
+                break
+            }
+            return false
+        }
+        
+        try await confirmSignOut()
+        #expect(signingOutIndicatorIDs.count == 1)
+        try await process(route: .room(roomID: "1", via: []), expectedChatsState: .roomList(detailState: .room(roomID: "1")))
+        #expect(tabCoordinator?.sheetCoordinator == nil)
+        #expect(rootCoordinator.alertInfo == nil)
+        
+        let warning = deferFulfillment(rootCoordinator.observe(\.alertInfo?.id)) { $0 != nil }
+        gateContinuation.yield()
+        try await warning.fulfill()
+        try expectNoSigningOutIndicator()
     }
     
     // MARK: Indicators
@@ -264,6 +360,15 @@ struct UserSessionFlowCoordinatorTests {
     
     // MARK: - Helpers
     
+    /// Opens the settings, taps "Sign out" and confirms.
+    private func confirmSignOut() async throws {
+        try await process(route: .settings, expectedUserSessionState: .settingsScreen)
+        let settingsStack = try #require(tabCoordinator?.sheetCoordinator as? NavigationStackCoordinator)
+        let context = try #require(settingsStack.rootCoordinator as? SettingsScreenCoordinator).viewModel.context
+        context.send(viewAction: .logout)
+        try #require(context.alertInfo).primaryButton.action?()
+    }
+    
     private func process(route: AppRoute,
                          expectedUserSessionState: UserSessionFlowCoordinator.State? = nil,
                          expectedChatsState: ChatsTabFlowCoordinatorStateMachine.State? = nil) async throws {
@@ -315,6 +420,36 @@ struct UserSessionFlowCoordinatorTests {
         withExtendedLifetime(previousDetailRootCoordinator) { }
     }
     
+    @Test
+    func unsentVoiceMessageOpensItsRoom() async throws {
+        voiceMessageRecorder.recordingURL = URL(filePath: "/voice-message.m4a")
+        voiceMessageRecorder.sendVoiceMessageTimelineControllerAudioConverterInReplyToEventIDReturnValue = .failure(.failedSendingVoiceMessage)
+        let draft = voiceMessageDrafts.draft(for: .init(roomID: "1", threadRootEventID: nil), mediaPlayerProvider: MediaPlayerProviderMock())
+        _ = await draft.send(timelineController: TimelineControllerMock(.init()), audioConverter: AudioConverterMock(), inReplyToEventID: nil)
+        
+        let alertInfo = try #require(rootCoordinator.alertInfo)
+        #expect(alertInfo.title == LeveragersL10n.voiceMessageUnsentTitle)
+        
+        let splitCoordinator = try #require(chatsSplitCoordinator)
+        let deferred = deferFulfillment(splitCoordinator.observe(\.detailRootCoordinatorID)) { $0 != nil }
+        alertInfo.primaryButton.action?()
+        try await deferred.fulfill()
+        #expect(detailNavigationStack?.rootCoordinator is RoomScreenCoordinator)
+    }
+    
+    private var signingOutIndicatorIDs: [String] {
+        userIndicatorController
+            .submitIndicatorDelayReceivedInvocations
+            .map(\.indicator)
+            .filter { $0.title == LeveragersL10n.signOutInProgress }
+            .map(\.id)
+    }
+    
+    private func expectNoSigningOutIndicator() throws {
+        let id = try #require(signingOutIndicatorIDs.last)
+        #expect(userIndicatorController.retractIndicatorWithIdReceivedInvocations.contains(id))
+    }
+    
     /// Other services retract indicators, so this filters based on the reachability ID.
     private var retractReachabilityIndicatorCallsCount: Int {
         userIndicatorController
@@ -328,5 +463,14 @@ struct UserSessionFlowCoordinatorTests {
             .retractIndicatorWithIdReceivedInvocations
             .filter { $0 == "StaleDataIndicator" }
             .count
+    }
+}
+
+private extension UserSessionFlowCoordinatorAction {
+    var isLogout: Bool {
+        switch self {
+        case .logout: true
+        default: false
+        }
     }
 }

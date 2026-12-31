@@ -13,6 +13,7 @@ struct ThreadTimelineScreen: View {
     @ObservedObject private var context: ThreadTimelineScreenViewModelType.Context
     @ObservedObject private var timelineContext: TimelineViewModelType.Context
     private let composerToolbar: ComposerToolbar
+    @Environment(\.isCovered) private var isCovered // Leveragers
     
     init(context: ThreadTimelineScreenViewModelType.Context,
          timelineContext: TimelineViewModelType.Context,
@@ -24,6 +25,9 @@ struct ThreadTimelineScreen: View {
     
     var body: some View {
         TimelineView(timelineContext: timelineContext)
+            .onChange(of: isCovered || context.mediaPreviewViewModel != nil, initial: true) { _, isCovered in
+                timelineContext.send(viewAction: .coveredChanged(isCovered: isCovered))
+            }
             .background(.compound.bgCanvasDefault)
             .toolbarRole(RoomHeaderView.toolbarRole)
             .fixesTitleViewOnCancelledPop()
@@ -47,6 +51,7 @@ struct ThreadTimelineScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     composer
+                        .staysBelowCallPill() // Leveragers Voice
                         .padding(.top, 8)
                         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
                         .environmentObject(timelineContext)

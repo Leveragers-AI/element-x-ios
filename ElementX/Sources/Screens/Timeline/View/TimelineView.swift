@@ -163,6 +163,10 @@ struct TimelineViewRepresentable: UIViewControllerRepresentable {
         
         /// Updates the specified table view's properties from the current view state.
         func update(tableViewController: TimelineTableViewController) {
+            if tableViewController.isCovered != context.viewState.isCovered {
+                // Must come before timelineItemsDictionary too, for what arrives along with it.
+                tableViewController.isCovered = context.viewState.isCovered
+            }
             if tableViewController.isSwitchingTimelines != context.viewState.timelineState.isSwitchingTimelines {
                 // Must come before timelineItemsDictionary in order to disable animations.
                 tableViewController.isSwitchingTimelines = context.viewState.timelineState.isSwitchingTimelines

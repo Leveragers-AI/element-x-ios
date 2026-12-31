@@ -84,11 +84,14 @@ private struct VoiceCallPillLayer: View {
     let onExpand: () -> Void
     let onHangUp: () -> Void
     
+    private let callState = VoiceCallState.shared
+    
     var body: some View {
         CallPillOverlay(model: model,
                         agentName: presentation.agentName,
                         agentAvatar: presentation.agentAvatar,
                         startedAt: model.callStartedAt,
+                        composerTop: callState.composerTops.values.min(),
                         portraitNamespace: presentation.portraitNamespace,
                         onExpand: onExpand,
                         onHangUp: onHangUp)

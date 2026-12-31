@@ -12643,6 +12643,79 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
             return generateRecoveryKeyWithPassphraseReturnValue
         }
     }
+    //MARK: - finishRecoverySetup
+
+    private let finishRecoverySetupCallsCountLock = NSLock()
+    private nonisolated(unsafe) var finishRecoverySetupUnderlyingCallsCount = 0
+    var finishRecoverySetupCallsCount: Int {
+        get { finishRecoverySetupCallsCountLock.withLock { finishRecoverySetupUnderlyingCallsCount } }
+        set { finishRecoverySetupCallsCountLock.withLock { finishRecoverySetupUnderlyingCallsCount = newValue } }
+    }
+    var finishRecoverySetupCalled: Bool {
+        return finishRecoverySetupCallsCount > 0
+    }
+
+    private let finishRecoverySetupReturnValueLock = NSLock()
+    private nonisolated(unsafe) var finishRecoverySetupUnderlyingReturnValue: Result<Void, SecureBackupControllerError>!
+    var finishRecoverySetupReturnValue: Result<Void, SecureBackupControllerError>! {
+        get { finishRecoverySetupReturnValueLock.withLock { finishRecoverySetupUnderlyingReturnValue } }
+        set { finishRecoverySetupReturnValueLock.withLock { finishRecoverySetupUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var finishRecoverySetupClosure: (() async -> Result<Void, SecureBackupControllerError>)?
+
+    @concurrent func finishRecoverySetup() async -> Result<Void, SecureBackupControllerError> {
+        finishRecoverySetupCallsCountLock.withLock { finishRecoverySetupUnderlyingCallsCount += 1 }
+        if let finishRecoverySetupClosure = finishRecoverySetupClosure {
+            return await finishRecoverySetupClosure()
+        } else {
+            return finishRecoverySetupReturnValue
+        }
+    }
+    //MARK: - sendPendingRecoveryKeyCopy
+
+    private let sendPendingRecoveryKeyCopyCallsCountLock = NSLock()
+    private nonisolated(unsafe) var sendPendingRecoveryKeyCopyUnderlyingCallsCount = 0
+    var sendPendingRecoveryKeyCopyCallsCount: Int {
+        get { sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount } }
+        set { sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount = newValue } }
+    }
+    var sendPendingRecoveryKeyCopyCalled: Bool {
+        return sendPendingRecoveryKeyCopyCallsCount > 0
+    }
+    nonisolated(unsafe) var sendPendingRecoveryKeyCopyClosure: (() async -> Void)?
+
+    @concurrent func sendPendingRecoveryKeyCopy() async {
+        sendPendingRecoveryKeyCopyCallsCountLock.withLock { sendPendingRecoveryKeyCopyUnderlyingCallsCount += 1 }
+        await sendPendingRecoveryKeyCopyClosure?()
+    }
+    //MARK: - sendPendingBackup
+
+    private let sendPendingBackupCallsCountLock = NSLock()
+    private nonisolated(unsafe) var sendPendingBackupUnderlyingCallsCount = 0
+    var sendPendingBackupCallsCount: Int {
+        get { sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount } }
+        set { sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount = newValue } }
+    }
+    var sendPendingBackupCalled: Bool {
+        return sendPendingBackupCallsCount > 0
+    }
+
+    private let sendPendingBackupReturnValueLock = NSLock()
+    private nonisolated(unsafe) var sendPendingBackupUnderlyingReturnValue: Bool!
+    var sendPendingBackupReturnValue: Bool! {
+        get { sendPendingBackupReturnValueLock.withLock { sendPendingBackupUnderlyingReturnValue } }
+        set { sendPendingBackupReturnValueLock.withLock { sendPendingBackupUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var sendPendingBackupClosure: (() async -> Bool)?
+
+    @concurrent func sendPendingBackup() async -> Bool {
+        sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount += 1 }
+        if let sendPendingBackupClosure = sendPendingBackupClosure {
+            return await sendPendingBackupClosure()
+        } else {
+            return sendPendingBackupReturnValue
+        }
+    }
     //MARK: - confirmRecoveryKey
 
     private let confirmRecoveryKeyCallsCountLock = NSLock()
@@ -16934,6 +17007,11 @@ nonisolated class UserSessionMock: UserSessionProtocol, @unchecked Sendable {
         set(value) { underlyingVoiceMessageMediaManager = value }
     }
     nonisolated(unsafe) var underlyingVoiceMessageMediaManager: VoiceMessageMediaManagerProtocol!
+    var voiceMessageDrafts: VoiceMessageDrafts {
+        get { return underlyingVoiceMessageDrafts }
+        set(value) { underlyingVoiceMessageDrafts = value }
+    }
+    nonisolated(unsafe) var underlyingVoiceMessageDrafts: VoiceMessageDrafts!
     var liveLocationService: LiveLocationServiceProtocol {
         get { return underlyingLiveLocationService }
         set(value) { underlyingLiveLocationService = value }
@@ -17275,6 +17353,37 @@ nonisolated class VoiceMessageRecorderMock: VoiceMessageRecorderProtocol, @unche
     }
     nonisolated(unsafe) var underlyingActions: AnyPublisher<VoiceMessageRecorderAction, Never>!
 
+    //MARK: - use
+
+    private let useCallsCountLock = NSLock()
+    private nonisolated(unsafe) var useUnderlyingCallsCount = 0
+    var useCallsCount: Int {
+        get { useCallsCountLock.withLock { useUnderlyingCallsCount } }
+        set { useCallsCountLock.withLock { useUnderlyingCallsCount = newValue } }
+    }
+    var useCalled: Bool {
+        return useCallsCount > 0
+    }
+    private let useReceivedMediaPlayerProviderLock = NSLock()
+    private nonisolated(unsafe) var useUnderlyingReceivedMediaPlayerProvider: MediaPlayerProviderProtocol?
+    var useReceivedMediaPlayerProvider: MediaPlayerProviderProtocol? {
+        get { useReceivedMediaPlayerProviderLock.withLock { useUnderlyingReceivedMediaPlayerProvider } }
+        set { useReceivedMediaPlayerProviderLock.withLock { useUnderlyingReceivedMediaPlayerProvider = newValue } }
+    }
+    private let useReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var useUnderlyingReceivedInvocations: [MediaPlayerProviderProtocol] = []
+    var useReceivedInvocations: [MediaPlayerProviderProtocol] {
+        get { useReceivedInvocationsLock.withLock { useUnderlyingReceivedInvocations } }
+        set { useReceivedInvocationsLock.withLock { useUnderlyingReceivedInvocations = newValue } }
+    }
+    nonisolated(unsafe) var useClosure: ((MediaPlayerProviderProtocol) -> Void)?
+
+    func use(_ mediaPlayerProvider: MediaPlayerProviderProtocol) {
+        useCallsCountLock.withLock { useUnderlyingCallsCount += 1 }
+        useReceivedMediaPlayerProvider = mediaPlayerProvider
+        useReceivedInvocationsLock.withLock { useUnderlyingReceivedInvocations.append(mediaPlayerProvider) }
+        useClosure?(mediaPlayerProvider)
+    }
     //MARK: - startRecording
 
     private let startRecordingCallsCountLock = NSLock()

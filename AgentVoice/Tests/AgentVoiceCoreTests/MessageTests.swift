@@ -24,7 +24,8 @@ final class ServerMessageTests: XCTestCase {
         XCTAssertEqual(start, .replyStart(text: "Salut Jane", audio: ReplyAudioFormat(format: "pcm_s16le", rate: 24000, channels: 1), turn: 2))
         XCTAssertEqual(decode(#"{"type":"reply_end","text":"Salut Jane","turn":2}"#), .replyEnd(text: "Salut Jane", turn: 2))
         XCTAssertEqual(decode(#"{"type":"reply_interrupted","turn":2}"#), .replyInterrupted(turn: 2))
-        XCTAssertEqual(decode(#"{"type":"text_delta","text":"Il fait "}"#), .textDelta(text: "Il fait "))
+        XCTAssertEqual(decode(#"{"type":"captions","turn":2,"pieces":[{"at":0,"text":"Il"},{"at":240,"text":" fait","after":"t1"}]}"#),
+                       .captions([.init(at: 0, text: "Il"), .init(at: 240, text: " fait", after: "t1")], turn: 2))
         XCTAssertEqual(decode(#"{"type":"state","state":"tooling"}"#), .state(state: "tooling"))
         XCTAssertEqual(decode(#"{"type":"state","state":"responding"}"#), .state(state: "responding"))
     }

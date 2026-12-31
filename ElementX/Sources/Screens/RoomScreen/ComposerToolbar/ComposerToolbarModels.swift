@@ -36,6 +36,8 @@ enum ComposerToolbarViewModelAction {
     case voiceMessage(ComposerToolbarVoiceMessageAction)
     
     case contentChanged(isEmpty: Bool)
+    /// Leveragers: the composer is ready to show a voice message left in the conversation.
+    case draftLoaded
 }
 
 enum ComposerToolbarViewAction {
@@ -125,8 +127,8 @@ struct ComposerToolbarViewState: BindableState {
             return true
         }
         
-        if case .previewVoiceMessage = composerMode {
-            return false
+        if case .previewVoiceMessage(_, _, let isUploading) = composerMode {
+            return isUploading
         }
         
         if bindings.composerFormattingEnabled {

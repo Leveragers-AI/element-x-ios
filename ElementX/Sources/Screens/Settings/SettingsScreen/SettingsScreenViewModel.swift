@@ -72,7 +72,9 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             .weakAssign(to: \.state.userProfile, on: self)
             .store(in: &cancellables)
         
-        userSession.sessionSecurityStatePublisher
+        // Leveragers: no Encryption row, nor its badge. The page creates, changes and deletes the recovery key.
+        let sessionSecurityState = userSettings.app.hidesRecoveryKey ? nil : userSession.sessionSecurityStatePublisher
+        sessionSecurityState?
             .receive(on: DispatchQueue.main)
             .sink { [weak self] securityState in
                 guard let self else { return }
@@ -144,7 +146,11 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.reportBug)
             
         case .logout:
-            Task { await logout() }
+            if userSettings.app.hidesRecoveryKey {
+                showSignOutConfirmation()
+            } else {
+                Task { await logout() }
+            }
         case .deactivateAccount:
             actionsSubject.send(.deactivateAccount)
             
@@ -219,6 +225,15 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         }
         
         actionsSubject.send(.logout(hasOtherVerifiedDevice: hasOtherVerifiedDevice))
+    }
+    
+    private func showSignOutConfirmation() {
+        state.bindings.alertInfo = .init(id: .signOut,
+                                         title: LeveragersL10n.signOutConfirmationTitle,
+                                         primaryButton: .init(title: LeveragersL10n.signOutConfirmationSubmit, role: .destructive) { [weak self] in
+                                             self?.actionsSubject.send(.signOut)
+                                         },
+                                         secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
     }
     
     // MARK: - Indicators

@@ -81,10 +81,11 @@ struct LeveragersSessionVerificationView: View {
     
     private func challenge(emojis: [SessionVerificationEmoji]) -> some View {
         let isWaiting = context.viewState.isWaiting
+        let isUnanswered = context.viewState.isConfirmationUnanswered
         return VStack(spacing: 0) {
             step(2)
-            title(LeveragersL10n.sessionVerificationCompareTitle,
-                  subtitle: LeveragersL10n.sessionVerificationCompareSubtitle)
+            title(isUnanswered ? LeveragersL10n.sessionVerificationUnconfirmedTitle : LeveragersL10n.sessionVerificationCompareTitle,
+                  subtitle: isUnanswered ? LeveragersL10n.sessionVerificationUnconfirmedSubtitle : LeveragersL10n.sessionVerificationCompareSubtitle)
             
             LazyVGrid(columns: emojiColumns, spacing: 8) {
                 // By position: the same symbol can come twice.
@@ -95,24 +96,36 @@ struct LeveragersSessionVerificationView: View {
             .padding(.top, 24)
             .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.emojiWrapper)
             
-            VStack(spacing: 10) {
-                Button {
-                    context.send(viewAction: .accept)
-                } label: {
-                    Text(isWaiting ? LeveragersL10n.sessionVerificationWaitingStatus : LeveragersL10n.sessionVerificationMatch)
+            if isUnanswered {
+                Button(LeveragersL10n.sessionVerificationResend) {
+                    context.send(viewAction: .resendRequest)
                 }
                 .buttonStyle(.leveragersPrimary)
-                .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.acceptChallenge)
-                
-                Button(LeveragersL10n.sessionVerificationNoMatch) {
-                    context.send(viewAction: .decline)
-                }
-                .buttonStyle(.leveragersSecondary)
-                .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.declineChallenge)
+                .padding(.top, 28)
+            } else {
+                challengeButtons(isWaiting: isWaiting)
             }
-            .disabled(isWaiting)
-            .padding(.top, 28)
         }
+    }
+    
+    private func challengeButtons(isWaiting: Bool) -> some View {
+        VStack(spacing: 10) {
+            Button {
+                context.send(viewAction: .accept)
+            } label: {
+                Text(isWaiting ? LeveragersL10n.sessionVerificationWaitingStatus : LeveragersL10n.sessionVerificationMatch)
+            }
+            .buttonStyle(.leveragersPrimary)
+            .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.acceptChallenge)
+            
+            Button(LeveragersL10n.sessionVerificationNoMatch) {
+                context.send(viewAction: .decline)
+            }
+            .buttonStyle(.leveragersSecondary)
+            .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.declineChallenge)
+        }
+        .disabled(isWaiting)
+        .padding(.top, 28)
     }
     
     private func retry(title: String, subtitle: String) -> some View {

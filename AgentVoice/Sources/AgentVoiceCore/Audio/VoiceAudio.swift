@@ -110,6 +110,8 @@ final class VoiceAudio: @unchecked Sendable {
     private let realPauseMin = 0.15
     private let longSpeechMin = 5.0
     private var loudCount = 0
+    /// Dans la phrase en cours, quelqu'un a parlé plus fort que l'écho de l'agent.
+    private var heardAVoice = false
     private var candidateCount = 0
     private let onsetMin = 0.12
     private var speechBeforeAssistant: Int?
@@ -126,10 +128,16 @@ final class VoiceAudio: @unchecked Sendable {
     private var _streamEnded = false
     private var _playedFrames: AVAudioFramePosition = 0
     private var _countingPlayback = false
+    private var _clock = PlaybackClock()
+    /// Une lecture arrêtée rend encore ses tampons, après coup : ils ne comptent pas dans la suivante.
+    private var _playback = 0
+    private var _finished = false
     private var _bargeInReadyAt: Double?
     private var _bargeInArmedNotified = false
     private var _awaitingFirstSound = false
     private var _assistantHeard = false
+    private var _forgetsGreeting = false
+    private var _greetingFadesUntil = 0.0
     private var _echoSettled = false
     private var _cut: AgentCut
     private var _voice = Voice(rank: 1)
@@ -169,6 +177,14 @@ final class VoiceAudio: @unchecked Sendable {
                 _bargeInReadyAt = nil
                 _awaitingFirstSound = false
             }
+        }
+    }
+    
+    /// L'accueil vient de finir de jouer : son écho n'est pas une phrase, ce que la personne dit en est une.
+    func greetingEnded() {
+        lock.withLock {
+            _forgetsGreeting = true
+            _greetingFadesUntil = now() + AgentCut.echoTail
         }
     }
     
@@ -346,7 +362,7 @@ final class VoiceAudio: @unchecked Sendable {
         lock.withLock { _pttActive }
     }
     
-    private var playbackPending: Bool {
+    var playbackPending: Bool {
         lock.withLock { _pendingPlayback > 0 }
     }
     
@@ -446,8 +462,8 @@ final class VoiceAudio: @unchecked Sendable {
         engine.inputNode.removeTap(onBus: 0)
         acceptingAudio = false
         lock.withLock { _countingPlayback = false }
+        forgetPlayback()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
         cancelTranscriptionSegment()
         resetUtterance()
@@ -524,7 +540,10 @@ final class VoiceAudio: @unchecked Sendable {
     // MARK: - Lecture (PCM s16le 24 kHz streamé)
     
     func enqueue(_ chunk: Data) {
-        guard running, acceptingAudio, startPlayer() else { return }
+        guard running, acceptingAudio, startPlayer() else {
+            lock.withLock { _clock.skip(Double(chunk.count) / 48) }
+            return
+        }
         var data = playLeftover
         data.append(chunk)
         let usable = data.count - (data.count % 2)
@@ -569,11 +588,17 @@ final class VoiceAudio: @unchecked Sendable {
         }
         notifyOutputLevel(0, audibleAt: playCursor, now: now, gen: gen, onlyIfLastAt: playCursor)
         
-        lock.withLock { _pendingPlayback += 1 }
+        let playback = lock.withLock {
+            _pendingPlayback += 1
+            _clock.schedule(Double(frames) / outSR * 1000, at: start)
+            return _playback
+        }
         agentPlays(levels, from: start)
         player.scheduleBuffer(buf, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             guard let self else { return }
             let finished = self.lock.withLock { () -> Bool in
+                guard playback == self._playback else { return false }
+                self._clock.firstEnded(at: self.now())
                 if self._pendingPlayback > 0 {
                     self._pendingPlayback -= 1
                 }
@@ -583,6 +608,7 @@ final class VoiceAudio: @unchecked Sendable {
                 let done = self._pendingPlayback == 0 && self._streamEnded
                 if done {
                     self._streamEnded = false
+                    self._finished = true
                 }
                 return done
             }
@@ -605,6 +631,11 @@ final class VoiceAudio: @unchecked Sendable {
     
     var playedMs: Double {
         lock.withLock { Double(_playedFrames) / playFormat.sampleRate * 1000 }
+    }
+    
+    /// Ce qui s'est entendu de l'agent depuis le début de sa réponse, tampon en cours compris.
+    var heardMs: Double {
+        lock.withLock { _clock.heard(at: now()) }
     }
     
     private func notifyOutputLevel(_ level: Float, audibleAt when: Double,
@@ -638,11 +669,33 @@ final class VoiceAudio: @unchecked Sendable {
         onOutputLevel?(0)
     }
     
+    /// À appeler avant d'arrêter le lecteur : il rend alors ses tampons, qui passeraient pour la fin de la suite.
+    private func forgetPlayback() {
+        lock.withLock {
+            _pendingPlayback = 0; _clock = PlaybackClock(); _playback += 1; _streamEnded = false; _finished = false
+            _assistantHeard = false; _cut.agentStops()
+        }
+    }
+    
+    /// `onPlaybackFinished` arrive un peu après coup. Vrai si, depuis, rien d'autre n'a commencé à se jouer.
+    func takePlaybackFinished() -> Bool {
+        lock.withLock {
+            defer { _finished = false }
+            return _finished
+        }
+    }
+    
+    /// Une autre réponse se met derrière celle qui joue : la fin de la première n'est plus la fin.
+    func expectMoreSound() {
+        lock.withLock { _streamEnded = false; _finished = false }
+    }
+    
     func beginPlayback() {
         acceptingAudio = true
         resetPlaybackLevel()
+        forgetPlayback()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _playedFrames = 0; _countingPlayback = true; _assistantHeard = false; _cut.agentStops() }
+        lock.withLock { _playedFrames = 0; _countingPlayback = true }
         playLeftover.removeAll()
         guard running else { return }
         startPlayer()
@@ -666,8 +719,8 @@ final class VoiceAudio: @unchecked Sendable {
         acceptingAudio = false
         lock.withLock { _countingPlayback = false }
         resetPlaybackLevel()
+        forgetPlayback()
         player.stop()
-        lock.withLock { _pendingPlayback = 0; _streamEnded = false; _assistantHeard = false; _cut.agentStops() }
         playLeftover.removeAll()
     }
     
@@ -677,6 +730,7 @@ final class VoiceAudio: @unchecked Sendable {
             let done = _pendingPlayback == 0
             if done {
                 _streamEnded = false
+                _finished = true
             }
             return done
         }
@@ -722,7 +776,16 @@ final class VoiceAudio: @unchecked Sendable {
         onLevel?(Float(rms))
         refreshBargeInArmed()
         
-        let speaking = rms >= config.threshold
+        let greeting = lock.withLock {
+            defer { _forgetsGreeting = false }
+            return (isOver: _forgetsGreeting, fades: now() < _greetingFadesUntil)
+        }
+        if greeting.isOver, !heardAVoice {
+            cancelTranscriptionSegment()
+            resetUtterance()
+        }
+        // Tant que la pièce résonne de l'accueil, il faut une voix pour commencer une phrase.
+        let speaking = rms >= (greeting.fades && !isSpeaking ? max(config.threshold, levels.threshold) : config.threshold)
         
         if assistantHeard {
             if speechBeforeAssistant == nil {
@@ -771,6 +834,9 @@ final class VoiceAudio: @unchecked Sendable {
             lock.withLock { _voice.hears(levels, speech: Double(speechCount) / sr) }
             if rms >= levels.threshold {
                 loudCount += samples.count
+                if knowsLoudspeaker, Double(loudCount) / sr >= config.bargeInOnset {
+                    heardAVoice = true
+                }
             } else {
                 loudCount = 0
             }
@@ -915,6 +981,7 @@ final class VoiceAudio: @unchecked Sendable {
         let endedAt = now() - Double(silenceCount) / sr
         isSpeaking = false; silenceCount = 0; speechCount = 0
         loudCount = 0
+        heardAVoice = false
         candidateCount = 0
         speechSinceRealPause = 0
         speechBeforeAssistant = nil
@@ -948,7 +1015,8 @@ final class VoiceAudio: @unchecked Sendable {
                 : "aucun son encore joué de son côté"
             log.info("flush GARDÉ alors que l'assistant a la parole — \(why, privacy: .public)")
         }
-        let data = (enough && !isEcho) ? WavEncoder.wav(fromInt16: utterance.samples) : nil
+        // Trop court pour une phrase, sauf si des mots y sont reconnus.
+        let data = ((enough || segmentActive) && !isEcho) ? WavEncoder.wav(fromInt16: utterance.samples) : nil
         let hadSegment = segmentActive
         let hadStream = streamActive
         let dropped = data == nil && overAgent ? crossTalk(.dropped) : nil
@@ -982,7 +1050,9 @@ final class VoiceAudio: @unchecked Sendable {
                     onUtteranceText(text, data)
                 case .nothing:
                     log.info("PIPE 2/5 finishSegment — aucun mot")
-                    onUtteranceText(nil, data)
+                    onUtteranceText(nil, enough ? data : Data())
+                case .failed where !enough:
+                    onUtteranceText(nil, Data())
                 case .failed:
                     // Comme sans transcription sur l'appareil : personne ne sait si c'était une phrase.
                     log.info("PIPE 2/5 finishSegment — échec → audio brut")

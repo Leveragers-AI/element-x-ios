@@ -13,6 +13,7 @@ import MatrixRustSDK
 import Testing
 
 @MainActor
+// swiftlint:disable:next type_body_length
 final class TimelineViewModelTests {
     var cancellables = Set<AnyCancellable>()
     
@@ -1001,18 +1002,18 @@ final class TimelineViewModelTests {
         }
     }
     
-    @Test("Nothing is read behind the side panel, until the conversation is back")
-    func receiveBehindSidePanel() async {
+    @Test("Nothing is read while something covers the conversation, until it's back")
+    func receiveWhileCovered() async {
         let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
         let timelineController = TimelineControllerMock(.init(timelineItems: [items[0]]))
         let viewModel = makeViewModel(timelineController: timelineController)
         
-        viewModel.process(viewAction: .sidePanelChanged(isOpen: true))
+        viewModel.process(viewAction: .coveredChanged(isCovered: true))
         #expect(!viewModel.hasUnseenItems)
         
         await waitForConfirmation("No receipt is sent", expectedCount: 0, timeout: .seconds(1)) { confirmation in
             timelineController.sendReadReceiptForClosure = { _ in confirmation() }
-            timelineController.timelineItems = items
+            receive(items, in: timelineController)
             viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[1].id))
         }
         #expect(viewModel.hasUnseenItems)
@@ -1022,9 +1023,62 @@ final class TimelineViewModelTests {
                 #expect(itemID == items[1].id)
                 confirmation()
             }
-            viewModel.process(viewAction: .sidePanelChanged(isOpen: false))
+            viewModel.process(viewAction: .coveredChanged(isCovered: false))
+            #expect(viewModel.hasUnseenItems, "Closing the room right away leaves it unread.")
         }
         #expect(!viewModel.hasUnseenItems)
+        
+        let itemIDs = Array(viewModel.context.viewState.timelineState.itemsDictionary.keys)
+        #expect(itemIDs == [items[0].id.uniqueID, UnreadFrom.lineID, items[1].id.uniqueID], "The new messages line is above what arrived.")
+    }
+    
+    @Test("Messages the screen never showed stay unread when leaving", arguments: [(0, true), (1, true), (2, false), (3, false)])
+    func messagesNeverShown(lastVisibleIndex: Int, expected: Bool) async {
+        let change = StateRoomTimelineItem(id: .randomEvent, body: "Bob joined", timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: .init(id: "@bob:server.com"))
+        let items: [RoomTimelineItemProtocol] = [TextRoomTimelineItem(text: "First", sender: "alice"),
+                                                 TextRoomTimelineItem(text: "Second", sender: "alice"),
+                                                 TextRoomTimelineItem(text: "Third", sender: "alice"),
+                                                 change,
+                                                 TextRoomTimelineItem(text: "Mine", sender: "bob")]
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        
+        for index in [lastVisibleIndex, 0] {
+            await waitForConfirmation("The receipt is sent") { confirmation in
+                timelineController.sendReadReceiptForClosure = { _ in confirmation() }
+                viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[index].id))
+            }
+        }
+        #expect(viewModel.hasMessagesNeverShown == expected, "Scrolling back up doesn't change what was shown.")
+    }
+    
+    @Test("Leaving before anything is shown depends on what the room has to read", arguments: [0, 2])
+    func nothingShown(unreadMessagesCount: Int) {
+        let roomInfo = RoomInfoProxyMock(JoinedRoomProxyMockConfiguration())
+        roomInfo.unreadMessagesCount = UInt(unreadMessagesCount)
+        let roomProxy = JoinedRoomProxyMock(.init())
+        roomProxy.infoPublisher = CurrentValueSubject<RoomInfoProxyProtocol, Never>(roomInfo).asCurrentValuePublisher()
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: TimelineControllerMock(.init()))
+        #expect(viewModel.hasMessagesNeverShown == (unreadMessagesCount > 0))
+    }
+    
+    @Test("A room change isn't a message to read")
+    func roomChangeWhileCovered() async throws {
+        let message = TextRoomTimelineItem(text: "First", sender: "alice")
+        let change = StateRoomTimelineItem(id: .randomEvent, body: "Bob joined", timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: .init(id: "@bob:server.com"))
+        let timelineController = TimelineControllerMock(.init(timelineItems: [message]))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        viewModel.process(viewAction: .coveredChanged(isCovered: true))
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.itemsDictionary.count == 2 }
+        receive([message, change], in: timelineController)
+        try await deferred.fulfill()
+        #expect(!viewModel.hasUnseenItems)
+    }
+    
+    private func receive(_ items: [RoomTimelineItemProtocol], in timelineController: TimelineControllerMock) {
+        timelineController.timelineItems = items
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: false))
     }
     
     @Test("Failing to mark as unread shows an error and leaves the room as it was")
@@ -1047,6 +1101,52 @@ final class TimelineViewModelTests {
         
         #expect(viewModel.state.timelineState.readMarkerUniqueID == nil)
         #expect(!viewModel.isMarkedAsUnreadFromHere)
+    }
+    
+    @Test("Sending a message clears the unread mark, here and on the server, and receipts are sent again")
+    func sendingClearsUnreadFromHere() async throws {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
+        let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: timelineController)
+        try await markAsUnread(from: items[1], in: viewModel)
+        
+        await waitForConfirmation("The mark is cleared on the server") { confirmation in
+            roomProxy.flagAsUnreadClosure = { isUnread in
+                #expect(!isUnread)
+                confirmation()
+                return .success(())
+            }
+            viewModel.process(composerAction: .sendMessage(plain: "Answer", html: nil, mode: .default, intentionalMentions: .empty))
+        }
+        
+        #expect(viewModel.state.timelineState.readMarkerUniqueID == nil)
+        #expect(!viewModel.isMarkedAsUnreadFromHere)
+        
+        await waitForConfirmation("Receipts are sent again") { confirmation in
+            timelineController.sendReadReceiptForClosure = { _ in confirmation() }
+            viewModel.process(viewAction: .sendReadReceiptIfNeeded(items[1].id))
+        }
+    }
+    
+    @Test("Editing a message or reacting keeps the unread mark")
+    func editingKeepsUnreadFromHere() async throws {
+        let items = [TextRoomTimelineItem(text: "First", sender: "alice"), TextRoomTimelineItem(text: "Second", sender: "alice")]
+        let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+        let timelineController = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: timelineController)
+        try await markAsUnread(from: items[1], in: viewModel)
+        
+        timelineController.callbacks.send(.messageSentOrEdited)
+        viewModel.process(viewAction: .toggleReaction(key: "👍", itemID: items[1].id))
+        
+        await waitForConfirmation("The mark stays on the server", expectedCount: 0, timeout: .seconds(1)) { confirmation in
+            roomProxy.flagAsUnreadClosure = { _ in
+                confirmation()
+                return .success(())
+            }
+        }
+        #expect(viewModel.isMarkedAsUnreadFromHere)
     }
     
     // MARK: - Reaction effects
@@ -1265,6 +1365,12 @@ final class TimelineViewModelTests {
                           emojiProvider: EmojiProvider(userSettings: .mock()),
                           linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+    }
+    
+    private func markAsUnread(from item: TextRoomTimelineItem, in viewModel: TimelineViewModel) async throws {
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.readMarkerUniqueID == UnreadFrom.lineID }
+        viewModel.process(viewAction: .handleTimelineItemMenuAction(itemID: item.id, action: .markAsUnreadFromHere))
+        try await deferred.fulfill()
     }
     
     private func makeReactionEffectsViewModel(item: RoomTimelineItemProtocol, timelineController: TimelineControllerMock? = nil) -> TimelineViewModel {

@@ -854,7 +854,11 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
     
     private func logout(userID: String) {
         navigationRootCoordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: appSettings.hideBrandChrome))
-        showLoadingIndicator()
+        if appSettings.hidesRecoveryKey {
+            userIndicatorController.submitIndicator(.leveragersSigningOut(id: loadingIndicatorID))
+        } else {
+            showLoadingIndicator()
+        }
         
         // The account's removal moves on to the next account or authentication.
         Task { await userSessionManager.logout(userID: userID) }

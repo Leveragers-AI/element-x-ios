@@ -232,18 +232,33 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     }
     
     func shareText(_ string: String) {
-        composerViewModel.process(timelineAction: .setMode(mode: .default)) // Make sure we're not e.g. replying.
-        composerViewModel.process(timelineAction: .setText(plainText: string, htmlText: nil))
+        composerViewModel.process(timelineAction: .appendText(string))
         composerViewModel.process(timelineAction: .setFocus)
+    }
+    
+    func process(composerAction: TimelineComposerAction) {
+        composerViewModel.process(timelineAction: composerAction)
     }
     
     func clearMessageSelection() {
         timelineViewModel.clearMessageSelection()
     }
     
+    /// Leveragers: whether something covers the conversation.
+    var isCovered: Bool {
+        timelineViewModel.isCovered
+    }
+    
     func stop() {
         composerViewModel.stop()
-        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !timelineViewModel.hasUnseenItems)
+        timelineViewModel.leaveVoiceMessage()
+        
+        // Leveragers: Element marks everything as read, even what the screen never showed.
+        let hasUnseenMessages = timelineViewModel.hasUnseenItems || timelineViewModel.hasMessagesNeverShown
+        roomViewModel.stop(markingAsRead: !timelineViewModel.isMarkedAsUnreadFromHere && !hasUnseenMessages)
+        if hasUnseenMessages, !timelineViewModel.isMarkedAsUnreadFromHere {
+            timelineViewModel.markShownMessagesAsFullyRead()
+        }
     }
     
     func toPresentable() -> AnyView {
