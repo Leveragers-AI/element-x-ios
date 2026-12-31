@@ -193,25 +193,20 @@ struct SettingsScreenViewModelTests {
         #expect(userIndicatorController.retractIndicatorWithIdCallsCount == 1)
     }
     
-    @Test("Leveragers: signing out only asks for a confirmation, then sends what is still on the phone")
+    @Test("Leveragers: signing out only asks for a confirmation")
     mutating func signOut() async throws {
         setupViewModel()
-        let secureBackupController = SecureBackupControllerMock(.init())
-        clientProxy.secureBackupController = secureBackupController
         
         context.send(viewAction: .logout)
         let alertInfo = try #require(context.alertInfo)
-        #expect(alertInfo.title == "Sign out of this device?")
+        #expect(alertInfo.title == LeveragersL10n.signOutConfirmationTitle)
         #expect(alertInfo.message == nil)
-        #expect(!secureBackupController.sendPendingBackupCalled)
         
         let deferred = deferFulfillment(viewModel.actions) { $0.isSignOut }
         alertInfo.primaryButton.action?()
         try await deferred.fulfill()
         
-        #expect(secureBackupController.sendPendingBackupCallsCount == 1)
         #expect(!clientProxy.hasDevicesToVerifyAgainstCalled, "Not a word about the other devices.")
-        #expect(userIndicatorController.submitIndicatorDelayReceivedInvocations.map(\.indicator.title) == ["Signing out…"])
     }
     
     @Test("Leveragers: no Encryption row nor badge, whatever the state of the recovery", arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete])

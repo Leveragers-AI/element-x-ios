@@ -289,26 +289,54 @@ struct SilentRecoverySetupTests {
             steps.append("setup")
             return .success(())
         }
-        secureBackupController.sendPendingBackupClosure = { steps.append("send") }
+        secureBackupController.sendPendingBackupClosure = {
+            steps.append("send")
+            return true
+        }
         
-        await makeSetup().finishBeforeSignOut()
+        #expect(await makeSetup().finishBeforeSignOut())
         #expect(steps == ["setup", "send"])
     }
     
-    @Test("Signing out with nothing to finish only sends what is still on the phone", arguments: [SecureBackupRecoveryState.enabled, .incomplete, .unknown])
-    func signOutWithoutSetup(recoveryState: SecureBackupRecoveryState) async {
+    @Test("Signing out with nothing to finish only sends what is still on the phone, a recovery that isn't in order counts as not saved",
+          arguments: [(SecureBackupRecoveryState.enabled, true), (.incomplete, false), (.unknown, false)])
+    func signOutWithoutSetup(recoveryState: SecureBackupRecoveryState, isSaved: Bool) async {
         securityStates.send(.init(verificationState: .verified, recoveryState: recoveryState))
-        await makeSetup().finishBeforeSignOut()
+        #expect(await makeSetup().finishBeforeSignOut() == isSaved)
         
         #expect(!secureBackupController.finishRecoverySetupCalled)
         #expect(secureBackupController.sendPendingBackupCallsCount == 1)
     }
     
-    @Test("Signing out doesn't wait longer than its limit")
-    func signOutTimeout() async {
-        secureBackupController.sendPendingBackupClosure = { try? await Task.sleep(for: .seconds(60)) }
+    @Test("Signing out: a setup that couldn't be finished counts as not saved")
+    func signOutWithFailedSetup() async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        secureBackupController.finishRecoverySetupReturnValue = .failure(.failedFinishingRecoverySetup)
         
-        let duration = await ContinuousClock().measure { await makeSetup().finishBeforeSignOut(timeout: .milliseconds(200)) }
+        #expect(await !makeSetup().finishBeforeSignOut())
+    }
+    
+    @Test("Signing out: recovery left off as other devices hold the identity, only the backup counts", arguments: [true, false])
+    func signOutWithOtherDevices(isBackupSaved: Bool) async {
+        otherDevices.result = .success(true)
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        secureBackupController.sendPendingBackupReturnValue = isBackupSaved
+        
+        #expect(await makeSetup().finishBeforeSignOut() == isBackupSaved)
+        #expect(!secureBackupController.finishRecoverySetupCalled)
+    }
+    
+    @Test("Signing out doesn't wait longer than its limit, which counts as not saved")
+    func signOutTimeout() async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: .enabled))
+        secureBackupController.sendPendingBackupClosure = {
+            try? await Task.sleep(for: .seconds(60))
+            return true
+        }
+        
+        let duration = await ContinuousClock().measure {
+            #expect(await !makeSetup().finishBeforeSignOut(timeout: .milliseconds(200)))
+        }
         #expect(duration < .seconds(30))
     }
     

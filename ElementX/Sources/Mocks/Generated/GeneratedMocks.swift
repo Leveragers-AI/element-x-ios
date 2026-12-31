@@ -12699,11 +12699,22 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     var sendPendingBackupCalled: Bool {
         return sendPendingBackupCallsCount > 0
     }
-    nonisolated(unsafe) var sendPendingBackupClosure: (() async -> Void)?
 
-    @concurrent func sendPendingBackup() async {
+    private let sendPendingBackupReturnValueLock = NSLock()
+    private nonisolated(unsafe) var sendPendingBackupUnderlyingReturnValue: Bool!
+    var sendPendingBackupReturnValue: Bool! {
+        get { sendPendingBackupReturnValueLock.withLock { sendPendingBackupUnderlyingReturnValue } }
+        set { sendPendingBackupReturnValueLock.withLock { sendPendingBackupUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var sendPendingBackupClosure: (() async -> Bool)?
+
+    @concurrent func sendPendingBackup() async -> Bool {
         sendPendingBackupCallsCountLock.withLock { sendPendingBackupUnderlyingCallsCount += 1 }
-        await sendPendingBackupClosure?()
+        if let sendPendingBackupClosure = sendPendingBackupClosure {
+            return await sendPendingBackupClosure()
+        } else {
+            return sendPendingBackupReturnValue
+        }
     }
     //MARK: - confirmRecoveryKey
 

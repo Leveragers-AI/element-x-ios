@@ -11,6 +11,11 @@
 "sign_out_confirmation_submit" = "Se déconnecter";
 /* Sign-out: while it goes on. */
 "sign_out_in_progress" = "Déconnexion…";
+/* Sign-out: when not everything could be saved, title and text of the warning, then its two buttons. */
+"sign_out_unsaved_title" = "Vos anciens messages risquent d'être perdus";
+"sign_out_unsaved_message" = "Nous n'avons pas pu vérifier que tout est sauvegardé. Si vous vous déconnectez maintenant, vous risquez de ne plus pouvoir lire vos anciens messages. Vérifiez votre connexion à internet, puis réessayez dans quelques minutes.";
+"sign_out_unsaved_stay" = "Rester connecté";
+"sign_out_unsaved_submit" = "Se déconnecter quand même";
 /* Sign-in: email screen, read through LeveragersL10n. */
 "screen_sign_in_email_label" = "E-mail";
 "screen_sign_in_email_placeholder" = "Adresse e-mail";

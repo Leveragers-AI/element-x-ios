@@ -419,7 +419,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 navigationTabCoordinator.setSheetCoordinator(nil)
                 startSecureBackupLogoutFlow(hasOtherVerifiedDevice: hasOtherVerifiedDevice)
             case .signOut:
-                actionsSubject.send(.logout)
+                navigationTabCoordinator.setSheetCoordinator(nil)
+                signOut()
             case .accountDeactivated:
                 actionsSubject.send(.accountDeactivated)
             case .forceLogout:
@@ -451,6 +452,40 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // MARK: - Logout
+    
+    /// Leveragers: saves what is still on the phone, then signs out. When not everything could be saved, asks first.
+    /// Here rather than in the settings, which can be closed in the meantime.
+    private func signOut() {
+        let indicatorID = "\(Self.self)-SigningOut"
+        flowParameters.userIndicatorController.submitIndicator(.leveragersSigningOut(id: indicatorID))
+        
+        Task { [weak self, userSession] in
+            let isSaved = await SilentRecoverySetup.finishBeforeSignOut(userSession: userSession)
+            if !isSaved {
+                // An alert set while the settings are still closing can get dismissed with them.
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            
+            guard let self else { return }
+            
+            if isSaved {
+                actionsSubject.send(.logout)
+            } else {
+                showUnsavedSignOutAlert()
+            }
+            flowParameters.userIndicatorController.retractIndicatorWithId(indicatorID)
+        }
+    }
+    
+    private func showUnsavedSignOutAlert() {
+        navigationRootCoordinator.alertInfo = .init(id: .init(),
+                                                    title: LeveragersL10n.signOutUnsavedTitle,
+                                                    message: LeveragersL10n.signOutUnsavedMessage,
+                                                    primaryButton: .init(title: LeveragersL10n.signOutUnsavedSubmit, role: .destructive) { [weak self] in
+                                                        self?.actionsSubject.send(.logout)
+                                                    },
+                                                    secondaryButton: .init(title: LeveragersL10n.signOutUnsavedStay, role: .cancel, action: nil))
+    }
     
     private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool) {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()

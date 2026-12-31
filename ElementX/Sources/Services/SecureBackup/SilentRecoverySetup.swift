@@ -115,7 +115,8 @@ final class SilentRecoverySetup {
     }
     
     /// Before signing out: finishes the setup and sends what is still on the phone, the messages' keys included, within `timeout`.
-    func finishBeforeSignOut(timeout: Duration = .seconds(5)) async {
+    /// Whether everything is saved: any doubt is a "no".
+    func finishBeforeSignOut(timeout: Duration = .seconds(15)) async -> Bool {
         let work = Task {
             let state = securityStates.value
             if isEnabled, !isSettled, !isSettingUp, state.verificationState == .verified, state.recoveryState == .disabled {
@@ -125,15 +126,18 @@ final class SilentRecoverySetup {
             for await _ in isPendingSubject.values where !isSettingUp {
                 break
             }
-            await secureBackupController.sendPendingBackup()
+            return await secureBackupController.sendPendingBackup() && isRecoveryReady
         }
+        defer { work.cancel() }
         
         do {
-            try await ExpiringTaskRunner { await work.value }.run(timeout: timeout)
+            let isSaved = try await ExpiringTaskRunner { await work.value }.run(timeout: timeout)
+            MXLog.info("Leveragers: before signing out, everything is saved: \(isSaved).")
+            return isSaved
         } catch {
-            MXLog.warning("Leveragers: signing out before everything was sent.")
+            MXLog.warning("Leveragers: before signing out, not everything was sent in time.")
+            return false
         }
-        work.cancel()
     }
     
     /// Element's session security state for the home screen banner, with recovery shown as being set up (no "Set up
@@ -152,6 +156,15 @@ final class SilentRecoverySetup {
     
     private var isSettingUp: Bool {
         signInWatch == .checkingOtherDevices || runningSetups > 0
+    }
+    
+    private var isRecoveryReady: Bool {
+        switch securityStates.value.recoveryState {
+        case .enabled: true
+        // Just set up, or left off as other devices hold the account's identity.
+        case .disabled, .settingUp: isSettled
+        case .incomplete, .unknown: false
+        }
     }
     
     /// Sends the copy still on the phone and, once this device is "verified" with recovery off, finishes the setup.
@@ -283,8 +296,8 @@ extension SilentRecoverySetup {
         of(userSession).startAfterIdentityReset()
     }
     
-    /// Before signing out (`SettingsScreenViewModel`).
-    static func finishBeforeSignOut(userSession: UserSessionProtocol) async {
+    /// Before signing out (`UserSessionFlowCoordinator`).
+    static func finishBeforeSignOut(userSession: UserSessionProtocol) async -> Bool {
         await of(userSession).finishBeforeSignOut()
     }
     

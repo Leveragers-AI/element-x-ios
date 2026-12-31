@@ -12,7 +12,6 @@ import SwiftUI
 typealias SettingsScreenViewModelType = StateStoreViewModelV2<SettingsScreenViewState, SettingsScreenViewAction>
 
 class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewModelProtocol {
-    private let userSession: UserSessionProtocol
     private let userSettings: UserSettings
     private let clientProxy: ClientProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
@@ -27,7 +26,6 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
          availableSessionsPublisher: CurrentValuePublisher<[UserSessionDetails], Never>,
          isInSecondaryWindow: Bool,
          userIndicatorController: UserIndicatorControllerProtocol) {
-        self.userSession = userSession
         userSettings = userSession.userSettings
         clientProxy = userSession.clientProxy
         self.userIndicatorController = userIndicatorController
@@ -233,16 +231,9 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         state.bindings.alertInfo = .init(id: .signOut,
                                          title: LeveragersL10n.signOutConfirmationTitle,
                                          primaryButton: .init(title: LeveragersL10n.signOutConfirmationSubmit, role: .destructive) { [weak self] in
-                                             Task { await self?.signOut() }
+                                             self?.actionsSubject.send(.signOut)
                                          },
                                          secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
-    }
-    
-    private func signOut() async {
-        // Not retracted here: the sign out goes on with it.
-        userIndicatorController.submitIndicator(.leveragersSigningOut(id: Self.loadingIndicatorID))
-        await SilentRecoverySetup.finishBeforeSignOut(userSession: userSession)
-        actionsSubject.send(.signOut)
     }
     
     // MARK: - Indicators

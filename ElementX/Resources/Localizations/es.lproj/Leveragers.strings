@@ -27,3 +27,8 @@
 "sign_out_confirmation_submit" = "Cerrar sesión";
 /* Sign-out: while it goes on. */
 "sign_out_in_progress" = "Cerrando sesión…";
+/* Sign-out: when not everything could be saved, title and text of the warning, then its two buttons. */
+"sign_out_unsaved_title" = "Es posible que pierdas tus mensajes antiguos";
+"sign_out_unsaved_message" = "No hemos podido comprobar que todo esté guardado. Si cierras sesión ahora, es posible que ya no puedas leer tus mensajes antiguos. Comprueba tu conexión a internet y vuelve a intentarlo en unos minutos.";
+"sign_out_unsaved_stay" = "Seguir conectado";
+"sign_out_unsaved_submit" = "Cerrar sesión de todos modos";

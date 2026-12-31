@@ -179,8 +179,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
         await recoveryKeyEscrow.sendPendingCopy()
     }
     
-    func sendPendingBackup() async {
-        async let messageKeys = waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+    func sendPendingBackup() async -> Bool {
+        async let areMessageKeysSaved = uploadMessageKeys()
         
         if let recoveryKeyEscrow, recoveryKeyEscrow.hasPendingCopy {
             // A new attempt now, the current one may be waiting for its next retry.
@@ -189,7 +189,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
             await recoveryKeyCopyTask?.value
         }
         
-        _ = await messageKeys
+        // A refused copy is still waiting.
+        let isRecoveryKeyCopySent = recoveryKeyEscrow?.hasPendingCopy != true
+        return await areMessageKeysSaved && isRecoveryKeyCopySent
     }
     
     func confirmRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError> {
@@ -246,6 +248,18 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     // MARK: - Private
+    
+    /// Leveragers: whether the backup has all the messages' keys. Unlike in ``waitForKeyBackupUpload(uploadStateSubject:)``,
+    /// a backup that is off is a "no".
+    private func uploadMessageKeys() async -> Bool {
+        do {
+            try await encryption.waitForBackupUploadSteadyState(progressListener: nil)
+            return true
+        } catch {
+            MXLog.warning("Leveragers: the messages' keys aren't all in the backup: \(error)")
+            return false
+        }
+    }
     
     private func enableRecovery(with key: SecretStorageKey) async -> Result<String, SecureBackupControllerError> {
         let previousState = recoveryState.value

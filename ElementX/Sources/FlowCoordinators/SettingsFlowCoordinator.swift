@@ -16,7 +16,7 @@ enum SettingsFlowCoordinatorAction {
     case dismiss
     case clearCache
     case runLogoutFlow(hasOtherVerifiedDevice: Bool)
-    /// Leveragers: logout without a confirmation. The user has just given it.
+    /// Leveragers: the user has just confirmed, what is still on the phone is left to save.
     case signOut
     /// Logout without a confirmation. The account was deactivated.
     case accountDeactivated

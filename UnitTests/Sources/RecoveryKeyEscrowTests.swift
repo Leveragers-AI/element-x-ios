@@ -8,6 +8,7 @@
 import CryptoKit
 @testable import ElementX
 import Foundation
+import MatrixRustSDK
 import MatrixRustSDKMocks
 import Synchronization
 import Testing
@@ -265,7 +266,7 @@ struct RecoveryKeyEscrowTests {
         
         EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
         let encryption = makeEncryption()
-        await SecureBackupController(encryption: encryption, recoveryKeyEscrow: makeEscrow()).sendPendingBackup()
+        #expect(await SecureBackupController(encryption: encryption, recoveryKeyEscrow: makeEscrow()).sendPendingBackup())
         
         #expect(accountSettings.pendingRecoveryKeyCopy == nil)
         #expect(encryption.waitForBackupUploadSteadyStateProgressListenerCallsCount == 1)
@@ -276,10 +277,28 @@ struct RecoveryKeyEscrowTests {
         EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(201)])
         let controller = makeController()
         _ = await controller.generateRecoveryKey(withPassphrase: nil)
-        await controller.sendPendingBackup()
+        #expect(await controller.sendPendingBackup())
         
         #expect(EscrowURLProtocol.requests.map(\.method).contains("POST"))
         #expect(accountSettings.pendingRecoveryKeyCopy == nil)
+    }
+    
+    @Test("Signing out: a copy that the server refuses counts as not saved")
+    func signOutWithRefusedCopy() async {
+        EscrowURLProtocol.reset(keyIDAnswers: [.keyID], copyAnswers: [.status(403)])
+        let controller = makeController()
+        _ = await controller.generateRecoveryKey(withPassphrase: nil)
+        
+        #expect(await !controller.sendPendingBackup())
+        #expect(accountSettings.pendingRecoveryKeyCopy != nil)
+    }
+    
+    @Test("Signing out: a backup that is off or can't be reached counts as not saved", arguments: [SteadyStateError.BackupDisabled(message: ""), .Connection(message: "")])
+    func signOutWithoutBackup(error: SteadyStateError) async {
+        let encryption = makeEncryption()
+        encryption.waitForBackupUploadSteadyStateProgressListenerThrowableError = error
+        
+        #expect(await !SecureBackupController(encryption: encryption, recoveryKeyEscrow: makeEscrow()).sendPendingBackup())
     }
     
     // MARK: - Helpers

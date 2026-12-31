@@ -48,7 +48,7 @@ enum SettingsScreenCoordinatorAction {
 }
 
 final class SettingsScreenCoordinator: CoordinatorProtocol {
-    private var viewModel: SettingsScreenViewModelProtocol
+    var viewModel: SettingsScreenViewModelProtocol
     
     private let actionsSubject: PassthroughSubject<SettingsScreenCoordinatorAction, Never> = .init()
     var actions: AnyPublisher<SettingsScreenCoordinatorAction, Never> {
