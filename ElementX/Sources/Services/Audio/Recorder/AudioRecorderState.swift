@@ -21,7 +21,9 @@ class AudioRecorderState: ObservableObject, Identifiable {
     
     @Published private(set) var recordingState: AudioRecorderRecordingState = .stopped
     @Published private(set) var duration = 0.0
-    @Published private(set) var waveformSamples: [Float] = []
+    private(set) var levels: [Float] = []
+    /// How far the waveform has moved, in seconds. It glides, while the duration jumps each time some sound is received.
+    private(set) var waveformTime = 0.0
     
     private weak var audioRecorder: AudioRecorderProtocol?
     private var cancellables: Set<AnyCancellable> = []
@@ -31,6 +33,9 @@ class AudioRecorderState: ObservableObject, Identifiable {
         recordingState = .stopped
         self.audioRecorder = audioRecorder
         subscribeToAudioRecorder(audioRecorder)
+        levels = audioRecorder.levels
+        duration = audioRecorder.currentTime
+        waveformTime = duration
         if audioRecorder.isRecording {
             recordingState = .recording
             startPublishUpdates()
@@ -42,7 +47,7 @@ class AudioRecorderState: ObservableObject, Identifiable {
             await audioRecorder.stopRecording()
         }
         stopPublishUpdates()
-        waveformSamples = []
+        levels = []
         cancellables = []
         audioRecorder = nil
         recordingState = .stopped
@@ -89,14 +94,12 @@ class AudioRecorderState: ObservableObject, Identifiable {
         displayLink?.add(to: .current, forMode: .common)
     }
     
-    // periphery:ignore:parameters displayLink - required for objc selector
     @objc private func publishUpdate(displayLink: CADisplayLink) {
-        if let currentTime = audioRecorder?.currentTime {
-            duration = currentTime
-        }
-        if let averagePower = audioRecorder?.averagePower() {
-            waveformSamples.append(1.0 - averagePower)
-        }
+        guard let audioRecorder else { return }
+        let currentTime = audioRecorder.currentTime
+        levels = audioRecorder.levels
+        waveformTime = min(max(waveformTime + displayLink.targetTimestamp - displayLink.timestamp, currentTime - 0.2), currentTime)
+        duration = currentTime
     }
     
     private func stopPublishUpdates() {

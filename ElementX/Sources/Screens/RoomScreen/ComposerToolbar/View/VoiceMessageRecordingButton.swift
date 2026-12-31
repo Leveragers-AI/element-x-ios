@@ -12,6 +12,7 @@ import SwiftUI
 enum VoiceMessageRecordingButtonMode {
     case idle
     case recording
+    case paused
 }
 
 struct VoiceMessageRecordingButton: View {
@@ -20,6 +21,10 @@ struct VoiceMessageRecordingButton: View {
     let mode: VoiceMessageRecordingButtonMode
     var startRecording: (() -> Void)?
     var stopRecording: (() -> Void)?
+    var resumeRecording: (() -> Void)?
+    
+    /// When the button got its current role. It takes the place of another one, whose double tap mustn't press this one.
+    @State private var modeDate = Date.distantPast
     
     private let impactFeedbackGenerator = UIImpactFeedbackGenerator()
     
@@ -28,35 +33,51 @@ struct VoiceMessageRecordingButton: View {
         return Compound.supportsGlass ? .compound.iconPrimary : .compound.iconSecondary
     }
     
+    /// Leveragers: the colour of the send button. Red only says that the microphone is on.
+    private var pauseIconColour: Color {
+        isEnabled ? .compound.bgActionPrimaryRest : .compound.iconDisabled
+    }
+    
+    private var accessibilityLabel: String {
+        switch mode {
+        case .idle: L10n.a11yVoiceMessageRecord
+        case .recording: LeveragersL10n.voiceMessagePause
+        case .paused: LeveragersL10n.voiceMessageResume
+        }
+    }
+    
     var body: some View {
         Button {
+            guard Date.now.timeIntervalSince(modeDate) > ComposerToolbar.doubleTapInterval else { return }
             impactFeedbackGenerator.impactOccurred()
             switch mode {
             case .idle:
                 startRecording?()
             case .recording:
                 stopRecording?()
+            case .paused:
+                resumeRecording?()
             }
         } label: {
             switch mode {
-            case .idle:
-                CompoundIcon(Compound.supportsGlass ? \.micOnSolid : \.micOn,
-                             size: LeveragersTheme.hasFloatingComposer ? .small : .medium,
-                             relativeTo: .compound.headingLG)
-                    .foregroundColor(recordIconColour)
-                    .scaledPadding(LeveragersTheme.hasFloatingComposer ? 6 : (Compound.supportsGlass ? 10 : 6), relativeTo: .compound.headingLG)
+            case .idle, .paused:
+                icon(Compound.supportsGlass ? \.micOnSolid : \.micOn, colour: mode == .idle ? recordIconColour : pauseIconColour)
             case .recording:
-                CompoundIcon(\.stopSolid,
-                             size: Compound.supportsGlass && !LeveragersTheme.hasFloatingComposer ? .medium : .small,
-                             relativeTo: .compound.headingLG)
-                    .foregroundColor(.compound.iconOnSolidPrimary)
-                    .scaledPadding(LeveragersTheme.hasFloatingComposer ? 6 : (Compound.supportsGlass ? 10 : 8), relativeTo: .compound.headingLG)
-                    .background(.compound.bgActionPrimaryRest, in: .circle)
-                    .compositingGroup()
+                icon(\.pauseSolid, colour: pauseIconColour)
             }
         }
         .buttonStyle(VoiceMessageRecordingButtonStyle())
-        .accessibilityLabel(mode == .idle ? L10n.a11yVoiceMessageRecord : L10n.a11yVoiceMessageStopRecording)
+        .onAppear { modeDate = .now }
+        .onChange(of: mode) { modeDate = .now }
+        .accessibilityLabel(accessibilityLabel)
+    }
+    
+    private func icon(_ icon: KeyPath<CompoundIcons, Image>, colour: Color) -> some View {
+        CompoundIcon(icon,
+                     size: LeveragersTheme.hasFloatingComposer ? .small : .medium,
+                     relativeTo: .compound.headingLG)
+            .foregroundColor(colour)
+            .scaledPadding(LeveragersTheme.hasFloatingComposer ? 6 : (Compound.supportsGlass ? 10 : 6), relativeTo: .compound.headingLG)
     }
 }
 
@@ -92,6 +113,7 @@ struct VoiceMessageRecordingButton_Previews: PreviewProvider, TestablePreview {
                 .disabled(true)
             VoiceMessageRecordingButton(mode: .idle)
             VoiceMessageRecordingButton(mode: .recording)
+            VoiceMessageRecordingButton(mode: .paused)
         }
     }
 }

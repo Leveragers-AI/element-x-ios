@@ -1436,6 +1436,7 @@ nonisolated class AudioRecorderMock: AudioRecorderProtocol, @unchecked Sendable 
     }
     nonisolated(unsafe) var underlyingIsRecording: Bool!
     nonisolated(unsafe) var audioFileURL: URL?
+    nonisolated(unsafe) var levels: [Float] = []
 
     //MARK: - record
 
@@ -1485,6 +1486,23 @@ nonisolated class AudioRecorderMock: AudioRecorderProtocol, @unchecked Sendable 
         stopRecordingCallsCountLock.withLock { stopRecordingUnderlyingCallsCount += 1 }
         await stopRecordingClosure?()
     }
+    //MARK: - resumeRecording
+
+    private let resumeRecordingCallsCountLock = NSLock()
+    private nonisolated(unsafe) var resumeRecordingUnderlyingCallsCount = 0
+    var resumeRecordingCallsCount: Int {
+        get { resumeRecordingCallsCountLock.withLock { resumeRecordingUnderlyingCallsCount } }
+        set { resumeRecordingCallsCountLock.withLock { resumeRecordingUnderlyingCallsCount = newValue } }
+    }
+    var resumeRecordingCalled: Bool {
+        return resumeRecordingCallsCount > 0
+    }
+    nonisolated(unsafe) var resumeRecordingClosure: (() async -> Void)?
+
+    @concurrent func resumeRecording() async {
+        resumeRecordingCallsCountLock.withLock { resumeRecordingUnderlyingCallsCount += 1 }
+        await resumeRecordingClosure?()
+    }
     //MARK: - deleteRecording
 
     private let deleteRecordingCallsCountLock = NSLock()
@@ -1502,32 +1520,36 @@ nonisolated class AudioRecorderMock: AudioRecorderProtocol, @unchecked Sendable 
         deleteRecordingCallsCountLock.withLock { deleteRecordingUnderlyingCallsCount += 1 }
         await deleteRecordingClosure?()
     }
-    //MARK: - averagePower
+    //MARK: - joinedRecording
 
-    private let averagePowerCallsCountLock = NSLock()
-    private nonisolated(unsafe) var averagePowerUnderlyingCallsCount = 0
-    var averagePowerCallsCount: Int {
-        get { averagePowerCallsCountLock.withLock { averagePowerUnderlyingCallsCount } }
-        set { averagePowerCallsCountLock.withLock { averagePowerUnderlyingCallsCount = newValue } }
+    nonisolated(unsafe) var joinedRecordingThrowableError: Error?
+    private let joinedRecordingCallsCountLock = NSLock()
+    private nonisolated(unsafe) var joinedRecordingUnderlyingCallsCount = 0
+    var joinedRecordingCallsCount: Int {
+        get { joinedRecordingCallsCountLock.withLock { joinedRecordingUnderlyingCallsCount } }
+        set { joinedRecordingCallsCountLock.withLock { joinedRecordingUnderlyingCallsCount = newValue } }
     }
-    var averagePowerCalled: Bool {
-        return averagePowerCallsCount > 0
+    var joinedRecordingCalled: Bool {
+        return joinedRecordingCallsCount > 0
     }
 
-    private let averagePowerReturnValueLock = NSLock()
-    private nonisolated(unsafe) var averagePowerUnderlyingReturnValue: Float!
-    var averagePowerReturnValue: Float! {
-        get { averagePowerReturnValueLock.withLock { averagePowerUnderlyingReturnValue } }
-        set { averagePowerReturnValueLock.withLock { averagePowerUnderlyingReturnValue = newValue } }
+    private let joinedRecordingReturnValueLock = NSLock()
+    private nonisolated(unsafe) var joinedRecordingUnderlyingReturnValue: URL!
+    var joinedRecordingReturnValue: URL! {
+        get { joinedRecordingReturnValueLock.withLock { joinedRecordingUnderlyingReturnValue } }
+        set { joinedRecordingReturnValueLock.withLock { joinedRecordingUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var averagePowerClosure: (() -> Float)?
+    nonisolated(unsafe) var joinedRecordingClosure: (() async throws -> URL)?
 
-    func averagePower() -> Float {
-        averagePowerCallsCountLock.withLock { averagePowerUnderlyingCallsCount += 1 }
-        if let averagePowerClosure = averagePowerClosure {
-            return averagePowerClosure()
+    @concurrent func joinedRecording() async throws -> URL {
+        if let error = joinedRecordingThrowableError {
+            throw error
+        }
+        joinedRecordingCallsCountLock.withLock { joinedRecordingUnderlyingCallsCount += 1 }
+        if let joinedRecordingClosure = joinedRecordingClosure {
+            return try await joinedRecordingClosure()
         } else {
-            return averagePowerReturnValue
+            return joinedRecordingReturnValue
         }
     }
 }
@@ -17347,6 +17369,7 @@ nonisolated class VoiceMessageRecorderMock: VoiceMessageRecorderProtocol, @unche
     }
     nonisolated(unsafe) var underlyingIsRecording: Bool!
     nonisolated(unsafe) var recordingURL: URL?
+    nonisolated(unsafe) var levels: [Float] = []
     var actions: AnyPublisher<VoiceMessageRecorderAction, Never> {
         get { return underlyingActions }
         set(value) { underlyingActions = value }
@@ -17417,6 +17440,23 @@ nonisolated class VoiceMessageRecorderMock: VoiceMessageRecorderProtocol, @unche
     @concurrent func stopRecording() async {
         stopRecordingCallsCountLock.withLock { stopRecordingUnderlyingCallsCount += 1 }
         await stopRecordingClosure?()
+    }
+    //MARK: - resumeRecording
+
+    private let resumeRecordingCallsCountLock = NSLock()
+    private nonisolated(unsafe) var resumeRecordingUnderlyingCallsCount = 0
+    var resumeRecordingCallsCount: Int {
+        get { resumeRecordingCallsCountLock.withLock { resumeRecordingUnderlyingCallsCount } }
+        set { resumeRecordingCallsCountLock.withLock { resumeRecordingUnderlyingCallsCount = newValue } }
+    }
+    var resumeRecordingCalled: Bool {
+        return resumeRecordingCallsCount > 0
+    }
+    nonisolated(unsafe) var resumeRecordingClosure: (() async -> Void)?
+
+    @concurrent func resumeRecording() async {
+        resumeRecordingCallsCountLock.withLock { resumeRecordingUnderlyingCallsCount += 1 }
+        await resumeRecordingClosure?()
     }
     //MARK: - cancelRecording
 

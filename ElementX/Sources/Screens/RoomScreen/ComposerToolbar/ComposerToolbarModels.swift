@@ -13,7 +13,9 @@ import WysiwygComposer
 
 enum ComposerToolbarVoiceMessageAction {
     case startRecording
+    /// Pauses the recording, which can be resumed until it's sent.
     case stopRecording
+    case resumeRecording
     case cancelRecording
     case deleteRecording
     case startPlayback
@@ -90,20 +92,9 @@ struct ComposerToolbarViewState: BindableState {
     
     var bindings: ComposerToolbarViewStateBindings
     
-    var isUploading: Bool {
-        switch composerMode {
-        case .previewVoiceMessage(_, _, let isUploading):
-            return isUploading
-        default:
-            return false
-        }
-    }
-    
     var showSendButton: Bool {
         switch composerMode {
-        case .recordVoiceMessage:
-            return false
-        case .previewVoiceMessage:
+        case .recordVoiceMessage, .previewVoiceMessage:
             return true
         default:
             if bindings.composerFormattingEnabled {
@@ -127,8 +118,8 @@ struct ComposerToolbarViewState: BindableState {
             return true
         }
         
-        if case .previewVoiceMessage(_, _, let isUploading) = composerMode {
-            return isUploading
+        if isVoiceMessageModeActivated {
+            return composerMode.isSendingVoiceMessage
         }
         
         if bindings.composerFormattingEnabled {
@@ -343,6 +334,13 @@ struct ComposerReply: Equatable {
     }
 }
 
+/// What happens with a voice message that isn't being recorded.
+enum VoiceMessagePreviewPhase {
+    case paused
+    case sending
+    case failed
+}
+
 enum ComposerMode: Equatable {
     enum EditType { case `default`, addCaption, editCaption }
     
@@ -350,7 +348,15 @@ enum ComposerMode: Equatable {
     case reply(eventID: String, replyDetails: TimelineItemReplyDetails, isThread: Bool)
     case edit(originalEventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID, type: EditType)
     case recordVoiceMessage(state: AudioRecorderState)
-    case previewVoiceMessage(state: AudioPlayerState, waveform: WaveformSource, isUploading: Bool)
+    case previewVoiceMessage(state: AudioPlayerState, levels: [Float], phase: VoiceMessagePreviewPhase)
+    
+    var isSendingVoiceMessage: Bool {
+        if case .previewVoiceMessage(_, _, .sending) = self {
+            true
+        } else {
+            false
+        }
+    }
     
     var isEdit: Bool {
         switch self {

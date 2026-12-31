@@ -227,10 +227,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             guard !state.sendButtonDisabled else { return }
             
             switch state.composerMode {
-            case .previewVoiceMessage:
+            case .recordVoiceMessage, .previewVoiceMessage:
                 actionsSubject.send(.voiceMessage(.send(inReplyToEventID: state.voiceMessageReply?.eventID)))
-            case .recordVoiceMessage:
-                MXLog.warning("Ignoring send action while recording a voice message.")
             default:
                 if state.composerMode.isEdit, currentContent == originalEditContent {
                     MXLog.info("Edit content is unchanged, cancelling the edit instead of sending it.")
@@ -609,6 +607,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             actionsSubject.send(.voiceMessage(.startRecording))
         case .stopRecording:
             actionsSubject.send(.voiceMessage(.stopRecording))
+        case .resumeRecording:
+            actionsSubject.send(.voiceMessage(.resumeRecording))
         case .cancelRecording:
             actionsSubject.send(.voiceMessage(.cancelRecording))
         case .deleteRecording:
@@ -731,11 +731,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             state.voiceMessageReply = state.composerMode.reply
         case (_, .recordVoiceMessage), (_, .previewVoiceMessage):
             break
-        case (.recordVoiceMessage, .reply), (.previewVoiceMessage(_, _, isUploading: false), .reply):
+        case (.recordVoiceMessage, .reply), (.previewVoiceMessage, .reply) where !state.composerMode.isSendingVoiceMessage:
             // Replying to another message keeps the voice message and sends it as a reply to that one instead.
             state.voiceMessageReply = mode.reply
             return
-        case (.recordVoiceMessage, .default), (.previewVoiceMessage(_, _, isUploading: false), .default):
+        case (.recordVoiceMessage, .default), (.previewVoiceMessage, .default) where !state.composerMode.isSendingVoiceMessage:
             guard let voiceMessageReply = state.voiceMessageReply else { break }
             // The voice message was discarded, go back to replying without popping the keyboard.
             state.voiceMessageReply = nil
@@ -967,7 +967,7 @@ private final class ComposerMentionReplacer: MentionReplacer {
 // MARK: - Mocks
 
 extension ComposerToolbarViewModel {
-    enum MockMode { case editing, recordVoiceMessage, previewVoiceMessage(isUploading: Bool, isReplying: Bool = false), reply(isLoading: Bool) }
+    enum MockMode { case editing, recordVoiceMessage, previewVoiceMessage(VoiceMessagePreviewPhase, isReplying: Bool = false), reply(isLoading: Bool) }
     
     static func mock(focused: Bool = false,
                      message: String = "",
@@ -1008,15 +1008,15 @@ extension ComposerToolbarViewModel {
             viewModel.state.composerMode = .edit(originalEventOrTransactionID: .eventID(""), type: .default)
         case .recordVoiceMessage:
             viewModel.state.composerMode = .recordVoiceMessage(state: AudioRecorderState())
-        case .previewVoiceMessage(let isUploading, let isReplying):
+        case .previewVoiceMessage(let phase, let isReplying):
             if isReplying {
                 viewModel.state.voiceMessageReply = .init(eventID: UUID().uuidString, replyDetails: loadedReplyDetails, isThread: false)
             }
             viewModel.state.composerMode = .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview,
                                                                                         title: L10n.commonVoiceMessage,
                                                                                         duration: 10.0),
-                                                                waveform: .data(Array(repeating: 1.0, count: 1000)),
-                                                                isUploading: isUploading)
+                                                                levels: VoiceMessageWaveform.mockLevels,
+                                                                phase: phase)
         case .reply(let isLoading):
             let replyDetails: TimelineItemReplyDetails = if isLoading {
                 .loading(eventID: "")

@@ -481,6 +481,11 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 await mediaPlayerProvider.detachAllStates(except: nil)
                 await timelineInteractionHandler.startRecordingVoiceMessage()
             }
+        case .resumeRecording:
+            Task {
+                await mediaPlayerProvider.detachAllStates(except: nil)
+                await timelineInteractionHandler.startRecordingVoiceMessage(isResuming: true)
+            }
         case .stopRecording:
             Task { await timelineInteractionHandler.stopRecordingVoiceMessage() }
         case .cancelRecording:

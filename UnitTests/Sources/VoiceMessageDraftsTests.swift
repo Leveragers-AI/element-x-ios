@@ -40,7 +40,7 @@ struct VoiceMessageDraftsTests {
     @Test
     func sendingTwiceSendsOnce() async throws {
         let handler = makeHandler()
-        let deferred = deferFulfillment(handler.actions) { $0.composerMode?.isUploading == true }
+        let deferred = deferFulfillment(handler.actions) { $0.composerMode?.voiceMessagePhase == .sending }
         handler.enterVoiceMessage()
         let firstTask = Task { await handler.sendCurrentVoiceMessage(inReplyToEventID: nil) }
         try await deferred.fulfill()
@@ -51,6 +51,48 @@ struct VoiceMessageDraftsTests {
         try await deferredSent.fulfill()
         await firstTask.value
         #expect(recorder.sendVoiceMessageTimelineControllerAudioConverterInReplyToEventIDCallsCount == 1)
+    }
+    
+    @Test("Sending while recording closes the microphone first")
+    func sendWhileRecording() async throws {
+        recorder.isRecording = true
+        recorder.stopRecordingClosure = { [recorder] in
+            #expect(!recorder.sendVoiceMessageTimelineControllerAudioConverterInReplyToEventIDCalled)
+            recorder.isRecording = false
+        }
+        let handler = makeHandler()
+        handler.enterVoiceMessage()
+        let deferred = deferFulfillment(handler.actions) { $0.composerMode == .default }
+        sending.continuation.yield(true)
+        await handler.sendCurrentVoiceMessage(inReplyToEventID: nil)
+        try await deferred.fulfill()
+        #expect(recorder.stopRecordingCallsCount == 1)
+        #expect(recorder.sendVoiceMessageTimelineControllerAudioConverterInReplyToEventIDCallsCount == 1)
+    }
+    
+    @Test("A voice message that couldn't be sent says so until it's sent again, also when coming back")
+    func sendFailure() async throws {
+        let draft = drafts.draft(for: conversation, mediaPlayerProvider: MediaPlayerProviderMock())
+        #expect(draft.phase == .paused)
+        let handler = makeHandler()
+        handler.enterVoiceMessage()
+        sending.continuation.yield(false)
+        await handler.sendCurrentVoiceMessage(inReplyToEventID: nil)
+        #expect(draft.phase == .failed)
+        
+        handler.leaveVoiceMessage()
+        let newHandler = try await expectPreviewWhenComingBack(phase: .failed)
+        sending.continuation.yield(true)
+        await newHandler.sendCurrentVoiceMessage(inReplyToEventID: nil)
+        #expect(draft.phase == .paused)
+    }
+    
+    @Test("Resuming goes on with the same recording")
+    func resumeRecording() async {
+        let handler = makeHandler()
+        await handler.startRecordingVoiceMessage(isResuming: true)
+        #expect(recorder.resumeRecordingCallsCount == 1)
+        #expect(!recorder.startRecordingCalled)
     }
     
     @Test
@@ -82,7 +124,7 @@ struct VoiceMessageDraftsTests {
         recorder.isRecording = false
         #expect(!recorder.deleteRecordingCalled)
         
-        try await expectPreviewWhenComingBack(isUploading: false)
+        try await expectPreviewWhenComingBack(phase: .paused)
     }
     
     @Test
@@ -91,7 +133,7 @@ struct VoiceMessageDraftsTests {
         let cancellable = drafts.unsentPublisher.sink { _ in unsent.value += 1 }
         let sendingTask = await sendThenLeave()
         
-        let handler = try await expectPreviewWhenComingBack(isUploading: true)
+        let handler = try await expectPreviewWhenComingBack(phase: .sending)
         let deferredSent = deferFulfillment(handler.actions) { $0.composerMode == .default }
         sending.continuation.yield(true)
         try await deferredSent.fulfill()
@@ -108,7 +150,7 @@ struct VoiceMessageDraftsTests {
         try await deferredUnsent.fulfill()
         await sendingTask.value
         
-        try await expectPreviewWhenComingBack(isUploading: false)
+        try await expectPreviewWhenComingBack(phase: .failed)
     }
     
     @Test
@@ -171,9 +213,9 @@ struct VoiceMessageDraftsTests {
     }
     
     @discardableResult
-    private func expectPreviewWhenComingBack(isUploading: Bool) async throws -> TimelineInteractionHandler {
+    private func expectPreviewWhenComingBack(phase: VoiceMessagePreviewPhase) async throws -> TimelineInteractionHandler {
         let handler = makeHandler()
-        let deferred = deferFulfillment(handler.actions) { $0.composerMode?.isUploading == isUploading }
+        let deferred = deferFulfillment(handler.actions) { $0.composerMode?.voiceMessagePhase == phase }
         handler.enterVoiceMessage()
         try await deferred.fulfill()
         return handler
@@ -207,9 +249,9 @@ private extension TimelineInteractionHandlerAction {
 
 private extension ComposerMode {
     /// `nil` when no voice message is ready.
-    var isUploading: Bool? {
-        if case .previewVoiceMessage(_, _, let isUploading) = self {
-            isUploading
+    var voiceMessagePhase: VoiceMessagePreviewPhase? {
+        if case .previewVoiceMessage(_, _, let phase) = self {
+            phase
         } else {
             nil
         }

@@ -7,15 +7,11 @@
 //
 
 import Compound
-import DSWaveformImage
-import DSWaveformImageViews
 import Foundation
 import SwiftUI
 
 struct VoiceMessageRecordingView: View {
     @ObservedObject var recorderState: AudioRecorderState
-    @ScaledMetric private var waveformLineWidth = 2.0
-    @ScaledMetric private var waveformLinePadding = 2.0
     @ScaledMetric private var recordingIndicatorSize = 8
     
     private static let elapsedTimeFormatter: DateFormatter = {
@@ -26,11 +22,6 @@ struct VoiceMessageRecordingView: View {
     
     private var timeLabelContent: String {
         Self.elapsedTimeFormatter.string(from: Date(timeIntervalSinceReferenceDate: recorderState.duration))
-    }
-    
-    private var configuration: Waveform.Configuration {
-        .init(style: .striped(.init(color: .compound.iconSecondary, width: waveformLineWidth, spacing: waveformLinePadding)),
-              verticalScalingFactor: 1.0)
     }
     
     var body: some View {
@@ -44,25 +35,26 @@ struct VoiceMessageRecordingView: View {
                 .foregroundColor(.compound.textSecondary)
                 .monospacedDigit()
                 .fixedSize()
+                .accessibilityLabel(LeveragersL10n.voiceMessageRecording)
+                .accessibilityValue(timeLabelContent)
             
-            WaveformLiveCanvas(samples: recorderState.waveformSamples,
-                               configuration: configuration)
+            LiveVoiceMessageWaveform(levels: recorderState.levels, time: recorderState.waveformTime)
         }
-        .padding(.leading, 2)
-        .padding(.trailing, 8)
     }
 }
 
 private struct VoiceMessageRecordingBadge: View {
-    @State private var opacity: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var opacity: CGFloat = 1
     
     var body: some View {
         Circle()
-            .foregroundColor(.red)
+            .foregroundColor(.compound.iconCriticalPrimary)
             .opacity(opacity)
             .onAppear {
-                withElementAnimation(.easeOut(duration: 1).repeatForever(autoreverses: true)) {
-                    opacity = 1
+                guard !reduceMotion, !ProcessInfo.isRunningTests else { return }
+                withElementAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+                    opacity = 0.25
                 }
             }
     }

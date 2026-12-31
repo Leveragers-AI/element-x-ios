@@ -35,6 +35,10 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
         audioRecorder.currentTime
     }
     
+    var levels: [Float] {
+        audioRecorder.levels
+    }
+    
     private var recordingCancelled = false
     
     private(set) var previewAudioPlayerState: AudioPlayerState?
@@ -70,6 +74,17 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     func stopRecording() async {
         recordingCancelled = false
         await audioRecorder.stopRecording()
+        // At once, for a recording that is sent without being paused first.
+        _ = finalizeRecording()
+    }
+    
+    func resumeRecording() async {
+        // The microphone would record the playback.
+        await stopPlayback()
+        previewAudioPlayer?.reset()
+        recordingCancelled = false
+        
+        await audioRecorder.resumeRecording()
     }
     
     func cancelRecording() async {
@@ -99,9 +114,8 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     }
     
     func startPlayback() async -> Result<Void, VoiceMessageRecorderError> {
-        guard let previewAudioPlayerState,
-              let url = audioRecorder.audioFileURL,
-              let audioPlayer = previewAudioPlayer else {
+        guard previewAudioPlayerState != nil, let url = await joinedRecordingURL(),
+              let previewAudioPlayerState, let audioPlayer = previewAudioPlayer else {
             return .failure(.previewNotAvailable)
         }
         
@@ -135,7 +149,7 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     }
     
     func buildRecordingWaveform() async -> Result<[Float], VoiceMessageRecorderError> {
-        guard let url = audioRecorder.audioFileURL else {
+        guard let url = await joinedRecordingURL() else {
             return .failure(.missingRecordingFile)
         }
         // build the waveform
@@ -155,7 +169,7 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     func sendVoiceMessage(timelineController: TimelineControllerProtocol,
                           audioConverter: AudioConverterProtocol,
                           inReplyToEventID: String?) async -> Result<Void, VoiceMessageRecorderError> {
-        guard let url = audioRecorder.audioFileURL else {
+        guard let url = await joinedRecordingURL() else {
             return .failure(VoiceMessageRecorderError.missingRecordingFile)
         }
         
@@ -201,6 +215,16 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     
     // MARK: - Private
     
+    private func joinedRecordingURL() async -> URL? {
+        guard audioRecorder.audioFileURL != nil else { return nil }
+        do {
+            return try await audioRecorder.joinedRecording()
+        } catch {
+            MXLog.error("Failed joining the parts of the recording. \(error)")
+            return nil
+        }
+    }
+    
     private var urlForRecording: URL {
         let url = voiceMessageCache.urlForRecording
         guard let recordingName else { return url }
@@ -225,12 +249,15 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
         switch action {
         case .didStartRecording:
             MXLog.info("audio recorder did start recording")
+            // Only now, as the former preview is still there when a recording can't be resumed.
+            previewAudioPlayerState?.detachAudioPlayer()
+            previewAudioPlayerState = nil
             actionsSubject.send(.didStartRecording(audioRecorder: audioRecorder))
-        case .didStopRecording, .didFailWithError(error: .interrupted):
+        case .didStopRecording:
             MXLog.info("audio recorder did stop recording")
             if !recordingCancelled {
                 Task {
-                    guard case .success = await finalizeRecording(),
+                    guard case .success = finalizeRecording(),
                           let recordingURL = audioRecorder.audioFileURL,
                           let previewAudioPlayerState else {
                         actionsSubject.send(.didFailWithError(error: VoiceMessageRecorderError.previewNotAvailable))
@@ -247,7 +274,8 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
         }
     }
     
-    private func finalizeRecording() async -> Result<Void, VoiceMessageRecorderError> {
+    private func finalizeRecording() -> Result<Void, VoiceMessageRecorderError> {
+        guard previewAudioPlayerState == nil else { return .success(()) }
         MXLog.info("finalize audio recording")
         guard audioRecorder.audioFileURL != nil, audioRecorder.currentTime > 0 else {
             return .failure(.previewNotAvailable)

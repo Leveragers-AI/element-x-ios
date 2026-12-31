@@ -312,7 +312,8 @@ private struct MessageComposerStyleModifier<Header: View>: ViewModifier {
                 .padding(.vertical, contentIncludesPadding ? 0 : (LeveragersTheme.hasFloatingComposer ? 7 : (Compound.supportsGlass ? 11 : 10)))
                 .padding(.horizontal, contentIncludesPadding ? 0 : horizontalPadding)
         }
-        .clipShape(composerShape)
+        // Leveragers: the floating capsule is around the whole composer, corners here would cut into the voice message.
+        .clipShape(LeveragersTheme.hasFloatingComposer && contentIncludesPadding ? AnyShape(.rect) : AnyShape(composerShape))
     }
 }
 

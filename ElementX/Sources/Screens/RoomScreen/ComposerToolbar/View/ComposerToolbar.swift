@@ -27,6 +27,11 @@ struct ComposerToolbar: View {
     @ScaledMetric(relativeTo: .title2) private var floatingButtonSize = 32.0
     @State private var topBarWidth: CGFloat = .zero
     
+    /// Leveragers: a second tap this soon is for the button that was there before.
+    static let doubleTapInterval = 0.5
+    /// When the voice message took the place of the text, or the other way round.
+    @State private var voiceMessageModeDate = Date.distantPast
+    
     /// - When Liquid Glass is available, the buttons and composer are all 44pt x 44pt.
     /// - On iOS 18 and below, the main buttons are 30pt x 30pt and the composer is 42pt high, so some
     ///   additional padding is required to centre the buttons vertically when there's a single line of text,
@@ -128,12 +133,9 @@ struct ComposerToolbar: View {
             mainTopBarContent
             
             if !context.composerFormattingEnabled {
-                if context.viewState.isUploading {
-                    ProgressView()
-                        .scaledFrame(size: Compound.supportsGlass ? 44 : 36, relativeTo: .compound.headingLG)
-                        .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
-                } else if context.viewState.showSendButton {
+                if context.viewState.showSendButton {
                     HStack(spacing: voiceButtonsSpacing) {
+                        voiceMessagePauseButton
                         if showsVoiceMessageButtonWhileWriting {
                             voiceMessageRecordingButton(mode: .idle)
                         }
@@ -147,6 +149,9 @@ struct ComposerToolbar: View {
             }
         }
         .animation(.linear(duration: 0.15), value: context.viewState.composerMode)
+        // Leveragers: larger buttons would leave no room for the voice message itself.
+        .dynamicTypeSize(...(context.viewState.isVoiceMessageModeActivated ? .xxLarge : .accessibility5))
+        .onChange(of: context.viewState.isVoiceMessageModeActivated) { voiceMessageModeDate = .now }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { topBarWidth = $0 }
     }
     
@@ -204,7 +209,7 @@ struct ComposerToolbar: View {
     }
     
     private var trailingButtonsWidth: CGFloat {
-        if context.viewState.isUploading || context.viewState.showSendButton {
+        if context.viewState.showSendButton {
             return writingButtonsWidth
         }
         
@@ -243,7 +248,7 @@ struct ComposerToolbar: View {
                     .padding(.trailing, isTextAboveButtons ? 8 - trailingButtonsWidth - topBarSpacing : 0)
                     .padding(.bottom, isTextAboveButtons ? floatingButtonSize + 6 : 0)
                     // The text waiting behind a voice message doesn't make the composer higher.
-                    .frame(height: isFloating && context.viewState.isVoiceMessageModeActivated ? floatingButtonSize : nil, alignment: .top)
+                    .frame(height: isFloating && context.viewState.isVoiceMessageModeActivated ? 32 : nil, alignment: .top)
             }
             .opacity(context.viewState.isVoiceMessageModeActivated ? 0 : 1)
             
@@ -334,6 +339,8 @@ struct ComposerToolbar: View {
     }
     
     private func sendMessage() {
+        guard Date.now.timeIntervalSince(voiceMessageModeDate) > Self.doubleTapInterval else { return }
+        
         // Allow the inner TextField do apply any final processing before
         // sending e.g. accepting current autocorrection.
         // Fixes https://github.com/element-hq/element-x-ios/issues/3216
@@ -384,16 +391,25 @@ struct ComposerToolbar: View {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                 VoiceMessageRecordingComposer(recorderState: state)
+                    .modifier(VoiceMessageRowModifier(verticalPadding: buttonVerticalPadding))
                     .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
-        case .previewVoiceMessage(let state, let waveform, let isUploading):
+        case .previewVoiceMessage(let state, let levels, let phase):
             topBarLayout {
-                voiceMessageTrashButton
-                    .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
-                voiceMessagePreviewComposer(audioPlayerState: state, waveform: waveform)
+                if phase == .sending {
+                    ProgressView()
+                        .scaledFrame(size: 32, relativeTo: .compound.headingLG)
+                        .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
+                        .accessibilityLabel(LeveragersL10n.voiceMessageSending)
+                } else {
+                    voiceMessageTrashButton
+                        .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
+                }
+                voiceMessagePreviewComposer(audioPlayerState: state, levels: levels, hasFailed: phase == .failed)
+                    .modifier(VoiceMessageRowModifier(verticalPadding: buttonVerticalPadding))
                     .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
-            .disabled(isUploading)
+            .disabled(phase == .sending)
         default:
             EmptyView()
         }
@@ -401,21 +417,31 @@ struct ComposerToolbar: View {
     
     @ViewBuilder
     private var voiceButtons: some View {
-        if context.viewState.isVoiceMessageModeActivated {
-            voiceMessageRecordingButton(mode: .recording)
-        } else {
-            switch voiceCallState {
-            case .hidden:
+        switch voiceCallState {
+        case .hidden:
+            voiceMessageRecordingButton(mode: .idle)
+        case .available:
+            HStack(spacing: voiceButtonsSpacing) {
                 voiceMessageRecordingButton(mode: .idle)
-            case .available:
-                HStack(spacing: voiceButtonsSpacing) {
-                    voiceMessageRecordingButton(mode: .idle)
-                    voiceCallButton
-                }
-            case .duringCall:
-                // The call's pill holds its controls, and no voice message can be recorded.
-                EmptyView()
+                voiceCallButton
             }
+        case .duringCall:
+            // The call's pill holds its controls, and no voice message can be recorded.
+            EmptyView()
+        }
+    }
+    
+    /// Leveragers: pauses the voice message, then resumes it.
+    @ViewBuilder
+    private var voiceMessagePauseButton: some View {
+        switch context.viewState.composerMode {
+        case .recordVoiceMessage:
+            voiceMessageRecordingButton(mode: .recording)
+        case .previewVoiceMessage(let state, _, .paused):
+            voiceMessageRecordingButton(mode: .paused)
+                .disabled(state.duration >= AudioRecorder.maximumRecordingTime)
+        default:
+            EmptyView()
         }
     }
     
@@ -424,8 +450,10 @@ struct ComposerToolbar: View {
             context.send(viewAction: .voiceMessage(.startRecording))
         } stopRecording: {
             context.send(viewAction: .voiceMessage(.stopRecording))
+        } resumeRecording: {
+            context.send(viewAction: .voiceMessage(.resumeRecording))
         }
-        .unavailableDuringVoiceCall(mode == .idle) // Leveragers Voice
+        .unavailableDuringVoiceCall(mode != .recording) // Leveragers Voice
     }
     
     private var voiceMessageTrashButton: some View {
@@ -435,8 +463,8 @@ struct ComposerToolbar: View {
         .accessibilityLabel(L10n.a11yDelete)
     }
     
-    private func voiceMessagePreviewComposer(audioPlayerState: AudioPlayerState, waveform: WaveformSource) -> some View {
-        VoiceMessagePreviewComposer(playerState: audioPlayerState, waveform: waveform) {
+    private func voiceMessagePreviewComposer(audioPlayerState: AudioPlayerState, levels: [Float], hasFailed: Bool) -> some View {
+        VoiceMessagePreviewComposer(playerState: audioPlayerState, levels: levels, hasFailed: hasFailed) {
             context.send(viewAction: .voiceMessage(.startPlayback))
         } onPause: {
             context.send(viewAction: .voiceMessage(.pausePlayback))
@@ -506,6 +534,17 @@ struct ComposerToolbarButtonStyle: ButtonStyle {
     }
 }
 
+/// Leveragers: gives the voice message the height of the buttons next to it, so everything is centred on the same line.
+private struct VoiceMessageRowModifier: ViewModifier {
+    let verticalPadding: CGFloat
+    
+    @ScaledMetric(relativeTo: .title2) private var buttonSize = 32.0
+    
+    func body(content: Content) -> some View {
+        content.frame(minHeight: LeveragersTheme.hasFloatingComposer ? buttonSize + 2 * verticalPadding : nil)
+    }
+}
+
 /// Wraps the voice message composer in the same box as the text composer, with the reply header when replying.
 private struct VoiceMessageComposerStyleModifier: ViewModifier {
     let context: ComposerToolbarViewModel.Context
@@ -533,11 +572,12 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
     static let editingViewModel = ComposerToolbarViewModel.mock(message: "Hello, Wrold!", mockMode: .editing)
     static let multiLineViewModel = ComposerToolbarViewModel.mock(message: "Hello, World! This is a loooong message that wraps onto multiple lines.")
     static let voiceMessageRecordingViewModel = ComposerToolbarViewModel.mock(mockMode: .recordVoiceMessage)
-    static let voiceMessagePreviewViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: false))
-    static let voiceMessageUploadingViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: true))
+    static let voiceMessagePreviewViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(.paused))
+    static let voiceMessageUploadingViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(.sending))
+    static let voiceMessageFailedViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(.failed))
     static let replyLoadingViewModel = ComposerToolbarViewModel.mock(mockMode: .reply(isLoading: true))
     static let replyLoadedViewModel = ComposerToolbarViewModel.mock(mockMode: .reply(isLoading: false))
-    static let voiceMessageReplyViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: false, isReplying: true))
+    static let voiceMessageReplyViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(.paused, isReplying: true))
     
     static let suggestionsViewModel = ComposerToolbarViewModel.mock(hasSuggestions: true)
     static let disabledViewModel = ComposerToolbarViewModel.mock(canSend: false)
@@ -552,6 +592,7 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
             ComposerToolbar(context: voiceMessageRecordingViewModel.context)
             ComposerToolbar(context: voiceMessagePreviewViewModel.context)
             ComposerToolbar(context: voiceMessageUploadingViewModel.context)
+            ComposerToolbar(context: voiceMessageFailedViewModel.context)
                 .padding(.bottom)
             
             ComposerToolbar(context: disabledViewModel.context)

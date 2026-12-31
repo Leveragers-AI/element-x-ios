@@ -6,15 +6,14 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import Accelerate
 import AVFoundation
 import Combine
 import Foundation
+import os
 import UIKit
 
 private nonisolated enum InternalAudioRecorderState: Equatable {
     case recording
-    case suspended
     case stopped
     case error(AudioRecorderError)
 }
@@ -36,11 +35,20 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
     }
     
     private var recordingFormat: AVAudioFormat!
-    private let maximumRecordingTime: TimeInterval = 1800 // 30 minutes
-    private let silenceThreshold: Float = -50.0
-    private var meterLevel: Float = 0
+    static let maximumRecordingTime: TimeInterval = 1800 // 30 minutes
+    
+    // Written by the realtime tap and read by the main thread.
+    private let voiceLevels = OSAllocatedUnfairLock(initialState: VoiceLevels())
+    var levels: [Float] {
+        voiceLevels.withLock { $0.values }
+    }
     
     private(set) var audioFileURL: URL?
+    /// Leveragers: one file each time the microphone was open, as a closed file can't be continued. The first is `audioFileURL`.
+    private var partURLs: [URL] = []
+    private var partStartTime: TimeInterval = .zero
+    private var joinedPartCount = 0
+    
     var currentTime: TimeInterval = .zero
     var isRecording: Bool {
         audioEngine?.isRunning ?? false
@@ -57,17 +65,26 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         if isRecording {
             // Cleanup
             cleanupAudioEngine()
-            deleteRecordingFile()
+            deleteRecordingFiles()
         }
     }
     
     func record(audioFileURL: URL) async {
+        await start(audioFileURL: audioFileURL, isResuming: false)
+    }
+    
+    func resumeRecording() async {
+        guard let audioFileURL else { return }
+        await start(audioFileURL: audioFileURL, isResuming: true)
+    }
+    
+    private func start(audioFileURL: URL, isResuming: Bool) async {
         stopped = false
         guard await requestRecordPermission() else {
             setInternalState(.error(.recordPermissionNotGranted))
             return
         }
-        let result = await startRecording(audioFileURL: audioFileURL)
+        let result = await startRecording(audioFileURL: audioFileURL, isResuming: isResuming)
         switch result {
         case .success:
             setInternalState(.recording)
@@ -92,8 +109,12 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         }
     }
     
-    func averagePower() -> Float {
-        meterLevel
+    func joinedRecording() async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            dispatchQueue.async {
+                continuation.resume(with: Result { try self.joinParts() })
+            }
+        }
     }
     
     // MARK: - Private
@@ -121,9 +142,9 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         removeObservers()
     }
     
-    private func startRecording(audioFileURL: URL) async -> Result<Void, AudioRecorderError> {
+    private func startRecording(audioFileURL: URL, isResuming: Bool) async -> Result<Void, AudioRecorderError> {
         await withCheckedContinuation { continuation in
-            startRecording(audioFileURL: audioFileURL) { result in
+            startRecording(audioFileURL: audioFileURL, isResuming: isResuming) { result in
                 continuation.resume(returning: result)
             }
         }
@@ -140,7 +161,7 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         return try AVAudioFile(forWriting: recordingURL, settings: settings)
     }
     
-    private func startRecording(audioFileURL: URL, completion: @escaping @Sendable (Result<Void, AudioRecorderError>) -> Void) {
+    private func startRecording(audioFileURL: URL, isResuming: Bool, completion: @escaping @Sendable (Result<Void, AudioRecorderError>) -> Void) {
         dispatchQueue.async { [weak self] in
             guard let self, !self.stopped else {
                 completion(.failure(.recordingCancelled))
@@ -186,14 +207,20 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             audioEngine.attach(mixer)
             audioEngine.connect(audioEngine.inputNode, to: mixer, format: inputFormat)
             
-            // Reset the recording duration
-            currentTime = 0
+            if !isResuming {
+                deleteRecordingFiles()
+                // Reset the recording duration
+                currentTime = 0
+                voiceLevels.withLock { $0 = VoiceLevels() }
+            }
             // Create an audio file
             let audioFile: AVAudioFile
             do {
-                audioFile = try createAudioFile(at: audioFileURL)
+                audioFile = try createAudioFile(at: isResuming ? audioFileURL.appendingToName("-\(partURLs.count)") : audioFileURL)
                 self.audioFile = audioFile
-                self.audioFileURL = audioFile.url
+                self.audioFileURL = audioFileURL
+                partURLs.append(audioFile.url)
+                partStartTime = currentTime
             } catch {
                 MXLog.error("failed to create an audio file. \(error)")
                 completion(.failure(.audioFileCreationFailure))
@@ -249,7 +276,10 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
                 audioEngine.detach(mixer)
             }
         }
-        audioFile = nil // this will close the file
+        if audioFile != nil {
+            audioFile = nil // this will close the file
+            discardLastPartIfEmpty()
+        }
         audioEngine = nil
         if releasingAudioSession {
             releaseAudioSession()
@@ -264,20 +294,48 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
                 completion()
             }
             guard let self else { return }
-            deleteRecordingFile()
+            deleteRecordingFiles()
             audioFileURL = nil
             currentTime = 0
         }
     }
     
-    private func deleteRecordingFile() {
+    private func deleteRecordingFiles() {
         guard let audioFileURL else { return }
-        do {
-            try FileManager.default.removeItem(at: audioFileURL)
-            MXLog.info("recording file deleted.")
-        } catch {
-            MXLog.error("failed to delete recording file. \(error)")
+        for url in Set(partURLs + [audioFileURL, joinedURL(for: audioFileURL)]) where FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            do {
+                try FileManager.default.removeItem(at: url)
+                MXLog.info("recording file deleted.")
+            } catch {
+                MXLog.error("failed to delete recording file. \(error)")
+            }
         }
+        partURLs = []
+        joinedPartCount = 0
+    }
+    
+    // MARK: Parts
+    
+    /// A part without any sound can't be read back. The first one stays, as the recording is then empty.
+    private func discardLastPartIfEmpty() {
+        guard partURLs.count > 1, currentTime == partStartTime else { return }
+        try? FileManager.default.removeItem(at: partURLs.removeLast())
+    }
+    
+    private func joinParts() throws -> URL {
+        guard let audioFileURL else { throw AudioRecorderError.missingRecording }
+        guard partURLs.count > 1 else { return audioFileURL }
+        
+        let joinedURL = joinedURL(for: audioFileURL)
+        guard joinedPartCount != partURLs.count else { return joinedURL }
+        
+        try AudioFileJoiner.join(partURLs, into: createAudioFile(at: joinedURL))
+        joinedPartCount = partURLs.count
+        return joinedURL
+    }
+    
+    private func joinedURL(for audioFileURL: URL) -> URL {
+        audioFileURL.appendingToName("-joined")
     }
     
     // MARK: Audio Processing
@@ -319,15 +377,16 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         do {
             try audioFile.write(from: inputBuffer)
             
-            // Compute the sample value for the waveform
-            updateMeterLevel(inputBuffer)
+            // Compute the sample values for the waveform
+            // The buffer stays on this thread, the lock runs its closure at once.
+            voiceLevels.withLockUnchecked { $0.append(inputBuffer) }
             
             // Update the recording duration only if we succeed to write the buffer
             currentTime += Double(inputBuffer.frameLength) / inputBuffer.format.sampleRate
             
             // Limit the recording time
-            if currentTime >= maximumRecordingTime {
-                MXLog.info("Maximum recording time reach (\(maximumRecordingTime))")
+            if currentTime >= Self.maximumRecordingTime {
+                MXLog.info("Maximum recording time reach (\(Self.maximumRecordingTime))")
                 Task { await stopRecording() }
             }
         } catch {
@@ -383,40 +442,17 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             return
         }
         
-        switch type {
-        case .began:
+        // Leveragers: a phone call or another app pauses the recording, which the user resumes when they want.
+        if type == .began {
             MXLog.info("Interruption started: \(notification)")
-            setInternalState(.suspended)
-        case .ended:
-            MXLog.info("Interruption ended: \(notification)")
-            
-            guard let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt else { return }
-            let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-            
-            if options.contains(.shouldResume) {
-                do {
-                    try audioEngine?.start()
-                    setInternalState(.recording)
-                } catch {
-                    MXLog.debug("Error restarting audio: \(error)")
-                    setInternalState(.error(.interrupted))
-                }
-            } else {
-                MXLog.warning("AudioSession was interrupted: \(notification)")
-                setInternalState(.error(.interrupted))
-            }
-            
-        @unknown default:
-            break
+            Task { await stopRecording() }
         }
     }
     
     func handleConfigurationChange() {
         guard let audioEngine else { return }
         MXLog.warning("Configuration changed: \(audioEngine.inputNode.inputFormat(forBus: 0))")
-        if internalState != .suspended {
-            Task { await stopRecording() }
-        }
+        Task { await stopRecording() }
     }
     
     // MARK: Internal State
@@ -430,8 +466,6 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             switch internalState {
             case .recording:
                 actionsSubject.send(.didStartRecording)
-            case .suspended:
-                break
             case .stopped:
                 actionsSubject.send(.didStopRecording)
             case .error(let error):
@@ -441,38 +475,12 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             }
         }
     }
-    
-    // MARK: Audio Metering
-    
-    private func scaledPower(power: Float) -> Float {
-        guard power.isFinite else {
-            return 0.0
-        }
-        
-        let minDb: Float = silenceThreshold
-        
-        if power < minDb {
-            return 0.0
-        } else if power >= 1.0 {
-            return 1.0
-        } else {
-            return (abs(minDb) - abs(power)) / abs(minDb)
-        }
-    }
-    
-    private func updateMeterLevel(_ buffer: AVAudioPCMBuffer) {
-        // Get an array of pointer to each sample's data
-        guard let channelData = buffer.floatChannelData else {
-            return
-        }
-        
-        // Compute RMS
-        var rms: Float = .nan
-        vDSP_rmsqv(channelData.pointee, buffer.stride, &rms, vDSP_Length(buffer.frameLength))
-        
-        // Convert to decibels
-        let avgPower = 20 * log10(rms)
-        
-        meterLevel = scaledPower(power: avgPower)
+}
+
+private extension URL {
+    nonisolated func appendingToName(_ suffix: String) -> URL {
+        deletingLastPathComponent()
+            .appending(component: deletingPathExtension().lastPathComponent + suffix)
+            .appendingPathExtension(pathExtension)
     }
 }

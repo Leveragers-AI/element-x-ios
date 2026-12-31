@@ -26,7 +26,6 @@ struct AudioRecorderStateTests {
         audioRecorderMock.isRecording = false
         audioRecorderMock.actions = audioRecorderActions
         audioRecorderMock.currentTime = 0.0
-        audioRecorderMock.averagePowerReturnValue = 0
         return audioRecorderMock
     }
     

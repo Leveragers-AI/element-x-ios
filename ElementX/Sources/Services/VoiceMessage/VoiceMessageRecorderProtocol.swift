@@ -27,13 +27,17 @@ protocol VoiceMessageRecorderProtocol {
     var previewAudioPlayerState: AudioPlayerState? { get }
     var isRecording: Bool { get }
     var recordingURL: URL? { get }
+    /// How loud the recording is over time, see ``VoiceLevels``.
+    var levels: [Float] { get }
     
     var actions: AnyPublisher<VoiceMessageRecorderAction, Never> { get }
     
     /// Leveragers: plays the preview with another provider, once the conversation is opened again.
     func use(_ mediaPlayerProvider: MediaPlayerProviderProtocol)
     func startRecording() async
+    /// Closes the microphone. The recording can then be played, sent or resumed.
     func stopRecording() async
+    func resumeRecording() async
     func cancelRecording() async
     func startPlayback() async -> Result<Void, VoiceMessageRecorderError>
     func pausePlayback()
