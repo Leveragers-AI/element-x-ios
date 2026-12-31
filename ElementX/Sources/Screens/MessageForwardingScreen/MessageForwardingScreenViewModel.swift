@@ -18,6 +18,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
     private let clientProxy: ClientProxyProtocol
     private let roomSummaryProvider: RoomSummaryProviderProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let awaitedAgents: AwaitedAgents
     
     private var actionsSubject: PassthroughSubject<MessageForwardingScreenViewModelAction, Never> = .init()
     
@@ -33,6 +34,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         clientProxy = userSession.clientProxy
         self.roomSummaryProvider = roomSummaryProvider
         self.userIndicatorController = userIndicatorController
+        awaitedAgents = AwaitedAgents(clientProxy: userSession.clientProxy)
         
         super.init(initialViewState: MessageForwardingScreenViewState(), mediaProvider: userSession.mediaProvider)
         
@@ -55,6 +57,13 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
             }
             .store(in: &cancellables)
         
+        awaitedAgents.arrivalsPublisher
+            .sink { [weak self] arrivals in
+                self?.state.awaitedAgents = arrivals
+                self?.state.selectedRoomIDs.subtract(arrivals.keys)
+            }
+            .store(in: &cancellables)
+        
         updateRooms()
         
         Task { await loadSuggestedRooms() }
@@ -67,6 +76,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         case .send:
             Task { await forward() }
         case .selectRoom(let roomID):
+            guard state.awaitedAgents[roomID] == nil else { return }
             if state.selectedRoomIDs.contains(roomID) == false, state.selectedRoomIDs.count < state.maxRoomSelectionCount {
                 state.selectedRoomIDs.insert(roomID)
             } else {
@@ -87,21 +97,23 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
     // MARK: - Private
     
     private func updateRooms() {
-        state.rooms = roomSummaryProvider.roomListPublisher.value
+        let summaries = roomSummaryProvider.roomListPublisher.value
             .filter { $0.id != forwardingPayload.roomID && !$0.isTombstoned }
-            .map(MessageForwardingRoom.init(summary:))
+        state.rooms = summaries.map(MessageForwardingRoom.init(summary:))
+        awaitedAgents.follow(summaries)
     }
     
     /// Built from the room summaries: building room proxies is slow and would shift the list down when the section appears.
     private func loadSuggestedRooms() async {
         guard case let .success(roomIDs) = await clientProxy.recentlyVisitedRoomIDs() else { return }
         
-        state.suggestedRooms = roomIDs
+        let summaries = roomIDs
             .filter { $0 != forwardingPayload.roomID }
             .compactMap(clientProxy.roomSummaryForIdentifier)
             .filter { $0.isJoined && !$0.isSpace && !$0.isTombstoned }
             .prefix(Self.maxSuggestedRoomCount)
-            .map(MessageForwardingRoom.init(summary:))
+        state.suggestedRooms = summaries.map(MessageForwardingRoom.init(summary:))
+        awaitedAgents.follow(Array(summaries))
     }
     
     /// The actual range values don't matter as long as they contain the lower
@@ -129,11 +141,19 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         
         var succeededRoomIdentifiers = [String]()
         var hasFailures = false
+        var awaitedAgent: SpaceAgent?
         
         for roomID in state.selectedRoomIDs {
             guard case let .joined(targetRoomProxy) = await clientProxy.roomForIdentifier(roomID) else {
                 MXLog.error("Failed retrieving room to forward to with id: \(roomID)")
                 hasFailures = true
+                continue
+            }
+            
+            // Leveragers: the list may not have known it yet.
+            if let agent = await clientProxy.awaitedAgent(in: targetRoomProxy) {
+                MXLog.warning("Not forwarding to \(roomID), its agent hasn't joined yet.")
+                awaitedAgent = agent
                 continue
             }
             
@@ -148,7 +168,9 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
             succeededRoomIdentifiers.append(roomID)
         }
         
-        if hasFailures {
+        if let awaitedAgent {
+            userIndicatorController.submitIndicator(UserIndicator(title: LeveragersL10n.roomAgentNothingSent(awaitedAgent.label)))
+        } else if hasFailures {
             userIndicatorController.submitIndicator(UserIndicator(title: L10n.errorUnknown))
         } else if succeededRoomIdentifiers.count > 1 {
             // The flow opens the room when there is a single one, otherwise the user stays here and needs to know it worked.

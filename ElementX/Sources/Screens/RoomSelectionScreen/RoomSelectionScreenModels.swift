@@ -32,6 +32,8 @@ struct RoomSelectionScreenViewState: BindableState {
     var rooms: [RoomSelectionRoom] = []
     /// The picked rooms, in the order they were picked.
     var selectedRooms: [RoomSelectionRoom] = []
+    /// Leveragers: the rooms that can't be picked, their agent hasn't joined yet.
+    var awaitedAgents: [String: RoomAgentArrival] = [:]
     let maxRoomSelectionCount = 5
     var bindings = RoomSelectionScreenViewStateBindings()
     

@@ -330,6 +330,13 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                     }
                 }
                 
+                // Leveragers: the room opens, but the files wait for nobody.
+                if case .share(.mediaFiles) = presentationAction, let agent = await userSession.clientProxy.awaitedAgent(in: roomProxy) {
+                    stateMachine.tryEvent(.presentRoom(presentationAction: nil), userInfo: EventUserInfo(animated: animated))
+                    flowParameters.userIndicatorController.submitIndicator(UserIndicator(title: LeveragersL10n.roomAgentNothingSent(agent.label)))
+                    return
+                }
+                
                 guard case let .eventFocus(focusEvent) = presentationAction else {
                     // If is not a focus event just handle the presentation action directly in `presentRoom`
                     stateMachine.tryEvent(.presentRoom(presentationAction: presentationAction), userInfo: EventUserInfo(animated: animated))

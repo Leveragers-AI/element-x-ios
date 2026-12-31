@@ -21,6 +21,7 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
     /// The chosen account's session, `nil` once no signed in account is left.
     private var userSession: UserSessionProtocol?
     private var roomSummaryProviderCancellables = Set<AnyCancellable>()
+    private var awaitedAgents: AwaitedAgents?
     private var isSharing = false
     
     private var actionsSubject: PassthroughSubject<RoomSelectionScreenViewModelAction, Never> = .init()
@@ -150,6 +151,11 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
                     showFailureToast()
                     return
                 }
+                // Leveragers: the list may not have known it yet.
+                if let agent = await userSession.clientProxy.awaitedAgent(in: roomProxy) {
+                    userIndicatorController.submitIndicator(UserIndicator(title: LeveragersL10n.roomAgentNothingSent(agent.label)))
+                    return
+                }
                 mediaSenders.append(roomProxy.timeline)
             }
             
@@ -231,6 +237,14 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
     private func observeRoomSummaryProvider() {
         roomSummaryProviderCancellables.removeAll()
         
+        awaitedAgents = userSession.map { AwaitedAgents(clientProxy: $0.clientProxy) }
+        awaitedAgents?.arrivalsPublisher
+            .sink { [weak self] arrivals in
+                self?.state.awaitedAgents = arrivals
+                self?.state.selectedRooms.removeAll { arrivals[$0.id] != nil }
+            }
+            .store(in: &roomSummaryProviderCancellables)
+        
         if let roomSummaryProvider {
             roomSummaryProvider.roomListPublisher
                 .receive(on: DispatchQueue.main)
@@ -280,7 +294,7 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
     private func toggleRoom(roomID: String) {
         if state.selectedRooms.contains(where: { $0.id == roomID }) {
             removeRoom(roomID: roomID)
-        } else if !state.isAtRoomSelectionLimit, let room = state.rooms.first(where: { $0.id == roomID }) {
+        } else if !state.isAtRoomSelectionLimit, state.awaitedAgents[roomID] == nil, let room = state.rooms.first(where: { $0.id == roomID }) {
             state.selectedRooms.append(room)
         }
     }
@@ -292,8 +306,10 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
     
     private func updateRooms() {
         var rooms = [RoomSelectionRoom]()
+        let summaries = roomSummaryProvider?.roomListPublisher.value ?? []
+        awaitedAgents?.follow(summaries)
         
-        for summary in roomSummaryProvider?.roomListPublisher.value ?? [] where !summary.isTombstoned {
+        for summary in summaries where !summary.isTombstoned {
             rooms.append(.init(id: summary.id,
                                title: summary.name,
                                description: summary.roomListDescription,
