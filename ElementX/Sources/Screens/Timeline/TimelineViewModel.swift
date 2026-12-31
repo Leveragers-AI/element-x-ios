@@ -90,13 +90,19 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         self.emojiProvider = emojiProvider
         self.unreadFromEventID = unreadFromEventID
         
-        let voiceMessageRecorder = VoiceMessageRecorder(audioRecorder: AudioRecorder(), mediaPlayerProvider: mediaPlayerProvider)
+        let voiceMessageDraft = switch timelineController.timelineKind {
+        case .live, .detached, .thread:
+            userSession.voiceMessageDrafts.draft(for: .init(roomID: roomProxy.id, threadRootEventID: timelineController.timelineKind.threadRootEventID),
+                                                 mediaPlayerProvider: mediaPlayerProvider)
+        case .pinned, .media:
+            VoiceMessageDraft(recorder: VoiceMessageRecorder(mediaPlayerProvider: mediaPlayerProvider))
+        }
         
         timelineInteractionHandler = TimelineInteractionHandler(roomProxy: roomProxy,
                                                                 timelineController: timelineController,
                                                                 userSession: userSession,
                                                                 mediaPlayerProvider: mediaPlayerProvider,
-                                                                voiceMessageRecorder: voiceMessageRecorder,
+                                                                voiceMessageDraft: voiceMessageDraft,
                                                                 userIndicatorController: userIndicatorController,
                                                                 appMediator: appMediator,
                                                                 analyticsService: analyticsService,
@@ -303,6 +309,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             composerFocusedSubject.send(isFocused)
         case .voiceMessage(let voiceMessageAction):
             processVoiceMessageAction(voiceMessageAction)
+        case .draftLoaded:
+            timelineInteractionHandler.enterVoiceMessage()
         case .contentChanged(let isEmpty):
             guard userSettings.account.sharePresence else {
                 return
@@ -359,6 +367,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 await focusOnEvent(eventID: editedEventID)
             }
         }
+    }
+    
+    func leaveVoiceMessage() {
+        timelineInteractionHandler.leaveVoiceMessage()
     }
     
     func stopLiveLocationSharing() async {

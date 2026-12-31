@@ -30,6 +30,8 @@ protocol VoiceMessageRecorderProtocol {
     
     var actions: AnyPublisher<VoiceMessageRecorderAction, Never> { get }
     
+    /// Leveragers: plays the preview with another provider, once the conversation is opened again.
+    func use(_ mediaPlayerProvider: MediaPlayerProviderProtocol)
     func startRecording() async
     func stopRecording() async
     func cancelRecording() async

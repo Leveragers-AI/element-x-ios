@@ -194,7 +194,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     // MARK: - Public
     
     func start() {
-        Task { await loadDraft() }
+        Task {
+            await loadDraft()
+            actionsSubject.send(.draftLoaded)
+        }
     }
     
     func stop() {
@@ -634,7 +637,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         guard mode != state.composerMode else { return }
         
         switch (state.composerMode, mode) {
-        case (.reply, .recordVoiceMessage):
+        case (.edit, .previewVoiceMessage):
+            return // Leveragers: a voice message left in the conversation waits behind the edit.
+        case (.reply, .recordVoiceMessage), (.reply, .previewVoiceMessage):
             state.voiceMessageReply = state.composerMode.reply
         case (_, .recordVoiceMessage), (_, .previewVoiceMessage):
             break

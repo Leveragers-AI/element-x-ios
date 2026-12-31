@@ -852,6 +852,31 @@ final class ComposerToolbarViewModelTests {
         #expect(viewModel.context.plainComposerText == NSAttributedString(string: sharedText))
     }
     
+    // MARK: - Voice message left in the conversation (Leveragers)
+    
+    @Test
+    func voiceMessageBeingSentCannotBeSentAgain() {
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        #expect(!viewModel.state.sendButtonDisabled)
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        #expect(viewModel.state.sendButtonDisabled)
+    }
+    
+    @Test
+    func voiceMessageComesBackWithItsReply() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        #expect(viewModel.state.voiceMessageReply?.eventID == "testID")
+    }
+    
+    @Test
+    func voiceMessageDoesNotReplaceAnEdit() {
+        let mode = ComposerMode.edit(originalEventOrTransactionID: .eventID("mock"), type: .default)
+        viewModel.process(timelineAction: .setMode(mode: mode))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        #expect(viewModel.state.composerMode == mode)
+    }
+    
     // MARK: - Identity Violation
     
     @Test
