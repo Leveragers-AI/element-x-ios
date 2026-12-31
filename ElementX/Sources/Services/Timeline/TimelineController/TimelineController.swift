@@ -357,6 +357,7 @@ class TimelineController: TimelineControllerProtocol {
         case .success:
             MXLog.info("Finished sending message")
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
             await donateSendMessageIntent()
         case .failure(let error):
             MXLog.error("Failed sending message with error: \(error)")
@@ -370,6 +371,7 @@ class TimelineController: TimelineControllerProtocol {
         
         if case .success = result {
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
         }
         
         return result
@@ -383,6 +385,7 @@ class TimelineController: TimelineControllerProtocol {
         switch await activeTimeline.sendLocation(body: body, geoURI: geoURI, description: description, zoomLevel: zoomLevel, assetType: assetType).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -401,6 +404,7 @@ class TimelineController: TimelineControllerProtocol {
                                                      requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -413,6 +417,7 @@ class TimelineController: TimelineControllerProtocol {
         switch await activeTimeline.sendSticker(image).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -423,6 +428,7 @@ class TimelineController: TimelineControllerProtocol {
         switch await activeTimeline.createPoll(question: question, answers: answers, maxSelections: maxSelections, pollKind: pollKind).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
             return .success(())
         case .failure(let error):
             return .failure(error)
