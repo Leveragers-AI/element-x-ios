@@ -1119,10 +1119,6 @@ final class VoiceAudio: @unchecked Sendable {
         onPartialTranscript?(nil)
     }
     
-    private static func data(fromInt16 samples: [Int16]) -> Data {
-        samples.withUnsafeBufferPointer { Data(buffer: $0) }
-    }
-    
     private func pushPreRollPCM(_ pcm: [Int16]) {
         guard streamASR, !pcm.isEmpty else { return }
         preRollPCM.append(pcm)
@@ -1148,8 +1144,16 @@ final class VoiceAudio: @unchecked Sendable {
             preRoll.removeFirst(preRoll.count - preRollMax)
         }
     }
+}
+
+// MARK: - Copies du son
+
+private extension VoiceAudio {
+    static func data(fromInt16 samples: [Int16]) -> Data {
+        samples.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
     
-    private static func copyBuffer(_ src: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    static func copyBuffer(_ src: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         guard let dst = AVAudioPCMBuffer(pcmFormat: src.format, frameCapacity: src.frameCapacity)
         else { return nil }
         dst.frameLength = src.frameLength
