@@ -65,10 +65,12 @@ struct MessageForwardingScreen: View {
     
     private func row(for room: MessageForwardingRoom) -> some View {
         let isSelected = context.viewState.selectedRoomIDs.contains(room.id)
+        let awaitedAgent = context.viewState.awaitedAgents[room.id]
         
         return MessageForwardingListRow(room: room,
                                         isSelected: isSelected,
-                                        isDisabled: context.viewState.isAtRoomSelectionLimit && !isSelected,
+                                        isDisabled: awaitedAgent != nil || context.viewState.isAtRoomSelectionLimit && !isSelected,
+                                        awaitedAgent: awaitedAgent,
                                         context: context)
     }
     
@@ -86,12 +88,13 @@ private struct MessageForwardingListRow: View {
     let room: MessageForwardingRoom
     let isSelected: Bool
     let isDisabled: Bool
+    let awaitedAgent: RoomAgentArrival?
     let context: MessageForwardingScreenViewModel.Context
     
     var body: some View {
         // An empty description would still take a line and push the title up.
         ListRow(label: .avatar(title: room.title,
-                               description: room.description.isEmpty ? nil : room.description,
+                               description: awaitedAgent?.unavailableDescription ?? (room.description.isEmpty ? nil : room.description),
                                icon: avatar),
                 kind: .selection(isSelected: isSelected) {
                     context.send(viewAction: .selectRoom(roomID: room.id))

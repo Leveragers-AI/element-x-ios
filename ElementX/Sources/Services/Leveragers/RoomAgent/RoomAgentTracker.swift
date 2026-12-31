@@ -79,6 +79,11 @@ final class RoomAgentTracker {
         return await ask(for: .agent(name: offer.main.name))
     }
     
+    /// Returns once the server has said whether the room asked for an agent, at once when that is known.
+    func waitForLookUp() async {
+        await lookUpTask?.value
+    }
+    
     // MARK: - Private
     
     private func ask(for choice: AgentChoice) async -> Bool {

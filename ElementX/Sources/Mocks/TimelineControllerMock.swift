@@ -96,6 +96,7 @@ struct TimelineControllerMockConfiguration {
         sendMessageHtmlInReplyToEventIDIntentionalMentionsClosure = { [weak self] message, _, _, _ in
             guard let self else { return }
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.messageSent)
             timelineItems.append(TextRoomTimelineItem(id: lastInsertedMessageID,
                                                       timestamp: .distantFuture,
                                                       isOutgoing: true,
@@ -109,18 +110,21 @@ struct TimelineControllerMockConfiguration {
         sendMediaCaptionGalleryEnabledClosure = { [weak self, timelineProxy] mediaInfos, caption, galleryEnabled in
             guard let timelineProxy else {
                 self?.callbacks.send(.messageSentOrEdited)
+                self?.callbacks.send(.messageSent)
                 return .success(mediaInfos.count)
             }
             
             let result = await timelineProxy.sendMedia(mediaInfos, caption: caption, galleryEnabled: galleryEnabled)
             if case .success = result {
                 self?.callbacks.send(.messageSentOrEdited)
+                self?.callbacks.send(.messageSent)
             }
             return result
         }
         
         sendLocationBodyGeoURIDescriptionZoomLevelAssetTypeClosure = { [weak self, timelineProxy] body, geoURI, description, zoomLevel, assetType in
             self?.callbacks.send(.messageSentOrEdited)
+            self?.callbacks.send(.messageSent)
             if let timelineProxy {
                 return await timelineProxy.sendLocation(body: body,
                                                         geoURI: geoURI,
@@ -133,6 +137,7 @@ struct TimelineControllerMockConfiguration {
         
         sendVoiceMessageUrlAudioInfoWaveformInReplyToEventIDRequestHandleClosure = { [weak self, timelineProxy] url, audioInfo, waveform, inReplyToEventID, requestHandle in
             self?.callbacks.send(.messageSentOrEdited)
+            self?.callbacks.send(.messageSent)
             if let timelineProxy {
                 return await timelineProxy.sendVoiceMessage(url: url,
                                                             audioInfo: audioInfo,
@@ -145,6 +150,7 @@ struct TimelineControllerMockConfiguration {
         
         createPollQuestionAnswersMaxSelectionsPollKindClosure = { [weak self, timelineProxy] question, answers, maxSelections, pollKind in
             self?.callbacks.send(.messageSentOrEdited)
+            self?.callbacks.send(.messageSent)
             if let timelineProxy {
                 _ = await timelineProxy.createPoll(question: question, answers: answers, maxSelections: maxSelections, pollKind: pollKind)
             }

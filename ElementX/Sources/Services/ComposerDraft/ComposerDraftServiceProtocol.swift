@@ -42,6 +42,14 @@ struct ComposerDraftProxy: Equatable {
     let htmlText: String?
     let draftType: ComposerDraftType
     
+    var isEdit: Bool {
+        if case .edit = draftType {
+            true
+        } else {
+            false
+        }
+    }
+    
     var toRust: ComposerDraft {
         ComposerDraft(plainText: plainText, htmlText: htmlText, draftType: draftType.toRust, attachments: [])
     }

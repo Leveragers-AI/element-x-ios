@@ -102,13 +102,15 @@ struct RoomSelectionScreen: View {
                 
                 ForEach(context.viewState.rooms) { room in
                     let isSelected = context.viewState.selectedRooms.contains { $0.id == room.id }
+                    let awaitedAgent = context.viewState.awaitedAgents[room.id]
                     RoomSelectionListRow(room: room,
                                          isSelected: isSelected,
+                                         awaitedAgent: awaitedAgent,
                                          showsSeparator: room.id != context.viewState.rooms.last?.id,
                                          mediaProvider: context.viewState.selectedAccount.mediaProvider) {
                         context.send(viewAction: .toggleRoom(roomID: room.id))
                     }
-                    .disabled(!isSelected && context.viewState.isAtRoomSelectionLimit)
+                    .disabled(awaitedAgent != nil || !isSelected && context.viewState.isAtRoomSelectionLimit)
                 }
                 
                 emptyRectangle
@@ -184,6 +186,7 @@ private struct RoomSelectionListRow: View {
     
     let room: RoomSelectionRoom
     let isSelected: Bool
+    let awaitedAgent: RoomAgentArrival?
     let showsSeparator: Bool
     let mediaProvider: MediaProviderProtocol?
     let action: () -> Void
@@ -193,7 +196,7 @@ private struct RoomSelectionListRow: View {
     
     var body: some View {
         ListRow(label: .avatar(title: room.title,
-                               description: room.description,
+                               description: awaitedAgent?.unavailableDescription ?? room.description,
                                icon: avatar),
                 kind: .multiSelection(isSelected: isSelected, action: action))
             .overlay(alignment: .bottom) {

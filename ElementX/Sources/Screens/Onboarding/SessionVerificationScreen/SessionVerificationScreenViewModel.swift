@@ -22,6 +22,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     /// Leveragers: how long the request waits for the other device before the screen offers to send it again.
     private let unansweredRequestDelay: Duration
     private var unansweredRequestTask: Task<Void, Never>?
+    /// Leveragers: how long the symbols confirmed here wait for the other device before the screen says so.
+    private let unansweredConfirmationDelay: Duration
+    private var unansweredConfirmationTask: Task<Void, Never>?
     
     /// Leveragers: the call sending or declining the current request, a new request waits for its end.
     private var requestCall: Task<Void, Never>?
@@ -38,10 +41,12 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
          flow: SessionVerificationScreenFlow,
          userSession: UserSessionProtocol,
          verificationState: SessionVerificationScreenStateMachine.State = .initial,
-         unansweredRequestDelay: Duration = .seconds(45)) {
+         unansweredRequestDelay: Duration = .seconds(45),
+         unansweredConfirmationDelay: Duration = .seconds(15)) {
         self.sessionVerificationControllerProxy = sessionVerificationControllerProxy
         self.flow = flow
         self.unansweredRequestDelay = unansweredRequestDelay
+        self.unansweredConfirmationDelay = unansweredConfirmationDelay
         
         stateMachine = SessionVerificationScreenStateMachine(state: verificationState)
         
@@ -150,6 +155,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             state.verificationState = context.toState
             if state.isBranded {
                 watchForUnansweredRequest()
+                watchForUnansweredConfirmation()
             }
             
             switch (context.fromState, context.event, context.toState) {
@@ -218,6 +224,24 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self, state.verificationState == .requestingVerification else { return }
             state.isRequestUnanswered = true
+        }
+    }
+    
+    /// Leveragers: says so once the other device leaves the confirmed symbols unanswered for a while. The wait goes on.
+    private func watchForUnansweredConfirmation() {
+        guard case .acceptingChallenge = state.verificationState else {
+            unansweredConfirmationTask?.cancel()
+            unansweredConfirmationTask = nil
+            state.isConfirmationUnanswered = false
+            return
+        }
+        guard unansweredConfirmationTask == nil else { return }
+        
+        unansweredConfirmationTask = Task { [weak self] in
+            guard let delay = self?.unansweredConfirmationDelay else { return }
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.state.isConfirmationUnanswered = true
         }
     }
     
@@ -327,6 +351,8 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                 // Need to wait for the callback from the remote
                 break
             case .failure:
+                // Leveragers: a new request may have been sent since.
+                guard case .acceptingChallenge = stateMachine.state else { return }
                 stateMachine.processEvent(.didFail)
             }
         }

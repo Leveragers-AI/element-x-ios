@@ -147,6 +147,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Leveragers: the settings hide the user status, location sharing, Labs, the developer options, the appearance
     /// and the media upload quality, and the message menu hides "View source".
     let hasSimplifiedSettings = true
+    /// Leveragers: nobody was given a recovery key, so the app only mentions it to sign in with it: no banner on the home
+    /// screen, no Encryption row in the settings, and a plain confirmation to sign out.
+    private(set) var hidesRecoveryKey = true
     /// Leveragers: new rooms go in the first space by default and open to its members, without the access and address options.
     private(set) var hasSimplifiedRoomCreation = true
     /// Leveragers: the start screen asks for an email address, then signs in to the chat server the front door names for it.
@@ -539,9 +542,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
         AppSettings(store: VolatileUserDefaults())
     }
     
-    /// Restores Element's room creation and start screen, for the tests written against them.
+    /// Restores Element's room creation, start screen and recovery key mentions, for the tests written against them.
     func disableLeveragersFlows() {
         hasSimplifiedRoomCreation = false
         signsInWithEmail = false
+        hidesRecoveryKey = false
     }
 }

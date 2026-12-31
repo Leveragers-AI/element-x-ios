@@ -5,6 +5,17 @@
 "screen_create_room_error_adding_to_space" = "Le salon n'a pas pu être ajouté à son espace, il n'a donc pas été créé. Réessayez.";
 "screen_create_room_error_leaving_room_outside_space" = "Le salon n'a pas pu être ajouté à son espace, ni être supprimé. Contactez-nous pour que nous le supprimions.";
 
+/* Sign-out: title of the confirmation, read through LeveragersL10n. */
+"sign_out_confirmation_title" = "Se déconnecter de cet appareil ?";
+/* Sign-out: button of the confirmation. */
+"sign_out_confirmation_submit" = "Se déconnecter";
+/* Sign-out: while it goes on. */
+"sign_out_in_progress" = "Déconnexion…";
+/* Sign-out: when not everything could be saved, title and text of the warning, then its two buttons. */
+"sign_out_unsaved_title" = "Vos anciens messages risquent d'être perdus";
+"sign_out_unsaved_message" = "Nous n'avons pas pu vérifier que tout est sauvegardé. Si vous vous déconnectez maintenant, vous risquez de ne plus pouvoir lire vos anciens messages. Vérifiez votre connexion à internet, puis réessayez dans quelques minutes.";
+"sign_out_unsaved_stay" = "Rester connecté";
+"sign_out_unsaved_submit" = "Se déconnecter quand même";
 /* Sign-in: email screen, read through LeveragersL10n. */
 "screen_sign_in_email_label" = "E-mail";
 "screen_sign_in_email_placeholder" = "Adresse e-mail";
@@ -12,6 +23,9 @@
 "screen_sign_in_continue" = "Continuer";
 "screen_sign_in_error_invalid_email" = "Saisissez une adresse e-mail valide.";
 "screen_sign_in_error_front_door_unavailable" = "Connexion impossible pour le moment. Vérifiez votre connexion et réessayez.";
+
+/* Preview of a document that could not be downloaded, above a "Retry" button. */
+"document_cannot_open" = "Impossible d'ouvrir ce document. Vérifiez votre connexion, puis réessayez.";
 
 /* Update check: blocking screen when the build is below the minimum. */
 "app_update_required_title" = "Mise à jour requise";
@@ -57,6 +71,11 @@
 "voice_settings_microphone_denied" = "Refusé";
 "voice_settings_microphone_denied_hint" = "Touchez pour ouvrir Réglages";
 "voice_settings_microphone_undetermined" = "À autoriser";
+/* A voice message that couldn't be sent, once its room was left. %1$@: the room. */
+"voice_message_unsent_title" = "Votre message vocal n'est pas parti";
+"voice_message_unsent_message" = "Il est gardé dans « %1$@ ». Ouvrez la conversation pour le renvoyer.";
+"voice_message_unsent_open" = "Ouvrir";
+"voice_message_unsent_later" = "Plus tard";
 /* Voice: the call button of an agent room, in the composer. */
 "voice_call_button" = "Appeler %1$@";
 /* Voice: the call button while a call is open in another room. */
@@ -118,6 +137,10 @@
 "screen_session_verification_leveragers_match" = "Oui, ce sont les mêmes";
 /* Identity confirmation with another device: the symbols don't match. */
 "screen_session_verification_leveragers_no_match" = "Non, ils sont différents";
+/* Identity confirmation with another device: title when it hasn't confirmed the symbols for a while. */
+"screen_session_verification_leveragers_unconfirmed_title" = "Gardez Agents ouvert sur votre autre appareil";
+/* Identity confirmation with another device: under the title when it hasn't confirmed the symbols. */
+"screen_session_verification_leveragers_unconfirmed_subtitle" = "Déverrouillez-le s'il s'est mis en veille, puis confirmez-y ces mêmes symboles.";
 /* Identity confirmation with the recovery key: title. */
 "screen_recovery_key_confirm_leveragers_title" = "Saisissez votre clé de récupération";
 /* Identity confirmation with the recovery key: under the title. */
@@ -127,7 +150,7 @@
 /* Identity confirmation with the recovery key: under the field when the key is wrong. */
 "screen_recovery_key_confirm_leveragers_wrong" = "Cette clé ne correspond pas. Vérifiez chaque groupe de caractères.";
 /* Identity confirmation with the recovery key: below the button. */
-"screen_recovery_key_confirm_leveragers_help" = "Vous n'avez pas votre clé ? Demandez-la à l'équipe Leveragers.";
+"screen_recovery_key_confirm_leveragers_help" = "Vous n'avez pas votre clé ? Contactez l'équipe Leveragers.";
 /* Room creation with a choice of agent: label of the name field. */
 "room_agent_room_name" = "Nom du salon";
 /* Room creation with a choice of agent: example in the name field. */
@@ -154,6 +177,8 @@
 "room_agent_arriving" = "%1$@ arrive";
 /* In place of the composer while the agent hasn't joined. */
 "room_agent_arriving_bar" = "%1$@ arrive…";
+/* Leveragers: after sharing a file or forwarding a message to a room whose agent has not joined yet. %1$@ is the agent. */
+"room_agent_nothing_sent" = "%1$@ n'est pas encore là, rien n'a été envoyé dans ce salon.";
 /* Start of a room: the agent is there. */
 "room_agent_answers_here" = "%1$@ vous répond dans ce salon.";
 /* Start of a room for a new agent. The parameter is the main agent. */

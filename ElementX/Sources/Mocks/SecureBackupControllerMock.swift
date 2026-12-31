@@ -48,6 +48,9 @@ extension SecureBackupControllerMock {
             return .success(())
         }
         
+        finishRecoverySetupReturnValue = .success(())
+        sendPendingBackupReturnValue = true
+        
         confirmRecoveryKeyClosure = { _ in
             recoveryStateSubject.send(.enabled)
             return .success(())

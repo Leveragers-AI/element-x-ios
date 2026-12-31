@@ -60,6 +60,10 @@ nonisolated extension LeveragersL10n {
         L10n.tr("Leveragers", "room_agent_arriving_bar", agent)
     }
     
+    static func roomAgentNothingSent(_ agent: String) -> String {
+        L10n.tr("Leveragers", "room_agent_nothing_sent", agent)
+    }
+    
     static func roomAgentAnswersHere(_ agent: String) -> String {
         L10n.tr("Leveragers", "room_agent_answers_here", agent)
     }

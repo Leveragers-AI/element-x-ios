@@ -337,6 +337,18 @@ final class RoomFlowCoordinatorTests {
         #expect(navigationStackCoordinator.sheetCoordinator is MediaUploadPreviewScreenCoordinator)
     }
     
+    @Test("Files shared to a room whose agent hasn't joined yet aren't sent: the room just opens")
+    func shareMediaRouteBeforeTheAgent() async throws {
+        setupRoomFlowCoordinator()
+        clientProxy.roomForIdentifierClosure = { .joined(JoinedRoomProxyMock(.init(id: $0, members: [.mockMe], ownUserID: RoomMemberProxyMock.mockMe.userID))) }
+        clientProxy.roomAgentStore["1"] = .request(.init(spaceID: "!space", choice: .agent(name: "agent0"), knownSince: .now), .mock(labels: ["Hibiki"]))
+        
+        try await processExpectingNewRootCoordinator(route: .share(.mediaFiles(roomID: "1", mediaFiles: [.init(url: .picturesDirectory, suggestedName: nil)])))
+        
+        #expect(navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator)
+        #expect(navigationStackCoordinator.sheetCoordinator == nil)
+    }
+    
     @Test
     func shareTextRoute() async throws {
         setupRoomFlowCoordinator()

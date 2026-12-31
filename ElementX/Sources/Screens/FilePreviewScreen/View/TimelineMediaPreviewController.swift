@@ -18,6 +18,7 @@ class TimelineMediaPreviewController: QLPreviewController {
     private let detailsButtonHostingController: UIHostingController<DetailsButton>
     private let captionHostingController: UIHostingController<CaptionView>
     private let downloadIndicatorHostingController: UIHostingController<DownloadIndicatorView>
+    private let downloadIndicatorContainer = DownloadIndicatorContainer()
     private var detailsHostingController: UIHostingController<TimelineMediaPreviewDetailsView>?
     
     private var barButtonTimer: Timer?
@@ -98,8 +99,7 @@ class TimelineMediaPreviewController: QLPreviewController {
         downloadIndicatorHostingController = UIHostingController(rootView: DownloadIndicatorView(context: context))
         downloadIndicatorHostingController.view.backgroundColor = .clear
         downloadIndicatorHostingController.sizingOptions = .intrinsicContentSize
-        // Let swipes that start on the overlay reach the page scroll view underneath.
-        downloadIndicatorHostingController.view.isUserInteractionEnabled = false
+        downloadIndicatorHostingController.safeAreaRegions = []
         
         super.init(nibName: nil, bundle: nil)
         
@@ -111,11 +111,21 @@ class TimelineMediaPreviewController: QLPreviewController {
         view.addSubview(captionView)
         // Constraints added later as the toolbar isn't available yet.
         
-        view.addSubview(downloadIndicatorHostingController.view)
+        downloadIndicatorHostingController.rootView.onRetryButtonFrameChange = { [weak self] frame in
+            self?.downloadIndicatorContainer.retryButtonFrame = frame
+        }
+        
+        view.addSubview(downloadIndicatorContainer)
+        downloadIndicatorContainer.translatesAutoresizingMaskIntoConstraints = false
+        downloadIndicatorContainer.addSubview(downloadIndicatorHostingController.view)
         downloadIndicatorHostingController.view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            downloadIndicatorHostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            downloadIndicatorHostingController.view.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+            downloadIndicatorContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            downloadIndicatorContainer.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            downloadIndicatorHostingController.view.topAnchor.constraint(equalTo: downloadIndicatorContainer.topAnchor),
+            downloadIndicatorHostingController.view.bottomAnchor.constraint(equalTo: downloadIndicatorContainer.bottomAnchor),
+            downloadIndicatorHostingController.view.leadingAnchor.constraint(equalTo: downloadIndicatorContainer.leadingAnchor),
+            downloadIndicatorHostingController.view.trailingAnchor.constraint(equalTo: downloadIndicatorContainer.trailingAnchor)
         ])
         
         dismissGestureDelegate.previewController = self
@@ -545,8 +555,20 @@ private struct CaptionScrollView: View {
     }
 }
 
+/// Lets swipes that start on the indicator reach the page scroll view underneath, except on its button.
+private final class DownloadIndicatorContainer: UIView {
+    var retryButtonFrame: CGRect?
+    
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        retryButtonFrame?.contains(point) == true
+    }
+}
+
 private struct DownloadIndicatorView: View {
     @ObservedObject var context: TimelineMediaPreviewViewModel.Context
+    /// The frame of the button in this view, `nil` while there is none.
+    var onRetryButtonFrameChange: ((CGRect?) -> Void)?
+    
     private var currentItem: TimelineMediaPreviewItem {
         context.viewState.currentItem
     }
@@ -555,7 +577,11 @@ private struct DownloadIndicatorView: View {
         switch currentItem {
         case .media(let mediaItem):
             if mediaItem.downloadError != nil {
-                downloadErrorView
+                TimelineMediaPreviewDownloadErrorView(isDocument: mediaItem.isDocument) {
+                    context.send(viewAction: .updateCurrentItem(.media(mediaItem)))
+                } onButtonFrameChange: {
+                    onRetryButtonFrameChange?($0)
+                }
             } else if mediaItem.fileHandle == nil {
                 loadingIndicator(isScanning: false)
             }
@@ -571,29 +597,6 @@ private struct DownloadIndicatorView: View {
         case .loading:
             EmptyView()
         }
-    }
-    
-    private var downloadErrorView: some View {
-        VStack(spacing: 24) {
-            CompoundIcon(\.errorSolid, size: .custom(48), relativeTo: .compound.headingLG)
-                .foregroundStyle(.compound.iconCriticalPrimary)
-                .padding(.vertical, 24.5)
-                .padding(.horizontal, 28.5)
-            
-            VStack(spacing: 2) {
-                Text(L10n.commonDownloadFailed)
-                    .font(.compound.headingMDBold)
-                    .foregroundStyle(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                Text(L10n.screenMediaBrowserDownloadErrorMessage)
-                    .font(.compound.bodyMD)
-                    .foregroundStyle(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 40)
-        .background(.compound.bgSubtlePrimary, in: RoundedRectangle(cornerRadius: 14))
     }
     
     private func loadingIndicator(isScanning: Bool) -> some View {

@@ -235,6 +235,7 @@ private struct NavigationRootCoordinatorView: View {
         ZStack {
             rootCoordinator.rootModule?.coordinator?.toPresentable()
         }
+        .covered { rootCoordinator.isOverlayFullScreen || rootCoordinator.sheetModule != nil || rootCoordinator.fullScreenCoverModule != nil }
         .alert(item: $rootCoordinator.alertInfo)
         .animation(.elementDefault, value: rootCoordinator.rootModule)
         .accessibilityHidden(rootCoordinator.isOverlayFullScreen)

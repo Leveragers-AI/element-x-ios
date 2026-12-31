@@ -258,6 +258,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
     var body: some View {
         tabView
             .environment(\.tabViewHorizontalSizeClass, horizontalSizeClass)
+            .covered { navigationTabCoordinator.sheetModule != nil || navigationTabCoordinator.fullScreenCoverModule != nil }
             .sheet(item: $navigationTabCoordinator.sheetModule) { module in
                 module.coordinator?.toPresentable()
                     .id(module.id)
@@ -309,6 +310,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
                 Tab(value: module.details.tag, role: module.details.isSearch ? .search : nil) {
                     module.coordinator?.toPresentable()
                         .id(module.id)
+                        .covered { module.details.tag != navigationTabCoordinator.selectedTab }
                         .toolbar(navigationTabCoordinator.tabModules.count > 1 ? module.details.barVisibility(in: horizontalSizeClass) : .hidden, for: .tabBar)
                 } label: {
                     Label {

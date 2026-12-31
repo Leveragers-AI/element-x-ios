@@ -7,7 +7,7 @@
 
 import Combine
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
 @MainActor
@@ -15,6 +15,7 @@ struct SilentRecoverySetupTests {
     private let securityStates = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unknown, recoveryState: .unknown))
     private let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
     private let otherDevices = OtherDevicesCheck()
+    private let notificationCenter = NotificationCenter()
     
     // MARK: - First sign-in
     
@@ -91,16 +92,76 @@ struct SilentRecoverySetupTests {
         #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
     }
     
-    @Test("A session restored at launch is not a new sign-in: left alone")
-    func restoredSessionIsLeftAlone() async throws {
+    // MARK: - Interrupted setup
+    
+    @Test("At launch, once this device is verified with recovery off, an interrupted setup is finished once")
+    func launchAfterInterruptedSetup() async throws {
         let setup = makeSetup()
         setup.startAfterSignIn(isNewLogin: false)
         #expect(!setup.isPending.value)
         
+        try await waitForConfirmation("The setup is finished") { confirmation in
+            secureBackupController.finishRecoverySetupClosure = {
+                confirmation()
+                return .success(())
+            }
+            securityStates.send(.init(verificationState: .unverified, recoveryState: .disabled))
+            securityStates.send(.init(verificationState: .verified, recoveryState: .unknown))
+            securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        }
+        try await waitUntilIdle(setup)
+        
+        openApp()
+        try await deferFailure(setup.isPending, timeout: .milliseconds(200)) { $0 }.fulfill()
+        #expect(secureBackupController.finishRecoverySetupCallsCount == 1)
+        #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
+        #expect(secureBackupController.sendPendingRecoveryKeyCopyCallsCount == 2)
+    }
+    
+    @Test("A setup that can't be finished is tried again at the next opening")
+    func failedFinish() async throws {
+        secureBackupController.finishRecoverySetupReturnValue = .failure(.failedFinishingRecoverySetup)
+        let setup = makeSetup()
         securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        
+        var deferred = deferFulfillment(setup.isPending.dropFirst()) { !$0 }
+        setup.startAfterSignIn(isNewLogin: false)
+        try await deferred.fulfill()
+        #expect(secureBackupController.finishRecoverySetupCallsCount == 1)
+        
+        deferred = deferFulfillment(setup.isPending.dropFirst()) { !$0 }
+        openApp()
+        try await deferred.fulfill()
+        #expect(secureBackupController.finishRecoverySetupCallsCount == 2)
+    }
+    
+    @Test("A first sign-in whose setup is refused by the server is finished at the next opening")
+    func refusedFirstSetup() async throws {
+        secureBackupController.generateRecoveryKeyWithPassphraseClosure = { _ in .failure(.failedGeneratingRecoveryKey) }
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: true)
+        var deferred = deferFulfillment(setup.isPending) { !$0 }
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await deferred.fulfill()
+        #expect(!secureBackupController.finishRecoverySetupCalled)
+        
+        deferred = deferFulfillment(setup.isPending.dropFirst()) { !$0 }
+        openApp()
+        try await deferred.fulfill()
+        #expect(secureBackupController.finishRecoverySetupCallsCount == 1)
+    }
+    
+    @Test("At launch, recovery on or another confirmed device: left alone", arguments: [SecureBackupRecoveryState.enabled, .incomplete, .disabled])
+    func launchWithNothingToFinish(recoveryState: SecureBackupRecoveryState) async throws {
+        otherDevices.result = .success(true)
+        let setup = makeSetup()
+        setup.startAfterSignIn(isNewLogin: false)
+        
+        securityStates.send(.init(verificationState: .verified, recoveryState: recoveryState))
         try await Task.sleep(for: .milliseconds(100))
         
-        #expect(otherDevices.calls == 0)
+        #expect(otherDevices.calls == (recoveryState == .disabled ? 1 : 0))
+        #expect(!secureBackupController.finishRecoverySetupCalled)
         #expect(!secureBackupController.generateRecoveryKeyWithPassphraseCalled)
     }
     
@@ -217,6 +278,68 @@ struct SilentRecoverySetupTests {
         try await deferFulfillment(SilentRecoverySetup.securityStateForBanner(of: otherUserSession).map(\.recoveryState)) { $0 == .disabled }.fulfill()
     }
     
+    // MARK: - Signing out
+    
+    @Test("Signing out first finishes an interrupted setup, then sends what is still on the phone")
+    func signOutFinishesSetup() async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        var steps = [String]()
+        secureBackupController.finishRecoverySetupClosure = {
+            try? await Task.sleep(for: .milliseconds(50))
+            steps.append("setup")
+            return .success(())
+        }
+        secureBackupController.sendPendingBackupClosure = {
+            steps.append("send")
+            return true
+        }
+        
+        #expect(await makeSetup().finishBeforeSignOut())
+        #expect(steps == ["setup", "send"])
+    }
+    
+    @Test("Signing out with nothing to finish only sends what is still on the phone, a recovery that isn't in order counts as not saved",
+          arguments: [(SecureBackupRecoveryState.enabled, true), (.incomplete, false), (.unknown, false)])
+    func signOutWithoutSetup(recoveryState: SecureBackupRecoveryState, isSaved: Bool) async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: recoveryState))
+        #expect(await makeSetup().finishBeforeSignOut() == isSaved)
+        
+        #expect(!secureBackupController.finishRecoverySetupCalled)
+        #expect(secureBackupController.sendPendingBackupCallsCount == 1)
+    }
+    
+    @Test("Signing out: a setup that couldn't be finished counts as not saved")
+    func signOutWithFailedSetup() async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        secureBackupController.finishRecoverySetupReturnValue = .failure(.failedFinishingRecoverySetup)
+        
+        #expect(await !makeSetup().finishBeforeSignOut())
+    }
+    
+    @Test("Signing out: recovery left off as other devices hold the identity, only the backup counts", arguments: [true, false])
+    func signOutWithOtherDevices(isBackupSaved: Bool) async {
+        otherDevices.result = .success(true)
+        securityStates.send(.init(verificationState: .verified, recoveryState: .disabled))
+        secureBackupController.sendPendingBackupReturnValue = isBackupSaved
+        
+        #expect(await makeSetup().finishBeforeSignOut() == isBackupSaved)
+        #expect(!secureBackupController.finishRecoverySetupCalled)
+    }
+    
+    @Test("Signing out doesn't wait longer than its limit, which counts as not saved")
+    func signOutTimeout() async {
+        securityStates.send(.init(verificationState: .verified, recoveryState: .enabled))
+        secureBackupController.sendPendingBackupClosure = {
+            try? await Task.sleep(for: .seconds(60))
+            return true
+        }
+        
+        let duration = await ContinuousClock().measure {
+            #expect(await !makeSetup().finishBeforeSignOut(timeout: .milliseconds(200)))
+        }
+        #expect(duration < .seconds(30))
+    }
+    
     // MARK: - Helpers
     
     private func makeSetup(isEnabled: Bool = true, decisionTimeout: Duration = .seconds(120)) -> SilentRecoverySetup {
@@ -225,7 +348,16 @@ struct SilentRecoverySetupTests {
                                    secureBackupController: secureBackupController,
                                    hasDevicesToVerifyAgainst: { await otherDevices.check() },
                                    isEnabled: isEnabled,
-                                   decisionTimeout: decisionTimeout)
+                                   decisionTimeout: decisionTimeout,
+                                   notificationCenter: notificationCenter)
+    }
+    
+    private func openApp() {
+        notificationCenter.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+    
+    private func waitUntilIdle(_ setup: SilentRecoverySetup) async throws {
+        try await deferFulfillment(setup.isPending) { !$0 }.fulfill()
     }
 }
 

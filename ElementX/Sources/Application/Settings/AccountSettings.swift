@@ -48,6 +48,10 @@ final nonisolated class AccountSettings: @unchecked Sendable {
     @UserPreference
     var webRoomListSectionsData: Data?
     
+    /// Leveragers: the sealed copy of a recovery key that the server doesn't have yet (RecoveryKeyEscrow.swift), never the key itself.
+    @UserPreference
+    var pendingRecoveryKeyCopy: Data?
+    
     /// The rooms this account is sharing its live location in.
     @UserPreference(key: "liveLocationSharingTimeoutDatesByRoomID", defaultValue: [String: LiveLocationSession]())
     var liveLocationSharingSessionsByRoomID: [String: LiveLocationSession]
