@@ -29,9 +29,9 @@ struct ChatsTabFlowCoordinatorTests {
     }
     
     init() async throws {
-        clientProxy = ClientProxyMock(.init(userID: "hi@bob", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
-        // Only the fourth one is unread.
-        clientProxy.staticRoomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded([RoomSummary].mockRooms.filter { ["1", "4"].contains($0.id) })))
+        clientProxy = ClientProxyMock(.init(userID: "hi@bob", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded([RoomSummary].mockRooms.filter { $0.id != "7" })))))
+        // Only the fourth one is unread, along with the seventh which the list doesn't show, as if it was in another space.
+        clientProxy.staticRoomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded([RoomSummary].mockRooms.filter { ["1", "4", "7"].contains($0.id) })))
         timelineControllerFactory = TimelineControllerFactoryMock(.init())
         
         splitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: PlaceholderScreenCoordinator(hideBrandChrome: false))
@@ -82,7 +82,7 @@ struct ChatsTabFlowCoordinatorTests {
         #expect(notificationService.removeDeliveredMessageNotificationsForReceivedInvocations == ["1", "1", "2"])
     }
     
-    @Test("The side panel is full width without a room, closes when one opens and shows a dot for the other rooms only")
+    @Test("The side panel is full width without a room, closes when one opens and shows a dot for the other rooms of the list only")
     mutating func sidePanel() async throws {
         let sidePanel = try #require(splitCoordinator.sidePanel)
         let deferredDot = deferFulfillment(sidePanel.observe(\.showsUnreadDot)) { $0 }

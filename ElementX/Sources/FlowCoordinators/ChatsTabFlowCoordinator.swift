@@ -46,6 +46,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     private let selectedRoomSubject = CurrentValueSubject<String?, Never>(nil)
     private var launchRoomCancellable: AnyCancellable?
     private let sidePanel = NavigationSidePanel()
+    private let listedRoomIDsSubject = CurrentValueSubject<Set<String>, Never>([])
     
     private let actionsSubject: PassthroughSubject<ChatsTabFlowCoordinatorAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ChatsTabFlowCoordinatorAction, Never> {
@@ -339,10 +340,11 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
     
     private func setupObservers() {
         userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher
-            .combineLatest(selectedRoomSubject)
-            .map { rooms, selectedRoomID in
+            .combineLatest(selectedRoomSubject, listedRoomIDsSubject)
+            .map { rooms, selectedRoomID, listedRoomIDs in
                 rooms.contains { room in
-                    guard room.id != selectedRoomID else { return false }
+                    // A room of another space would light the dot with nothing new to be found in the list.
+                    guard room.id != selectedRoomID, listedRoomIDs.contains(room.id) else { return false }
                     return room.isMarkedUnread || room.hasUnreadMentions || (!room.isMuted && room.hasUnreadMessages)
                 }
             }
@@ -431,6 +433,9 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                                                          analyticsService: flowParameters.analytics,
                                                          userIndicatorController: flowParameters.userIndicatorController)
         let coordinator = HomeScreenCoordinator(parameters: parameters)
+        coordinator.roomIDsPublisher
+            .sink { [weak self] in self?.listedRoomIDsSubject.send($0) }
+            .store(in: &cancellables)
         
         coordinator.actions
             .sink { [weak self] action in

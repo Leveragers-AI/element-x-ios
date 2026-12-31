@@ -15,6 +15,7 @@ struct HomeScreenRoomCell: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.isInSidePanel) private var isInSidePanel
+    @Environment(\.sidePanel) private var sidePanel
     
     let room: HomeScreenRoom
     let isSelected: Bool
@@ -183,7 +184,7 @@ struct HomeScreenRoomCell: View {
             Text(name + ":")
                 .font(.compound.bodyMD)
                 .lastMessageFormatting(hasFailed: false)
-            TypingDotsView(size: 4, color: .compound.textSecondary)
+            TypingDotsView(size: 4, color: .compound.textSecondary, isPaused: sidePanel?.isOpen == false)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name + L10n.screenRoomTypingNotificationSingularIos)

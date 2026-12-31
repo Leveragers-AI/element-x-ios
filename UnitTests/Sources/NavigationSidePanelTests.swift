@@ -5,7 +5,9 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import Combine
 @testable import ElementX
+import SwiftUI
 import Testing
 
 struct NavigationSidePanelTests {
@@ -39,6 +41,27 @@ struct NavigationSidePanelTests {
         
         sidePanel.isAvailable = true
         #expect(sidePanel.isCoveringConversation)
+    }
+    
+    @Test("Without a conversation, the rooms take the whole screen in landscape too, beside the notch") @MainActor
+    func fullWidthInLandscape() async throws {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        defer { window.isHidden = true }
+        
+        let leadingEdge = CurrentValueSubject<CGFloat, Never>(0)
+        let container = NavigationSidePanelContainer(sidePanel: sidePanel) {
+            Color.clear
+        } content: {
+            Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { leadingEdge.send($0) }
+        }
+        let controller = UIHostingController(rootView: container)
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 62, bottom: 0, right: 62)
+        
+        let deferred = deferFulfillment(leadingEdge, message: "The conversation is off the screen") { $0 >= 874 }
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        try await deferred.fulfill()
     }
     
     @Test("Opening the panel while it is still closing keeps the conversation beside it")

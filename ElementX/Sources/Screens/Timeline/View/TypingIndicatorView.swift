@@ -189,6 +189,8 @@ struct TypingDotsView: View {
     
     var size: CGFloat = 6
     var color: Color = .compound.textPrimary
+    /// While the dots can't be seen.
+    var isPaused = false
     
     // Element Web's `lv-frappe` animation: dots 6 pt wide, 10 pt apart, one wave every 1.33 s.
     private static let period = 1.33
@@ -199,7 +201,7 @@ struct TypingDotsView: View {
         if reduceMotion || ProcessInfo.isRunningTests {
             dots { index in (opacity: restingOpacities[index], lift: 0) }
         } else {
-            SwiftUI.TimelineView(.animation) { timeline in
+            SwiftUI.TimelineView(.animation(paused: isPaused)) { timeline in
                 dots { index in
                     let lift = Self.lift(at: timeline.date.timeIntervalSinceReferenceDate, dot: index)
                     return (opacity: 0.45 + 0.55 * lift, lift: lift)

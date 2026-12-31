@@ -83,10 +83,11 @@ class UserSessionScreenTests: XCTestCase {
         firstRoom.tap()
         XCTAssert(sidePanelButton.waitForExistence(timeout: 5.0))
         
-        // Leaving the only screen of the conversation leaves the rooms alone.
+        // Leaving the only screen of another room leaves the rooms alone.
         sidePanelButton.tap()
-        XCTAssert(firstRoom.waitForExistence(timeout: 5.0))
-        firstRoom.press(forDuration: 1.5)
+        let otherRoom = app.buttons[A11yIdentifiers.homeScreen.roomName("Second Foundation")]
+        XCTAssert(otherRoom.waitForExistence(timeout: 5.0))
+        otherRoom.press(forDuration: 1.5)
         app.buttons[A11yIdentifiers.homeScreen.roomSettings].tap()
         let backButton = app.buttons["BackButton"].firstMatch
         XCTAssert(backButton.waitForExistence(timeout: 5.0))

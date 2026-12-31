@@ -89,6 +89,11 @@ struct NavigationSidePanelContainer<Panel: View, Content: View>: View {
         sidePanel.isFullWidth ? containerWidth + 24 : panelWidth
     }
     
+    /// Whether the panel is open with a conversation to go back to.
+    private var isBesideConversation: Bool {
+        sidePanel.isOpen && !sidePanel.isFullWidth
+    }
+    
     private var offset: CGFloat {
         let base = sidePanel.isOpen ? openOffset : 0
         return min(max(base + (sidePanel.dragTranslation ?? 0), 0), openOffset)
@@ -149,6 +154,8 @@ struct NavigationSidePanelContainer<Panel: View, Content: View>: View {
                 guard isVisible else { return }
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
+            // The conversation is drawn from edge to edge, so the widths are the screen's in landscape too.
+            .ignoresSafeArea(.container, edges: .horizontal)
     }
     
     /// Fades the conversation while the panel is open, a tap on it closes the panel.
@@ -157,8 +164,10 @@ struct NavigationSidePanelContainer<Panel: View, Content: View>: View {
             .opacity(0.6 * progress)
             .contentShape(.rect)
             .onTapGesture { sidePanel.close() }
-            .allowsHitTesting(sidePanel.isOpen)
-            .accessibilityHidden(true)
+            .allowsHitTesting(isBesideConversation)
+            .accessibilityHidden(!isBesideConversation)
+            .accessibilityLabel(L10n.actionClose)
+            .accessibilityAddTraits(.isButton)
     }
 }
 

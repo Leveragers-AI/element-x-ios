@@ -99,6 +99,11 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     
     // MARK: - Public
     
+    /// Leveragers: the rooms in the list, which only has those of the space shown.
+    var roomIDsPublisher: AnyPublisher<Set<String>, Never> {
+        viewModel.context.$viewState.map { Set($0.rooms.map(\.id)) }.removeDuplicates().eraseToAnyPublisher()
+    }
+    
     func toPresentable() -> AnyView {
         AnyView(HomeScreen(context: viewModel.context))
     }
