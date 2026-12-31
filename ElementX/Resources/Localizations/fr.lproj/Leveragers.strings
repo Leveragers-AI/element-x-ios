@@ -13,6 +13,9 @@
 "screen_sign_in_error_invalid_email" = "Saisissez une adresse e-mail valide.";
 "screen_sign_in_error_front_door_unavailable" = "Connexion impossible pour le moment. Vérifiez votre connexion et réessayez.";
 
+/* Preview of a document that could not be downloaded, above a "Retry" button. */
+"document_cannot_open" = "Impossible d'ouvrir ce document. Vérifiez votre connexion, puis réessayez.";
+
 /* Update check: blocking screen when the build is below the minimum. */
 "app_update_required_title" = "Mise à jour requise";
 "app_update_required_message" = "Cette version d'Agents n'est plus prise en charge. Mettez l'app à jour pour continuer.";

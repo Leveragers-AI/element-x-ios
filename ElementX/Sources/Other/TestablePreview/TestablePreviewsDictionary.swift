@@ -213,6 +213,7 @@ enum TestablePreviewsDictionary {
             "TimelineItemSendInfoLabel_Previews" : TimelineItemSendInfoLabel_Previews.self,
             "TimelineItemStyler_Previews" : TimelineItemStyler_Previews.self,
             "TimelineMediaContentScanningFailureView_Previews" : TimelineMediaContentScanningFailureView_Previews.self,
+            "TimelineMediaPreviewDownloadErrorView_Previews" : TimelineMediaPreviewDownloadErrorView_Previews.self,
             "TimelineMediaPreviewRedactConfirmationView_Previews" : TimelineMediaPreviewRedactConfirmationView_Previews.self,
             "TimelineMessageSelectionActionBar_Previews" : TimelineMessageSelectionActionBar_Previews.self,
             "TimelineReactionView_Previews" : TimelineReactionView_Previews.self,

@@ -875,6 +875,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "TimelineMediaPreviewDetailsView_Previews")
     }
 
+    func testTimelineMediaPreviewDownloadErrorView() async throws {
+        try await performAccessibilityAudit(named: "TimelineMediaPreviewDownloadErrorView_Previews")
+    }
+
     func testTimelineMediaPreviewRedactConfirmationView() async throws {
         try await performAccessibilityAudit(named: "TimelineMediaPreviewRedactConfirmationView_Previews")
     }

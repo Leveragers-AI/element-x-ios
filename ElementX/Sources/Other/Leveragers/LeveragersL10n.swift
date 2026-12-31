@@ -20,6 +20,11 @@ nonisolated enum LeveragersL10n {
         tr("screen_room_mark_as_unread_from_here")
     }
     
+    /// This document couldn't be opened. Check your connection, then try again.
+    static var documentCannotOpen: String {
+        tr("document_cannot_open")
+    }
+    
     /// You don't have a space to create a room in. Contact us.
     static var createRoomNoSpace: String {
         tr("screen_create_room_no_space")

@@ -248,6 +248,12 @@ enum TimelineMediaPreviewItem: Equatable {
         
         var downloadError: Error?
         
+        /// Leveragers: a file, as opposed to an image, a video or a recording.
+        var isDocument: Bool {
+            guard case .timelineItem(let timelineItem) = content else { return false }
+            return timelineItem is FileRoomTimelineItem
+        }
+        
         /// A stable identifier that's unique per preview item, even for gallery attachments that would
         /// otherwise share their parent event's ID. Not stable for local echoes however, those will
         /// transition from transaction ID to event ID once sent.
