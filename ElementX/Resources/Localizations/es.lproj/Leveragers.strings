@@ -42,6 +42,14 @@
 "sign_out_confirmation_title" = "¿Cerrar sesión en este dispositivo?";
 /* Sign-out: button of the confirmation. */
 "sign_out_confirmation_submit" = "Cerrar sesión";
+/* Upload preview, pictures taken one after the other; %1$d = how many can be sent at once. */
+"media_preview_add_photo" = "Añadir una foto";
+"media_preview_limit_reached" = "%1$d como máximo";
+"media_preview_removed" = "Quitado del envío";
+"media_preview_discard_title" = "¿Descartar todo?";
+"media_preview_discard_message" = "Estas fotos y vídeos no están guardados en tu dispositivo.";
+"media_preview_discard_confirm" = "Descartar";
+"media_preview_discard_keep" = "Conservar";
 /* Sign-out: while it goes on. */
 "sign_out_in_progress" = "Cerrando sesión…";
 /* Sign-out: when not everything could be saved, title and text of the warning, then its two buttons. */

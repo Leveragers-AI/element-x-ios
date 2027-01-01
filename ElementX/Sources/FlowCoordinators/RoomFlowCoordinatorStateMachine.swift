@@ -95,6 +95,8 @@ extension RoomFlowCoordinator {
         var authorizedSpacesSelection: AuthorizedSpacesSelection?
         var expressionPickerContinuation: ExpressionPickerScreenContinuation?
         var expressionPickerMode: ExpressionPickerScreenMode?
+        /// Leveragers: lets more pictures be taken from the upload preview.
+        var mediaUploadPreviewCamera: MediaUploadPreviewCamera?
     }
     
     enum Event: EventType {
