@@ -14,6 +14,7 @@ final class MediaUploadPreviewScreenViewModelTests {
     var timelineProxy: TimelineProxyMock!
     var clientProxy: ClientProxyMock!
     var userIndicatorController: UserIndicatorControllerMock
+    private let orientationManager = OrientationManagerMock()
     private let userSettings: UserSettings
     
     var viewModel: MediaUploadPreviewScreenViewModel!
@@ -397,6 +398,122 @@ final class MediaUploadPreviewScreenViewModelTests {
         assertResourceURL(filename: "test_pdf.pdf")
     }
     
+    // MARK: - Several pictures in a row (Leveragers)
+    
+    @Test("Another picture taken from the preview is sent with the first one")
+    func takingAnotherPicture() async throws {
+        setUpViewModel(urls: [imageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 10)
+        
+        context.send(viewAction: .openCamera)
+        #expect(context.isPresentingCamera)
+        #expect(orientationManager.lockOrientationReceivedOrientation == .portrait)
+        
+        context.send(viewAction: .tookMedia(otherImageURL))
+        #expect(!context.isPresentingCamera)
+        #expect(orientationManager.lockOrientationReceivedOrientation == .all)
+        #expect(context.viewState.mediaURLs == [imageURL, otherImageURL])
+        #expect(context.viewState.focus.index == 1, "The new picture should be shown.")
+        
+        try await send()
+        #expect(timelineProxy.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 2)
+    }
+    
+    @Test("Closing the camera without a picture keeps the ones already taken")
+    func cancellingTheCamera() {
+        setUpViewModel(urls: [imageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 10)
+        
+        context.send(viewAction: .openCamera)
+        context.send(viewAction: .cancelledCamera)
+        
+        #expect(!context.isPresentingCamera)
+        #expect(orientationManager.lockOrientationReceivedOrientation == .all)
+        #expect(context.viewState.mediaURLs == [imageURL])
+    }
+    
+    @Test("The camera doesn't open once the limit is reached")
+    func reachingTheLimit() {
+        setUpViewModel(urls: [imageURL, otherImageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 2)
+        
+        context.send(viewAction: .openCamera)
+        
+        #expect(!context.viewState.canAddMedia)
+        #expect(!context.isPresentingCamera)
+    }
+    
+    @Test("Files that don't come from the camera can't be added to or removed")
+    func withoutCamera() {
+        setUpViewModel(urls: [imageURL, otherImageURL], expectedCaption: nil, galleryEnabled: false)
+        
+        context.send(viewAction: .openCamera)
+        context.send(viewAction: .removeMedia(index: 0))
+        
+        #expect(!context.isPresentingCamera)
+        #expect(context.viewState.mediaURLs == [imageURL, otherImageURL])
+    }
+    
+    @Test("A removed picture isn't sent")
+    func removingAPicture() async throws {
+        setUpViewModel(urls: [imageURL, otherImageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 10)
+        
+        context.send(viewAction: .removeMedia(index: 1))
+        #expect(context.viewState.mediaURLs == [imageURL])
+        #expect(context.viewState.focus.index == 0)
+        #expect(context.viewState.canUndoRemoval)
+        
+        // The last picture can't be removed.
+        context.send(viewAction: .removeMedia(index: 0))
+        #expect(context.viewState.mediaURLs == [imageURL])
+        
+        try await send()
+        #expect(timelineProxy.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
+        #expect(!context.viewState.canUndoRemoval)
+    }
+    
+    @Test("A removed picture can be put back in its place")
+    func undoingARemoval() {
+        setUpViewModel(urls: [imageURL, otherImageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 2)
+        
+        context.send(viewAction: .removeMedia(index: 0))
+        #expect(context.viewState.mediaURLs == [otherImageURL])
+        
+        context.send(viewAction: .undoRemoval)
+        #expect(context.viewState.mediaURLs == [imageURL, otherImageURL])
+        #expect(context.viewState.focus.index == 0)
+        #expect(!context.viewState.canUndoRemoval)
+    }
+    
+    @Test("Cancelling asks first when several pictures would be lost")
+    func cancellingWithSeveralPictures() async throws {
+        setUpViewModel(urls: [imageURL, otherImageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 10)
+        
+        context.send(viewAction: .cancel)
+        let alertInfo = try #require(context.alertInfo)
+        #expect(alertInfo.id == .discardMedia)
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0.isDismiss }
+        alertInfo.primaryButton.action?()
+        let sentRoomCount = try await deferred.fulfill().sentRoomCount
+        #expect(sentRoomCount == nil)
+    }
+    
+    @Test("Cancelling with a single picture dismisses the screen right away")
+    func cancellingWithOnePicture() async throws {
+        setUpViewModel(urls: [imageURL], expectedCaption: nil, galleryEnabled: false, mediaLimit: 10)
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0.isDismiss }
+        context.send(viewAction: .cancel)
+        
+        let sentRoomCount = try await deferred.fulfill().sentRoomCount
+        #expect(sentRoomCount == nil)
+        #expect(context.alertInfo == nil)
+    }
+    
+    // MARK: - Private
+    
+    private var otherImageURL: URL {
+        assertResourceURL(filename: "test_image.png")
+    }
+    
     private var imageURL: URL {
         assertResourceURL(filename: "test_animated_image.gif")
     }
@@ -421,6 +538,7 @@ final class MediaUploadPreviewScreenViewModelTests {
                                 simulateGallerySendFailure: Bool = false,
                                 galleryEnabled: Bool = true,
                                 otherMediaSenders: [MediaSenderProtocol] = [],
+                                mediaLimit: Int? = nil,
                                 maxUploadSizeClosure: (() async -> Result<UInt, ClientProxyError>)? = nil) {
         timelineProxy = TimelineProxyMock(.init())
         timelineProxy.sendAudioUrlAudioInfoCaptionRequestHandleClosure = { [weak self] _, _, caption, _ in
@@ -454,7 +572,8 @@ final class MediaUploadPreviewScreenViewModelTests {
                                                       mediaUploadingPreprocessor: MediaUploadingPreprocessor(userSettings: userSettings),
                                                       mediaSenders: [timelineProxy] + otherMediaSenders,
                                                       clientProxy: clientProxy,
-                                                      userIndicatorController: userIndicatorController)
+                                                      userIndicatorController: userIndicatorController,
+                                                      camera: mediaLimit.map { .init(mediaLimit: $0, orientationManager: orientationManager) })
     }
     
     private func verifyCaption(_ caption: String?, expectedCaption: String?) -> Result<Void, TimelineProxyError> {

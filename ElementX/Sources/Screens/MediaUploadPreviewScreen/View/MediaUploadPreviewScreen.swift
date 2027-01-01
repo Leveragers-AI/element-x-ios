@@ -17,6 +17,9 @@ import UniformTypeIdentifiers
 
 struct MediaUploadPreviewScreen: View {
     @Bindable var context: MediaUploadPreviewScreenViewModel.Context
+    let userIndicatorController: UserIndicatorControllerProtocol
+    
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     @State private var captionWarningFrame: CGRect = .zero
     @State private var currentIndex = 0
@@ -38,11 +41,16 @@ struct MediaUploadPreviewScreen: View {
                 .id(context.viewState.mediaURLs)
                 .ignoresSafeArea(edges: [.horizontal])
                 .overlay(alignment: .top) { galleryBadge }
+                .overlay(alignment: .bottom) { removalBanner }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    composer
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 16)
-                        .background() // Don't use compound so we match the QLPreviewController.
+                    VStack(spacing: 12) {
+                        photoStrip
+                        
+                        composer
+                            .padding(.horizontal, 12)
+                    }
+                    .padding(.vertical, 16)
+                    .background() // Don't use compound so we match the QLPreviewController.
                 }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -53,11 +61,66 @@ struct MediaUploadPreviewScreen: View {
                 .presentationColorScheme(colorSchemeOverride)
                 .onAppear(perform: focusComposerIfHardwareKeyboardConnected)
                 .alert(item: $context.alertInfo)
+                .onChange(of: context.viewState.focus) { _, newValue in
+                    currentIndex = newValue.index
+                }
         }
         // Outside the stack: declared inside it, SwiftUI rebuilds the editor on rotation and when the app goes to or from the background.
         .sheet(item: $context.presentedEditor) { editor in
             editorSheet(for: editor)
         }
+        .fullScreenCover(isPresented: $context.isPresentingCamera) {
+            camera
+        }
+    }
+    
+    private var camera: some View {
+        CameraPicker(userIndicatorController: userIndicatorController) { action in
+            switch action {
+            case .selectFile(let url):
+                context.send(viewAction: .tookMedia(url))
+            case .cancel:
+                context.send(viewAction: .cancelledCamera)
+            case .error(let error):
+                context.send(viewAction: .failedTakingMedia(error))
+            }
+        }
+        .background(.black)
+        .ignoresSafeArea()
+    }
+    
+    /// Leveragers: the pictures taken so far and the button to take another one.
+    @ViewBuilder
+    private var photoStrip: some View {
+        // With the keyboard up in landscape there is only room for the caption.
+        if let mediaLimit = context.viewState.mediaLimit, !(isComposerFocussed && verticalSizeClass == .compact) {
+            MediaUploadPhotoStrip(mediaURLs: context.viewState.mediaURLs,
+                                  mediaEditVersion: context.viewState.mediaEditVersion,
+                                  currentIndex: currentIndex,
+                                  mediaLimit: mediaLimit) { action in
+                switch action {
+                case .add:
+                    context.send(viewAction: .openCamera)
+                case .show(let index):
+                    context.send(viewAction: .showMedia(index: index))
+                case .remove(let index):
+                    context.send(viewAction: .removeMedia(index: index))
+                }
+            }
+        }
+    }
+    
+    private var removalBanner: some View {
+        VStack(spacing: 0) {
+            if context.viewState.canUndoRemoval {
+                MediaUploadRemovalBanner {
+                    context.send(viewAction: .undoRemoval)
+                }
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: context.viewState.canUndoRemoval)
     }
     
     @ViewBuilder
@@ -92,7 +155,8 @@ struct MediaUploadPreviewScreen: View {
     
     @ViewBuilder
     private var galleryBadge: some View {
-        if context.viewState.mediaURLs.count > 1 {
+        // Leveragers: the strip already tells which picture is shown.
+        if context.viewState.mediaURLs.count > 1, context.viewState.mediaLimit == nil {
             Text(L10n.screenMediaUploadPreviewItemCount(currentIndex + 1, context.viewState.mediaURLs.count))
                 .font(.compound.bodySMSemibold)
                 .foregroundStyle(.compound.textPrimary)
@@ -114,6 +178,7 @@ struct MediaUploadPreviewScreen: View {
             PreviewView(mediaURLs: context.viewState.mediaURLs,
                         title: context.viewState.title,
                         mediaEditVersion: context.viewState.mediaEditVersion,
+                        focus: context.viewState.focus,
                         currentIndex: $currentIndex)
         }
     }
@@ -138,8 +203,33 @@ struct MediaUploadPreviewScreen: View {
             SendButton {
                 context.send(viewAction: .send)
             }
+            .overlay(alignment: .topTrailing) { sendCountBadge }
             .accessibilityLabel(L10n.actionSend)
+            .accessibilityValue(sendCount?.formatted() ?? "")
             .accessibilityIdentifier(A11yIdentifiers.mediaUploadPreviewScreen.send)
+        }
+    }
+    
+    /// Leveragers: how many pictures leave with one tap, when there is more than one.
+    private var sendCount: Int? {
+        guard context.viewState.mediaLimit != nil, context.viewState.mediaURLs.count > 1 else { return nil }
+        return context.viewState.mediaURLs.count
+    }
+    
+    @ViewBuilder
+    private var sendCountBadge: some View {
+        if let sendCount {
+            Text(sendCount.formatted())
+                .font(.compound.bodyXSSemibold)
+                .monospacedDigit()
+                .foregroundStyle(.compound.textOnSolidPrimary)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(.compound.bgActionPrimaryRest, in: .capsule)
+                .overlay { Capsule().stroke(.background, lineWidth: 2) }
+                .offset(x: 6, y: -8)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
     
@@ -254,12 +344,18 @@ private struct PreviewView: UIViewControllerRepresentable {
     let mediaURLs: [URL]
     let title: String?
     let mediaEditVersion: Int
+    let focus: MediaUploadPreviewFocus
     @Binding var currentIndex: Int
     
     func makeUIViewController(context: Context) -> UIViewController {
         let previewController = PreviewViewController(currentIndex: $currentIndex)
         previewController.dataSource = context.coordinator
         previewController.delegate = context.coordinator
+        
+        // Needs the data source. Left alone for the first file, as before.
+        if focus.index > 0 {
+            previewController.currentPreviewItemIndex = focus.index
+        }
         
         if ProcessInfo.processInfo.isiOSAppOnMac {
             return previewController
@@ -269,15 +365,19 @@ private struct PreviewView: UIViewControllerRepresentable {
     }
     
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
-        guard context.coordinator.mediaEditVersion != mediaEditVersion else {
-            return
-        }
-        
-        context.coordinator.mediaEditVersion = mediaEditVersion
-        
         let previewController = (uiViewController as? UINavigationController)?.viewControllers.first as? QLPreviewController
             ?? uiViewController as? QLPreviewController
-        previewController?.reloadData()
+        
+        if context.coordinator.mediaEditVersion != mediaEditVersion {
+            context.coordinator.mediaEditVersion = mediaEditVersion
+            previewController?.reloadData()
+        }
+        
+        // Only on request: the index is the preview's own whilst the user swipes through the files.
+        if context.coordinator.focusVersion != focus.version {
+            context.coordinator.focusVersion = focus.version
+            previewController?.currentPreviewItemIndex = focus.index
+        }
     }
     
     func makeCoordinator() -> Coordinator {
@@ -287,10 +387,12 @@ private struct PreviewView: UIViewControllerRepresentable {
     class Coordinator: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
         let view: PreviewView
         var mediaEditVersion: Int
+        var focusVersion: Int
         
         init(view: PreviewView) {
             self.view = view
             mediaEditVersion = view.mediaEditVersion
+            focusVersion = view.focus.version
         }
         
         // MARK: - QLPreviewControllerDataSource
@@ -435,9 +537,9 @@ struct MediaUploadPreviewScreen_Previews: PreviewProvider, TestablePreview {
                                                              clientProxy: ClientProxyMock(.init()),
                                                              userIndicatorController: UserIndicatorControllerMock())
     static var previews: some View {
-        MediaUploadPreviewScreen(context: viewModel.context)
+        MediaUploadPreviewScreen(context: viewModel.context, userIndicatorController: UserIndicatorControllerMock())
         
-        MediaUploadPreviewScreen(context: viewModel.context)
+        MediaUploadPreviewScreen(context: viewModel.context, userIndicatorController: UserIndicatorControllerMock())
             .captionWarningContent
             .previewDisplayName("Caption warning")
     }

@@ -24,6 +24,10 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private let clientProxy: ClientProxyProtocol
     private let galleryEnabled: Bool
     
+    private let camera: MediaUploadPreviewCamera?
+    private var removedMedia: (url: URL, index: Int)?
+    private var removalExpiryTask: Task<Void, Never>?
+    
     private var actionsSubject: PassthroughSubject<MediaUploadPreviewScreenViewModelAction, Never> = .init()
     
     var actions: AnyPublisher<MediaUploadPreviewScreenViewModelAction, Never> {
@@ -38,24 +42,24 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
          mediaUploadingPreprocessor: MediaUploadingPreprocessor,
          mediaSenders: [MediaSenderProtocol],
          clientProxy: ClientProxyProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         camera: MediaUploadPreviewCamera? = nil) {
         self.mediaURLs = mediaURLs
         self.mediaUploadingPreprocessor = mediaUploadingPreprocessor
         self.mediaSenders = mediaSenders
         self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
         self.galleryEnabled = galleryEnabled
+        self.camera = camera
         
         // Start processing the media whilst the user is reviewing it/adding a caption.
         processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
         
-        // Leveragers: no drawing, as before Element X 26.12 (AppSettings.allowsDrawingOnMedia).
-        let drawableMediaIndices = !AppSettings.allowsDrawingOnMedia || ProcessInfo.processInfo.isiOSAppOnMac ? [] : Set(mediaURLs.indices.filter { Self.canDraw(onMediaAt: mediaURLs[$0]) })
-        
         super.init(initialViewState: MediaUploadPreviewScreenViewState(mediaURLs: mediaURLs,
                                                                        title: title,
                                                                        shouldShowCaptionWarning: shouldShowCaptionWarning,
-                                                                       drawableMediaIndices: drawableMediaIndices,
+                                                                       drawableMediaIndices: Self.drawableIndices(in: mediaURLs),
+                                                                       mediaLimit: camera?.mediaLimit,
                                                                        bindings: .init(caption: caption ?? NSAttributedString())))
     }
     
@@ -67,6 +71,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
         case .send:
             guard !state.shouldDisableInteraction else { return }
             
+            forgetRemovedMedia()
             startLoading()
             
             Task { [processingTask] in
@@ -88,7 +93,12 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                 }
             }
         case .cancel:
-            actionsSubject.send(.dismiss(sentRoomCount: nil))
+            // Leveragers: pictures taken one after the other exist nowhere else, a single one is dismissed as before.
+            if camera != nil, mediaURLs.count > 1 {
+                showAlert(.discardMedia)
+            } else {
+                actionsSubject.send(.dismiss(sentRoomCount: nil))
+            }
         case .editedMedia(let image, let index):
             guard mediaURLs.indices.contains(index),
                   let data = image.jpegData(compressionQuality: 1.0) else {
@@ -107,21 +117,117 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
             state.shouldDisableInteraction = false
             guard didDraw, mediaURLs.indices.contains(index) else { return }
             reloadEditedMedia()
+        case .openCamera:
+            openCamera()
+        case .tookMedia(let url):
+            closeCamera()
+            guard state.canAddMedia else { return }
+            forgetRemovedMedia()
+            updateMedia(mediaURLs + [url], showing: mediaURLs.count)
+        case .cancelledCamera:
+            closeCamera()
+        case .failedTakingMedia(let error):
+            MXLog.error("Failed taking another picture with error: \(error)")
+            closeCamera()
+            showError(label: L10n.screenMediaPickerErrorFailedSelection)
+        case .showMedia(let index):
+            guard mediaURLs.indices.contains(index) else { return }
+            showMedia(at: index)
+        case .removeMedia(let index):
+            removeMedia(at: index)
+        case .undoRemoval:
+            undoRemoval()
         }
     }
     
     func stopProcessing() {
         processingTask.cancel()
+        removalExpiryTask?.cancel()
+        closeCamera()
     }
     
     // MARK: - Private
     
+    private func openCamera() {
+        guard let camera, state.canAddMedia, !state.shouldDisableInteraction else { return }
+        
+        // As in the MediaPickerScreenCoordinator, the camera only works in portrait.
+        camera.orientationManager.setOrientation(.portrait)
+        camera.orientationManager.lockOrientation(.portrait)
+        state.bindings.isPresentingCamera = true
+    }
+    
+    private func closeCamera() {
+        guard state.bindings.isPresentingCamera else { return }
+        state.bindings.isPresentingCamera = false
+        camera?.orientationManager.lockOrientation(.all)
+    }
+    
+    private func showMedia(at index: Int) {
+        state.focus = .init(index: index, version: state.focus.version + 1)
+    }
+    
+    private func removeMedia(at index: Int) {
+        // There's always something left to send: the last picture goes away by cancelling the screen.
+        guard camera != nil, mediaURLs.count > 1, mediaURLs.indices.contains(index) else { return }
+        
+        var urls = mediaURLs
+        removedMedia = (url: urls.remove(at: index), index: index)
+        state.canUndoRemoval = true
+        updateMedia(urls, showing: min(index, urls.count - 1))
+        
+        removalExpiryTask?.cancel()
+        removalExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.forgetRemovedMedia()
+        }
+    }
+    
+    private func undoRemoval() {
+        guard let removedMedia, state.canAddMedia else { return }
+        forgetRemovedMedia()
+        
+        var urls = mediaURLs
+        urls.insert(removedMedia.url, at: removedMedia.index)
+        updateMedia(urls, showing: removedMedia.index)
+    }
+    
+    private func forgetRemovedMedia() {
+        removalExpiryTask?.cancel()
+        removalExpiryTask = nil
+        removedMedia = nil
+        state.canUndoRemoval = false
+    }
+    
+    /// Replaces the files to send and prepares them again.
+    private func updateMedia(_ urls: [URL], showing index: Int) {
+        mediaURLs = urls
+        
+        // The view rebuilds the preview when the files change, so the file to show has to be known first.
+        showMedia(at: index)
+        state.title = urls.count == 1 ? urls.first?.lastPathComponent : nil
+        state.drawableMediaIndices = Self.drawableIndices(in: urls)
+        state.mediaURLs = urls
+        
+        restartProcessing()
+    }
+    
     /// Reloads the preview and prepares the media again after a picture was changed on disk.
     private func reloadEditedMedia() {
         state.mediaEditVersion += 1
-        
+        restartProcessing()
+    }
+    
+    private func restartProcessing() {
         processingTask.cancel()
         processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
+    }
+    
+    private static func drawableIndices(in mediaURLs: [URL]) -> Set<Int> {
+        // Leveragers: no drawing, as before Element X 26.12 (AppSettings.allowsDrawingOnMedia).
+        guard AppSettings.allowsDrawingOnMedia, !ProcessInfo.processInfo.isiOSAppOnMac else { return [] }
+        return Set(mediaURLs.indices.filter { canDraw(onMediaAt: mediaURLs[$0]) })
     }
     
     /// Whether the media is a still picture. Markup would flatten an animated image to a single frame.
@@ -206,6 +312,14 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                                              title: L10n.screenMediaUploadPreviewErrorTooLargeTitle,
                                              message: L10n.screenMediaUploadPreviewErrorTooLargeMessage(limit.formatted(.byteCount(style: .file))),
                                              primaryButton: .init(title: L10n.actionCancel, role: .cancel) { })
+        case .discardMedia:
+            state.bindings.alertInfo = .init(id: alertType,
+                                             title: LeveragersL10n.mediaPreviewDiscardTitle,
+                                             message: LeveragersL10n.mediaPreviewDiscardMessage,
+                                             primaryButton: .init(title: LeveragersL10n.mediaPreviewDiscardConfirm, role: .destructive) { [weak self] in
+                                                 self?.actionsSubject.send(.dismiss(sentRoomCount: nil))
+                                             },
+                                             secondaryButton: .init(title: LeveragersL10n.mediaPreviewDiscardKeep, role: .cancel) { })
         }
     }
 }

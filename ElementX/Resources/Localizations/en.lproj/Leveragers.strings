@@ -1,5 +1,13 @@
 /* Leveragers: our own texts, kept apart from Element's tables (regenerated at each sync). */
 
+/* Upload preview, pictures taken one after the other; %1$d = how many can be sent at once. */
+"media_preview_add_photo" = "Add a photo";
+"media_preview_limit_reached" = "%1$d at most";
+"media_preview_removed" = "Removed";
+"media_preview_discard_title" = "Discard everything?";
+"media_preview_discard_message" = "These photos and videos aren’t saved on your device.";
+"media_preview_discard_confirm" = "Discard";
+"media_preview_discard_keep" = "Keep";
 /* Room creation: every room goes in a space. */
 "screen_create_room_no_space" = "You don't have a space to create a room in. Contact us.";
 "screen_create_room_error_adding_to_space" = "The room couldn't be added to its space, so it wasn't created. Try again.";

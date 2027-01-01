@@ -21,6 +21,8 @@ struct MediaUploadPreviewScreenCoordinatorParameters {
     let mediaSenders: [MediaSenderProtocol]
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    /// Leveragers: lets more pictures be taken from the screen, `nil` when the files don't come from the camera.
+    var camera: MediaUploadPreviewCamera?
 }
 
 enum MediaUploadPreviewScreenCoordinatorAction {
@@ -30,6 +32,7 @@ enum MediaUploadPreviewScreenCoordinatorAction {
 
 final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
     private var viewModel: MediaUploadPreviewScreenViewModelProtocol
+    private let userIndicatorController: UserIndicatorControllerProtocol
     private let actionsSubject: PassthroughSubject<MediaUploadPreviewScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
     
@@ -43,6 +46,7 @@ final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: MediaUploadPreviewScreenCoordinatorParameters) {
+        userIndicatorController = parameters.userIndicatorController
         viewModel = MediaUploadPreviewScreenViewModel(mediaURLs: parameters.mediaURLs,
                                                       caption: parameters.caption,
                                                       title: parameters.title,
@@ -51,7 +55,8 @@ final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
                                                       mediaUploadingPreprocessor: parameters.mediaUploadingPreprocessor,
                                                       mediaSenders: parameters.mediaSenders,
                                                       clientProxy: parameters.clientProxy,
-                                                      userIndicatorController: parameters.userIndicatorController)
+                                                      userIndicatorController: parameters.userIndicatorController,
+                                                      camera: parameters.camera)
     }
     
     func start() {
@@ -72,6 +77,6 @@ final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(MediaUploadPreviewScreen(context: viewModel.context))
+        AnyView(MediaUploadPreviewScreen(context: viewModel.context, userIndicatorController: userIndicatorController))
     }
 }

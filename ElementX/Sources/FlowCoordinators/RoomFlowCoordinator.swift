@@ -604,7 +604,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                     fatalError("Missing required TimelineController")
                 }
                 
-                presentMediaUploadPreviewScreen(for: mediaURLs, caption: caption, timelineController: timelineController, animated: animated)
+                presentMediaUploadPreviewScreen(for: mediaURLs,
+                                                caption: caption,
+                                                timelineController: timelineController,
+                                                camera: (context.userInfo as? EventUserInfo)?.mediaUploadPreviewCamera,
+                                                animated: animated)
                 
             case (_, .presentInviteUsersScreen(let flow), .inviteUsersScreen):
                 presentInviteUsersScreen(flow: flow)
@@ -1172,7 +1176,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 navigationStackCoordinator.setSheetCoordinator(nil)
             case .selectedMediaAtURLs(let urls):
                 stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: urls, caption: caption),
-                                      userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
+                                      userInfo: EventUserInfo(animated: animated,
+                                                              timelineController: timelineController,
+                                                              mediaUploadPreviewCamera: mediaUploadPreviewCamera(for: mode)))
             }
         }
         
@@ -1185,9 +1191,16 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    /// Leveragers: after a picture from the camera, the preview can take more of them.
+    private func mediaUploadPreviewCamera(for mode: MediaPickerScreenMode) -> MediaUploadPreviewCamera? {
+        guard mode.source == .camera, case .multiple(let limit) = mode.selectionType else { return nil }
+        return .init(mediaLimit: limit, orientationManager: flowParameters.appMediator.windowManager)
+    }
+    
     private func presentMediaUploadPreviewScreen(for mediaURLs: [URL],
                                                  caption: NSAttributedString?,
                                                  timelineController: TimelineControllerProtocol,
+                                                 camera: MediaUploadPreviewCamera?,
                                                  animated: Bool) {
         let title: String? = if mediaURLs.count == 1 {
             mediaURLs.first?.lastPathComponent
@@ -1203,7 +1216,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                        mediaUploadingPreprocessor: MediaUploadingPreprocessor(userSettings: userSession.userSettings),
                                                                        mediaSenders: [timelineController],
                                                                        clientProxy: userSession.clientProxy,
-                                                                       userIndicatorController: flowParameters.userIndicatorController)
+                                                                       userIndicatorController: flowParameters.userIndicatorController,
+                                                                       camera: camera)
         
         let mediaUploadPreviewScreenCoordinator = MediaUploadPreviewScreenCoordinator(parameters: parameters)
         
